@@ -38,12 +38,14 @@ Widget chatRowWidget(BuildContext c, ChatRow r,
     bool exited = false,
     bool stale = false,
     String? Function(String toolId)? promptMark,
-    Future<String?> Function(String path)? openImage}) {
-  final row = Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: _row(c, r, exited || stale, promptMark, openImage));
+    Future<String?> Function(String path)? openImage,
+    void Function(String? id, String name)? openWorkflow}) {
+  final row = Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: _row(c, r, exited || stale, promptMark, openImage, openWorkflow));
   return fresh ? _FadeIn(r.key, row) : row;
 }
 
-Widget _row(BuildContext c, ChatRow r, bool gone, String? Function(String)? promptMark, Future<String?> Function(String)? openImage) {
+Widget _row(BuildContext c, ChatRow r, bool gone, String? Function(String)? promptMark, Future<String?> Function(String)? openImage,
+    void Function(String?, String)? openWorkflow) {
   if (r.day != null) {
     return Center(
         child: Text(MaterialLocalizations.of(c).formatMediumDate(r.day!), style: const TextStyle(color: C.dim, fontSize: 12)));
@@ -60,7 +62,7 @@ Widget _row(BuildContext c, ChatRow r, bool gone, String? Function(String)? prom
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final t in r.group)
-              t.kind == 'thinking' ? _thought(t) : _toolRow(c, t, stopped: false, promptMark: promptMark, openImage: openImage)
+              t.kind == 'thinking' ? _thought(t) : _toolRow(c, t, stopped: false, promptMark: promptMark, openImage: openImage, openWorkflow: openWorkflow)
           ]),
     );
   }
@@ -68,7 +70,7 @@ Widget _row(BuildContext c, ChatRow r, bool gone, String? Function(String)? prom
   return switch (i.kind) {
     'user' => _bubble(c, i),
     'text' => copyMenu(c, i.text ?? '', chatMarkdown(i.text ?? '')),
-    'tool' => _toolRow(c, i, stopped: r.interruptedAfter || gone, promptMark: promptMark, openImage: openImage),
+    'tool' => _toolRow(c, i, stopped: r.interruptedAfter || gone, promptMark: promptMark, openImage: openImage, openWorkflow: openWorkflow),
     'compact' => _divider('Conversation compacted', r.key, r.summary?.text),
     'compactSummary' => _divider('Conversation compacted', r.key, i.text ?? ''),
     'interrupted' => _divider('Interrupted', r.key, null),
@@ -233,10 +235,23 @@ String markText(String? mark) => switch (mark) {
 
 const _toolStyle = TextStyle(color: C.muted, fontSize: 13);
 const _monoStyle = TextStyle(fontFamily: mono, fontFamilyFallback: monoFallback, fontSize: 12, color: C.termText);
+final _workflowScript = RegExp(r'^Script file:\s*.+/([^/\n]+?)(?:-wf_[a-zA-Z0-9-]+)?\.js$', multiLine: true);
+final _workflowSummary = RegExp(r'^Summary:\s*(.+)$', multiLine: true);
+
+String _workflowArg(ChatItem i) {
+  if (i.arg case final a? when a.isNotEmpty) return a;
+  final out = i.output;
+  if (out == null || out.isEmpty) return '';
+  return _workflowScript.firstMatch(out)?.group(1)?.trim() ?? _workflowSummary.firstMatch(out)?.group(1)?.trim() ?? '';
+}
 
 Widget _toolRow(BuildContext c, ChatItem i,
-    {required bool stopped, String? Function(String)? promptMark, Future<String?> Function(String)? openImage}) {
+    {required bool stopped,
+    String? Function(String)? promptMark,
+    Future<String?> Function(String)? openImage,
+    void Function(String?, String)? openWorkflow}) {
   final agent = i.isAgent;
+  final arg = i.isWorkflow ? _workflowArg(i) : i.arg ?? '';
   final trailing = !agent
       ? _toolMark(i, promptMark)
       : switch (subagentState(i, interruptedAfter: stopped, exited: false, stale: false)) {
@@ -246,15 +261,18 @@ Widget _toolRow(BuildContext c, ChatItem i,
         };
   final patch = i.patch, output = i.output, file = i.file;
   final picture = file != null && openImage != null && isPicture(file);
+  final workflowTap = i.isWorkflow && openWorkflow != null;
   return _Expandable(
     key: ValueKey('tool-${i.uuid}'),
-    // a picture it read has no text to expand: the file opens instead
+    // a picture it read or a tracked workflow opens its own sheet instead of raw output
     onTap: picture
         ? () async {
             final error = await openImage(file);
             if (error != null && c.mounted) showNotice(c, error);
           }
-        : null,
+        : workflowTap
+            ? () => openWorkflow(i.id, arg)
+            : null,
     title: Row(
       spacing: 8,
       children: [
@@ -263,11 +281,11 @@ Widget _toolRow(BuildContext c, ChatItem i,
           style: TextStyle(fontWeight: FontWeight.w600, color: agent ? tintColor(i.agentColor ?? '') : null),
         ),
         if (agent && i.agentType != null) Text(i.agentType!),
-        Expanded(child: Text(i.arg ?? '', maxLines: 1, overflow: TextOverflow.ellipsis)),
+        Expanded(child: Text(arg, maxLines: 1, overflow: TextOverflow.ellipsis)),
         Text(trailing, style: trailing.startsWith('✗') ? const TextStyle(color: C.danger) : null),
       ],
     ),
-    body: picture
+    body: picture || workflowTap
         ? null
         : patch != null
             ? _diff(i.file, patch)

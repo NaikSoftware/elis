@@ -20,6 +20,7 @@ import 'prompt_ledger.dart';
 import 'prompt_match.dart';
 import 'rows.dart';
 import 'transcript.dart';
+import 'workflow_sheet.dart';
 import 'write_gate.dart';
 
 /// What a prompt card reads and writes through, for plan C's builder.
@@ -189,7 +190,7 @@ class _ChatViewState extends State<ChatView> {
   late final _composer = widget.composer ?? GlobalKey<ChatComposerState>();
   int _dialogReads = 0; // consecutive grid reads showing a dialog; a blank, replaying, exited or stale read neither counts nor resets
   Timer? _reread;
-  bool _panelHidden = false, _panelForced = false;
+  bool _panelHidden = false, _panelForced = false, _workflowPanel = false;
   String? _stopped;
   PendingCall? _forcedFor;
 
@@ -270,7 +271,7 @@ class _ChatViewState extends State<ChatView> {
   void _clearPanel() {
     _reread?.cancel();
     _dialogReads = 0;
-    _panelHidden = _panelForced = false;
+    _panelHidden = _panelForced = _workflowPanel = false;
     _stopped = _forcedFor = null;
   }
 
@@ -284,11 +285,18 @@ class _ChatViewState extends State<ChatView> {
     });
   }
 
-  void _hidePanel() => setState(() {
-        _panelHidden = true;
-        _panelForced = false;
-        _stopped = null;
-      });
+  void _hidePanel() {
+    final g = widget.grid();
+    final closeWf = _workflowPanel || (g != null && ChatComposerState.isWorkflowsList(g));
+    setState(() {
+      _panelHidden = true;
+      _panelForced = false;
+      _stopped = null;
+    });
+    if (closeWf && !widget.exited && !widget.stale) {
+      unawaited(_composer.currentState?.closeWorkflowPanel());
+    }
+  }
 
   void _setRows(List<ChatRow> rows) {
     _rows = rows;
@@ -412,6 +420,31 @@ class _ChatViewState extends State<ChatView> {
 
   void _revealCall(String id) => _reveal(() => _rows.where((r) => r.item?.id == id).firstOrNull?.key);
 
+  void _openWorkflow(String name, {String? id}) {
+    final wf = findWorkflow(feed.meta?.workflows ?? const [], id: id, name: name);
+    if (wf != null) {
+      unawaited(showWorkflowSheet(
+        context,
+        feed: feed,
+        grids: widget.grids,
+        grid: widget.grid,
+        workflowId: wf.id,
+        workflowName: wf.name,
+        onOpenTerminal: !widget.exited && !widget.stale
+            ? () {
+                _workflowPanel = true;
+                unawaited(_composer.currentState?.openWorkflow(wf.name));
+              }
+            : null,
+      ));
+      return;
+    }
+    if (!widget.exited && !widget.stale) {
+      _workflowPanel = true;
+      unawaited(_composer.currentState?.openWorkflow(name));
+    }
+  }
+
   Widget? _todoStrip() {
     final todos = feed.meta?.todos ?? const [];
     if (todos.every((t) => t.status == 'completed')) return null;
@@ -447,6 +480,10 @@ class _ChatViewState extends State<ChatView> {
     }
     final r = _rows[n];
     final fresh = feed.fresh.contains(r.item?.uuid) && !_gone.contains(r.key);
+    final item = r.item;
+    final hasWorkflowMeta = item != null &&
+        item.isWorkflow &&
+        findWorkflow(feed.meta?.workflows ?? const [], id: item.id, name: item.arg) != null;
     return _Tracked(
       key: ValueKey(r.key),
       onBuilt: (c) => _built[r.key] = c,
@@ -454,7 +491,13 @@ class _ChatViewState extends State<ChatView> {
         if (_built[r.key] == c) _built.remove(r.key);
         _gone.add(r.key);
       },
-      child: chatRowWidget(c, r, fresh: fresh, exited: widget.exited, stale: widget.stale, promptMark: widget.prompts?.mark, openImage: widget.openImage),
+      child: chatRowWidget(c, r,
+          fresh: fresh,
+          exited: widget.exited,
+          stale: widget.stale,
+          promptMark: widget.prompts?.mark,
+          openImage: widget.openImage,
+          openWorkflow: hasWorkflowMeta ? (id, name) => _openWorkflow(name, id: id) : null),
     );
   }
 
@@ -611,7 +654,8 @@ extension on _ChatViewState {
                 stale: widget.stale,
                 remote: widget.s.remote,
                 server: widget.s.server,
-                onAgent: _revealCall),
+                onAgent: _revealCall,
+                onWorkflow: (name) => _openWorkflow(name)),
             ?card,
             ChatComposer(
                 key: _composer,

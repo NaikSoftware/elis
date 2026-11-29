@@ -3,7 +3,7 @@ import Foundation
 /// The "/" menu: Claude Code's built-in commands plus the skills its transcript lists.
 enum ClaudeCommandCatalog {
     static let descriptionLimit = 160
-    static let panels: Set<String> = ["config", "model", "resume", "rewind", "tasks", "usage"]
+    static let panels: Set<String> = ["config", "model", "resume", "rewind", "tasks", "usage", "workflows"]
 
     // Captured from Claude Code 2.1.329's "/" menu; descriptions that showed session state keep only the static phrase.
     static let builtins: [ControlTranscriptCommand] = [

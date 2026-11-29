@@ -124,6 +124,7 @@ public struct ControlTranscriptMeta: Codable, Sendable, Equatable {
     public var continuedIn: String?
     public var skillsAt: Int?
     public var agents: [ControlTranscriptAgent]?
+    public var workflows: [ControlTranscriptWorkflow]?
 
     public init() {}
 }
@@ -141,6 +142,64 @@ public struct ControlTranscriptAgent: Codable, Sendable, Equatable {
     public init(id: String, state: String) {
         self.id = id
         self.state = state
+    }
+}
+
+/// One declared phase of a Claude Code dynamic workflow (`meta.phases` in its script).
+public struct ControlTranscriptWorkflowPhase: Codable, Sendable, Equatable {
+    public var title: String
+    public var detail: String?
+
+    public init(title: String, detail: String? = nil) {
+        self.title = title
+        self.detail = detail
+    }
+}
+
+/// One agent step inside a Claude Code dynamic workflow (`journal.jsonl` and its `agent-<id>.jsonl`).
+public struct ControlTranscriptWorkflowStep: Codable, Sendable, Equatable {
+    public var id: String
+    public var label: String
+    public var phase: String?
+    public var state: String
+    public var activity: String?
+    public var tools: Int?
+    public var startedAt: String?
+
+    public init(id: String, label: String, state: String, phase: String? = nil,
+                activity: String? = nil, tools: Int? = nil, startedAt: String? = nil) {
+        self.id = id
+        self.label = label
+        self.state = state
+        self.phase = phase
+        self.activity = activity
+        self.tools = tools
+        self.startedAt = startedAt
+    }
+}
+
+/// One Claude Code dynamic workflow; `id` is its Workflow call's tool_use id and `state` is `running`, `done`, `failed` or `stopped`.
+public struct ControlTranscriptWorkflow: Codable, Sendable, Equatable {
+    public var id: String
+    public var runId: String?
+    public var name: String
+    public var summary: String?
+    public var state: String
+    public var startedAt: String?
+    public var phases: [ControlTranscriptWorkflowPhase]?
+    public var steps: [ControlTranscriptWorkflowStep]?
+
+    public init(id: String, name: String, state: String, runId: String? = nil, summary: String? = nil,
+                startedAt: String? = nil, phases: [ControlTranscriptWorkflowPhase]? = nil,
+                steps: [ControlTranscriptWorkflowStep]? = nil) {
+        self.id = id
+        self.name = name
+        self.state = state
+        self.runId = runId
+        self.summary = summary
+        self.startedAt = startedAt
+        self.phases = phases
+        self.steps = steps
     }
 }
 

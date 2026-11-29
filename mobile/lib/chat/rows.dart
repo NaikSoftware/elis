@@ -24,7 +24,7 @@ String _dayKey(DateTime d) => 'day-${d.toIso8601String().substring(0, 10)}';
 /// The rows for [items] (oldest first), newest first for a `reverse: true` list; a day row sits above each day's first item.
 /// A `compactSummary` right after a `compact` folds into the divider's row, keyed by the divider.
 /// Two or more consecutive tool calls share one row, keyed by the first so a poll that grows it keeps the key;
-/// thinking between them joins the row, and an Agent call and a call in [pending] (its prompt needs the user) keep their own.
+/// thinking between them joins the row, and Agent/Workflow calls and calls in [pending] (whose prompt needs the user) keep their own.
 List<ChatRow> chatRows(List<ChatItem> items, {Set<String> pending = const {}}) {
   final rows = <ChatRow>[];
   final lastStop = items.lastIndexWhere((i) => i.kind == 'interrupted');
@@ -56,7 +56,7 @@ List<ChatRow> chatRows(List<ChatItem> items, {Set<String> pending = const {}}) {
       rows.add(ChatRow(_dayKey(d), day: d));
       shown = d;
     }
-    if (i.kind == 'tool' && !i.isAgent && !pending.contains(i.id)) {
+    if (i.kind == 'tool' && !i.isAgent && !i.isWorkflow && !pending.contains(i.id)) {
       run.add(i);
       runEnd = n;
       continue;

@@ -248,6 +248,8 @@ enum ClaudeTranscriptItems {
         } else if change?["type"] as? String == "create", let content = change?["content"] as? String {
             let lines = content.split(separator: "\n", omittingEmptySubsequences: false)
             tool.mark = "+\(lines.count - (content.hasSuffix("\n") ? 1 : 0))"
+        } else if tool.name == "Workflow", let name = change?["workflowName"] as? String, !name.isEmpty {
+            tool.arg = name
         }
     }
 
@@ -259,12 +261,13 @@ enum ClaudeTranscriptItems {
         }
     }
 
-    private static func shortArgument(name: String, input: [String: Any]) -> String? {
+    static func shortArgument(name: String, input: [String: Any]) -> String? {
         func string(_ key: String) -> String? { (input[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
         switch name {
         case "Bash": return string("description") ?? string("command")
         case _ where fileTools.contains(name): return string("file_path").flatMap { $0.split(separator: "/").last.map(String.init) }
         case "Agent", "Task": return string("description")
+        case "Workflow": return ClaudeTranscriptWorkflows.name(scriptPath: string("scriptPath"), script: string("script"))
         case "WebFetch": return string("url").flatMap { URL(string: $0)?.host }
         case _ where name.hasPrefix("mcp__"):
             // shortcut: JSONSerialization drops key order, so "first" is the first key sorted; upgrade if it reads oddly

@@ -397,4 +397,20 @@ void main() {
     await _pump(t, ChatItem.fromJson({'kind': 'oversized', 'uuid': 'o1', 'bytes': 5242880}));
     expect(find.textContaining('5.0 MB'), findsOneWidget);
   });
+
+  testWidgets('workflowToolStaysStandaloneAndReadsNameFromOutput', (t) async {
+    final wf = _tool('w1', 'Workflow', {
+      'output': 'Workflow launched in background. Task ID: wzdeci4nt\n'
+          'Summary: Render store scenes\n'
+          'Script file: /home/u/.claude/projects/p/s/workflows/scripts/play-store-assets-w1-wf_3c0dda95-b8d.js\n',
+    });
+    final rows = chatRows([_tool('r1', 'Read', {'arg': 'a.dart'}), wf, _tool('e1', 'Edit', {'arg': 'b.dart'})]);
+    expect([for (final r in rows) r.key], ['e1', 'w1', 'r1']);
+    await _pumpRow(t, rows[1]);
+    expect(find.text('Workflow'), findsOneWidget);
+    expect(find.text('play-store-assets-w1'), findsOneWidget);
+
+    await _pump(t, _tool('w2', 'Workflow', {'arg': 'explicit-name', 'output': 'Summary: ignored'}));
+    expect(find.text('explicit-name'), findsOneWidget);
+  });
 }
