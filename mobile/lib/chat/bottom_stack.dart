@@ -10,6 +10,7 @@ import 'claude_screen.dart';
 import 'feed.dart';
 import 'grid.dart';
 import 'transcript.dart';
+import 'workflow_sheet.dart';
 import 'write_gate.dart';
 
 const _checks = checks; // the field below shadows the constant in its own default
@@ -45,7 +46,7 @@ class BottomStack extends StatefulWidget {
       this.server = false,
       this.checks = _checks,
       this.onAgent,
-      this.onWorkflows,
+      this.onWorkflow,
       this.now = DateTime.now});
 
   final ClaudeScreen? screen;
@@ -56,8 +57,8 @@ class BottomStack extends StatefulWidget {
   final Checks checks;
   /// A tap on an agent in the expanded statusline, with its Agent call's tool id.
   final void Function(String id)? onAgent;
-  /// A tap on a running workflow row, to open `/workflows`.
-  final VoidCallback? onWorkflows;
+  /// A tap on a running workflow row, naming that workflow.
+  final void Function(String name)? onWorkflow;
   final DateTime Function() now;
 
   @override
@@ -149,27 +150,41 @@ class _BottomStackState extends State<BottomStack> {
         ]),
       );
 
-  bool _canOpenWorkflows(ClaudeScreen s, bool live) =>
-      live &&
-      !s.dialog &&
-      !widget.gate.running &&
-      widget.onWorkflows != null &&
-      widget.checks.writeBlockedOn(remote: widget.remote, server: widget.server) == null;
+  bool _canOpenWorkflow(ClaudeScreen s, bool live, {required bool hasNative}) {
+    if (widget.onWorkflow == null) return false;
+    if (hasNative) return !s.dialog;
+    return live &&
+        !s.dialog &&
+        !widget.gate.running &&
+        widget.checks.writeBlockedOn(remote: widget.remote, server: widget.server) == null;
+  }
 
   Widget _workflow(ClaudeScreen s, ClaudeWorkflow w, bool live) {
     final hidden = s.dialog;
-    final canOpen = _canOpenWorkflows(s, live);
-    final meta = [?w.count, ?w.elapsed].join(' · ');
-    final bar = w.progress == null
+    final ref = findWorkflow(widget.feed.meta?.workflows ?? const [], name: w.name);
+    final canOpen = _canOpenWorkflow(s, live, hasNative: ref != null);
+    final runningSteps = ref == null ? const <WorkflowStepRef>[] : [for (final st in ref.steps) if (st.running) st];
+    final activeHint = runningSteps.isEmpty
+        ? null
+        : runningSteps.length == 1 && runningSteps.first.activity != null
+            ? '${runningSteps.first.label} · ${runningSteps.first.activity}'
+            : '${runningSteps.length} running: ${runningSteps.take(3).map((st) => st.label).join(', ')}';
+    final detail = activeHint ?? w.detail;
+    final steps = ref?.steps ?? const <WorkflowStepRef>[];
+    final count = w.count ?? (steps.isEmpty ? null : '${steps.where((st) => st.done).length}/${steps.length}');
+    final elapsed = w.elapsed ?? (ref?.startedAt == null ? null : _elapsed(widget.now().difference(ref!.startedAt!)));
+    final progress = steps.isNotEmpty ? steps.where((st) => st.done).length / steps.length : w.progress;
+    final meta = [?count, ?elapsed].join(' · ');
+    final bar = progress == null
         ? null
         : ClipRRect(
             borderRadius: BorderRadius.circular(2),
-            child: LinearProgressIndicator(value: w.progress, minHeight: 4, backgroundColor: C.surface2, color: C.accent),
+            child: LinearProgressIndicator(value: progress, minHeight: 4, backgroundColor: C.surface2, color: C.accent),
           );
     return GestureDetector(
       key: Key('workflow-${w.name}'),
       behavior: HitTestBehavior.opaque,
-      onTap: canOpen ? widget.onWorkflows : null,
+      onTap: canOpen ? () => widget.onWorkflow!(w.name) : null,
       child: Opacity(
         opacity: hidden ? 0.45 : 1,
         child: Container(
@@ -191,15 +206,15 @@ class _BottomStackState extends State<BottomStack> {
                     overflow: TextOverflow.ellipsis),
               ),
               if (meta.isNotEmpty) Text(meta, style: _small.copyWith(fontFamily: mono, fontSize: 11)),
-              if (widget.onWorkflows != null) Icon(Icons.chevron_right, size: 16, color: canOpen ? C.dim : C.dim.withValues(alpha: 0.4)),
+              if (widget.onWorkflow != null) Icon(Icons.chevron_right, size: 16, color: canOpen ? C.dim : C.dim.withValues(alpha: 0.4)),
             ]),
-            if (bar != null || w.detail.isNotEmpty)
+            if (bar != null || detail.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 5),
                 child: Row(spacing: 8, children: [
-                  if (bar != null) w.detail.isEmpty ? Expanded(child: bar) : SizedBox(width: 88, child: bar),
-                  if (w.detail.isNotEmpty)
-                    Expanded(child: Text(w.detail, style: const TextStyle(fontSize: 11, color: C.dim), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  if (bar != null) detail.isEmpty ? Expanded(child: bar) : SizedBox(width: 88, child: bar),
+                  if (detail.isNotEmpty)
+                    Expanded(child: Text(detail, style: const TextStyle(fontSize: 11, color: C.dim), maxLines: 1, overflow: TextOverflow.ellipsis)),
                 ]),
               ),
           ]),
@@ -209,18 +224,19 @@ class _BottomStackState extends State<BottomStack> {
   }
 
   Widget _waitingRow(ClaudeScreen s, String text, bool live) {
-    final canOpen = _canOpenWorkflows(s, live);
+    final runningWf = widget.feed.meta?.workflows.where((w) => w.running).firstOrNull;
+    final canOpen = _canOpenWorkflow(s, live, hasNative: runningWf != null);
     return GestureDetector(
       key: const Key('workflowWaiting'),
       behavior: HitTestBehavior.opaque,
-      onTap: canOpen ? widget.onWorkflows : null,
+      onTap: canOpen ? () => widget.onWorkflow!(runningWf?.name ?? '') : null,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
         child: Row(spacing: 8, children: [
           SizedBox.square(
               dimension: 14, child: CircularProgressIndicator(strokeWidth: 2, value: live ? null : 0.25, color: C.accent)),
           Expanded(child: Text(text, style: _small, maxLines: 1, overflow: TextOverflow.ellipsis)),
-          if (widget.onWorkflows != null) Icon(Icons.chevron_right, size: 16, color: canOpen ? C.dim : C.dim.withValues(alpha: 0.4)),
+          if (widget.onWorkflow != null) Icon(Icons.chevron_right, size: 16, color: canOpen ? C.dim : C.dim.withValues(alpha: 0.4)),
         ]),
       ),
     );

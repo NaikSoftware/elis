@@ -1678,6 +1678,12 @@ the spec `docs/superpowers/specs/2026-11-20-phone-chat-mode-design.md` owns the 
   ends, since its `idle_notification` reaches the lead late; anything else runs while the file was written within
   `agentSilence` (15 min, above Bash's 600 s foreground cap), else the agent is left out.
   A teammate stopped mid-tool reads running until that bound: `TaskStop`'s task id is not the agent id.
+- `meta.workflows` folds `Workflow` calls from the main records the same way: running workflows in launch order,
+  then the three most recently finished. Each reads declared `phases` from its script's `export const meta`,
+  `steps` from `subagents/workflows/<runId>/journal.jsonl`, and running steps' `startedAt`/`activity` from the
+  head and tail of `subagents/workflows/<runId>/agent-<agentId>.jsonl` (all cached by mtime and size). A launched
+  workflow ends on its `<task-notification>` or is left out once its journal and running agents are silent past
+  `agentSilence`.
 - `PageSessionRefusal` refuses it on a page row. It is a read: no event, no `EventFormatter` entry, and the
   tree's `agent`, `agentPane` and `agentSessionId` name what it reads.
 

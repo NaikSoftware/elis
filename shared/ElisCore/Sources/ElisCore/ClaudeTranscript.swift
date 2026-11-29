@@ -75,6 +75,9 @@ public final class ClaudeTranscript: @unchecked Sendable {
         var misses: [String: Date] = [:]
         var metas: [String: (modified: Date?, size: Int?, meta: SubagentMeta)] = [:]
         var tails: [String: (modified: Date, size: Int?, endsTurn: Bool)] = [:]
+        var journals: [String: (modified: Date, size: Int?, entries: [ClaudeTranscriptWorkflows.JournalEntry])] = [:]
+        var workflowAgents: [String: ClaudeTranscriptWorkflows.AgentSnapshot] = [:]
+        var workflowPhases: [String: (modified: Date?, size: Int?, phases: [ControlTranscriptWorkflowPhase])] = [:]
         // least recently used first, keyed by keepsSidechains so an Agent fan-out never evicts a main transcript;
         // each index has its own lock so one session's first scan never stalls another's poll
         var indexes: [Bool: [(path: String, index: Locked<ClaudeTranscriptIndex>)]] = [:]
@@ -102,17 +105,18 @@ public final class ClaudeTranscript: @unchecked Sendable {
         dispatchPrecondition(condition: .notOnQueue(.main))
         guard let id = SessionLauncher.plainSessionID(request.sessionID), let path = path(for: id) else { return .failure(.notFound) }
         let sessionDirectory = String(path.dropLast(".jsonl".count))
-        let built = index(path, keepsSidechains: false).withLock { index -> (ClaudeTranscriptPage, [String: String?], [TranscriptAgent])? in
+        let built = index(path, keepsSidechains: false).withLock { index -> BuiltPage? in
             guard refresh(&index), let reader = RecordReader(index: index, sessionDirectory: sessionDirectory) else { return nil }
             return PageBuilder(reader: reader).page(request, id: id)
         }
-        guard let (found, open, agents) = built else {
+        guard let built else {
             _ = cache.withLock { $0.paths.removeValue(forKey: id) }
             return .failure(.notFound)
         }
-        var page = found
-        if !open.isEmpty { page.pending += subagentPending(open, sessionDirectory: sessionDirectory) }
-        page.meta.agents = listed(agents, sessionDirectory: sessionDirectory)
+        var page = built.page
+        if !built.openAgents.isEmpty { page.pending += subagentPending(built.openAgents, sessionDirectory: sessionDirectory) }
+        page.meta.agents = listed(built.agents, sessionDirectory: sessionDirectory)
+        page.meta.workflows = listedWorkflows(built.workflows, sessionDirectory: sessionDirectory)
         return .success(page)
     }
 
@@ -146,6 +150,118 @@ public final class ClaudeTranscript: @unchecked Sendable {
         }
         let list = running.sorted { $0.call < $1.call }.map(\.agent) + finished.sorted { $0.at > $1.at }.prefix(3).map(\.agent)
         return list.isEmpty ? nil : list
+    }
+
+    /// Running workflows in launch order, then the three most recently finished, enriched from `journal.jsonl`,
+    /// the workflow script's `meta.phases`, and running agents' JSONL tails.
+    private func listedWorkflows(_ workflows: [TranscriptWorkflow], sessionDirectory: String) -> [ControlTranscriptWorkflow]? {
+        let now = now()
+        var running: [(call: Int, workflow: ControlTranscriptWorkflow)] = []
+        var finished: [(at: Date, workflow: ControlTranscriptWorkflow)] = []
+        for folded in workflows {
+            let name = folded.name ?? folded.runId ?? "workflow"
+            let state: String
+            let endedAt: Date?
+            if let ended = folded.ended {
+                state = ended.state
+                endedAt = ended.at.flatMap { try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse($0) } ?? .distantPast
+            } else if !folded.launched {
+                state = "running"
+                endedAt = nil
+            } else {
+                state = "running"
+                endedAt = nil
+            }
+            let (steps, latestModified) = workflowSteps(folded, state: state, sessionDirectory: sessionDirectory)
+            if folded.launched, folded.ended == nil {
+                let fallback = folded.startedAt.flatMap { try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse($0) }
+                if let freshest = latestModified ?? fallback, now.timeIntervalSince(freshest) >= Self.agentSilence {
+                    continue
+                }
+            }
+            let phases = workflowPhases(folded, sessionDirectory: sessionDirectory)
+            let wire = ControlTranscriptWorkflow(
+                id: folded.id, name: name, state: state, runId: folded.runId, summary: folded.summary,
+                startedAt: folded.startedAt, phases: phases.isEmpty ? nil : phases, steps: steps.isEmpty ? nil : steps
+            )
+            if let endedAt {
+                finished.append((endedAt, wire))
+            } else {
+                running.append((folded.call, wire))
+            }
+        }
+        let list = running.sorted { $0.call < $1.call }.map(\.workflow) + finished.sorted { $0.at > $1.at }.prefix(3).map(\.workflow)
+        return list.isEmpty ? nil : list
+    }
+
+    private func workflowSteps(_ folded: TranscriptWorkflow, state: String,
+                               sessionDirectory: String) -> ([ControlTranscriptWorkflowStep], Date?) {
+        guard let runId = folded.runId.flatMap(SessionLauncher.plainSessionID) else { return ([], nil) }
+        let directory = "\(sessionDirectory)/subagents/workflows/\(runId)"
+        let journalPath = "\(directory)/journal.jsonl"
+        guard let journal = cachedJournal(journalPath) else { return ([], nil) }
+        var latest = journal.modified
+        let steps = journal.entries.map { entry -> ControlTranscriptWorkflowStep in
+            if entry.done {
+                return ControlTranscriptWorkflowStep(id: entry.id, label: entry.label, state: "done", phase: entry.phase, tools: entry.tools)
+            }
+            if state != "running" {
+                let terminal = state == "failed" ? "failed" : "stopped"
+                return ControlTranscriptWorkflowStep(id: entry.id, label: entry.label, state: terminal, phase: entry.phase, tools: entry.tools)
+            }
+            let snapshot = SessionLauncher.plainSessionID(entry.id).flatMap { cachedAgentSnapshot("\(directory)/agent-\($0).jsonl") }
+            if let modified = snapshot?.modified, modified > latest { latest = modified }
+            return ControlTranscriptWorkflowStep(
+                id: entry.id, label: entry.label, state: "running", phase: entry.phase,
+                activity: snapshot?.activity, tools: entry.tools, startedAt: snapshot?.startedAt
+            )
+        }
+        return (steps, latest)
+    }
+
+    private func cachedJournal(_ path: String) -> (modified: Date, size: Int?, entries: [ClaudeTranscriptWorkflows.JournalEntry])? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+              let modified = attributes[.modificationDate] as? Date
+        else { return nil }
+        let size = attributes[.size] as? Int
+        if let known = cache.withLock({ $0.journals[path] }), known.modified == modified, known.size == size { return known }
+        guard let parsed = ClaudeTranscriptWorkflows.journal(at: path) else { return nil }
+        cache.withLock { $0.journals[path] = parsed }
+        return parsed
+    }
+
+    private func cachedAgentSnapshot(_ path: String) -> ClaudeTranscriptWorkflows.AgentSnapshot? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+              let modified = attributes[.modificationDate] as? Date
+        else { return nil }
+        let size = attributes[.size] as? Int
+        if let known = cache.withLock({ $0.workflowAgents[path] }), known.modified == modified, known.size == size { return known }
+        guard let parsed = ClaudeTranscriptWorkflows.agentSnapshot(at: path) else { return nil }
+        cache.withLock { $0.workflowAgents[path] = parsed }
+        return parsed
+    }
+
+    private func workflowPhases(_ folded: TranscriptWorkflow, sessionDirectory: String) -> [ControlTranscriptWorkflowPhase] {
+        if let inline = folded.inlineScript {
+            let parsed = ClaudeTranscriptWorkflows.phases(in: inline)
+            if !parsed.isEmpty { return parsed }
+        }
+        let scriptsDir = "\(sessionDirectory)/workflows/scripts"
+        let candidate: String? = folded.scriptPath.flatMap { path in
+            let file = (path as NSString).lastPathComponent
+            return file.isEmpty ? nil : "\(scriptsDir)/\(file)"
+        }
+        guard let path = candidate,
+              let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+        else { return [] }
+        let modified = attributes[.modificationDate] as? Date, size = attributes[.size] as? Int
+        if let known = cache.withLock({ $0.workflowPhases[path] }), known.modified == modified, known.size == size { return known.phases }
+        guard let data = FileManager.default.contents(atPath: path),
+              let script = String(data: data, encoding: .utf8)
+        else { return [] }
+        let parsed = ClaudeTranscriptWorkflows.phases(in: script)
+        cache.withLock { $0.workflowPhases[path] = (modified, size, parsed) }
+        return parsed
     }
 
     /// An agent file's modification date and whether its last turn ended, read again only when the file changed.
@@ -314,6 +430,13 @@ private final class RecordReader {
     }
 }
 
+private struct BuiltPage {
+    var page: ClaudeTranscriptPage
+    var openAgents: [String: String?]
+    var agents: [TranscriptAgent]
+    var workflows: [TranscriptWorkflow]
+}
+
 /// One page over the active records: budget walk, reset, re-emission, text groups, main pending and commands.
 private final class PageBuilder {
     private let reader: RecordReader
@@ -330,7 +453,7 @@ private final class PageBuilder {
         active = reader.index.activeRecords()
     }
 
-    func page(_ request: ClaudeTranscriptRequest, id: String) -> (ClaudeTranscriptPage, [String: String?], [TranscriptAgent]) {
+    func page(_ request: ClaudeTranscriptRequest, id: String) -> BuiltPage {
         let budget = min(request.maxBytes, ClaudeTranscript.pageBudget)
         var page = ClaudeTranscriptPage(transcript: id, size: index.size, start: index.end, next: index.end,
                                         meta: index.meta, skipped: index.skipped)
@@ -354,7 +477,11 @@ private final class PageBuilder {
                 page.pending.append(reader.pending(call, source: "main"))
             }
         }
-        return (page, agents, index.agents.values.filter { isActive($0.call) })
+        return BuiltPage(
+            page: page, openAgents: agents,
+            agents: index.agents.values.filter { isActive($0.call) },
+            workflows: index.workflows.values.filter { isActive($0.call) }
+        )
     }
 
     // MARK: - Walks

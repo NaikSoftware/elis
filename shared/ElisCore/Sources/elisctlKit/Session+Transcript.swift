@@ -53,6 +53,12 @@ extension SocketClient {
         for agent in result.meta?.agents ?? [] {
             lines.append("agent: " + [agent.state, agent.name ?? agent.agentType, agent.description].compactMap { $0 }.joined(separator: " "))
         }
+        for workflow in result.meta?.workflows ?? [] {
+            let steps = workflow.steps ?? []
+            let done = steps.filter { $0.state == "done" }.count
+            let count = steps.isEmpty ? nil : "\(done)/\(steps.count)"
+            lines.append("workflow: " + [workflow.state, workflow.name, count].compactMap { $0 }.joined(separator: " "))
+        }
         for item in items {
             let detail = item.kind == "tool" ? [item.name, item.arg, item.mark].compactMap { $0 }.joined(separator: " ") : item.text ?? ""
             lines.append(detail.isEmpty ? item.kind : "\(item.kind)  \(detail)")

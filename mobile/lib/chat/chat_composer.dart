@@ -170,6 +170,93 @@ class ChatComposerState extends State<ChatComposer> {
   /// [sendField] sends them.
   Future<void> send(String text, {bool replace = false}) => _send(text, replace: replace);
 
+  /// Opens `/workflows` and navigates directly into the workflow named [name] instead of stopping at the list.
+  Future<void> openWorkflow(String name) async {
+    if (_blocked(widget.screen()) case final why?) return _tell(why);
+    if (name.isEmpty) return send('/workflows');
+    setState(() => _sending = true);
+    final r = await widget.gate.run(3, (q) async {
+      if (widget.colours) {
+        final draft = ClaudeScreen.read(q.grid).draft;
+        if (draft.isNotEmpty) {
+          if (norm(draft) != norm(_adopted ?? '')) throw GateStop(GateOutcome.mismatch, _changed);
+          await _clear(q);
+        }
+        final write = widget.checks.pastedCommandRuns ? PasteWrite('/workflows') : TextWrite('/workflows');
+        await q.send(_write(write, '/workflows'));
+        await q.send(GateStep(KeyWrite(VtKey.enter), ready: (g) {
+          final s = ClaudeScreen.read(g);
+          return s.bottomStack && pasteShown(s, '/workflows');
+        }, done: _isWorkflowsList));
+        _adopted = null;
+      } else {
+        await _typed(q, '/workflows', const []);
+      }
+      if (!_isWorkflowsList(q.grid)) return;
+      for (var n = 0; n < 15; n++) {
+        final (selected, target) = _workflowListTarget(q.grid, name);
+        if (target == null || selected == null || selected == target) break;
+        q.addSteps(1);
+        final key = target > selected ? VtKey.arrowDown : VtKey.arrowUp;
+        final before = selected;
+        await q.send(GateStep(KeyWrite(key), ready: _isWorkflowsList, done: (g) => _workflowListTarget(g, name).$1 != before));
+      }
+      final (selected, target) = _workflowListTarget(q.grid, name);
+      if (target != null && selected == target) {
+        await q.send(GateStep(KeyWrite(VtKey.enter), ready: _isWorkflowsList, done: (g) => !_isWorkflowsList(g)));
+      }
+    });
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (!r.ok) _tell(r.reason);
+  }
+
+  /// Sends Esc until Claude leaves a `/workflows` detail/list panel back to the normal bottom stack (at most 3 steps).
+  Future<void> closeWorkflowPanel() async {
+    if (widget.disabledBy != null || widget.checks.writeBlockedOn(remote: widget.remote, server: widget.server) != null) return;
+    if (widget.screen()?.bottomStack != false) return;
+    String all(Grid g) => [for (var r = 0; r < g.rows.length; r++) g.text(r)].join('\n');
+    await widget.gate.run(1, (q) async {
+      for (var n = 0; n < 3 && !ClaudeScreen.read(q.grid).bottomStack; n++) {
+        if (n > 0) q.addSteps(1);
+        String? before;
+        await q.send(GateStep(KeyWrite(VtKey.escape), ready: (g) {
+          before = all(g);
+          return !ClaudeScreen.read(g).bottomStack;
+        }, done: (g) => ClaudeScreen.read(g).bottomStack || all(g) != before));
+      }
+    });
+  }
+
+  static final _wfListRow = RegExp(r'^\s*(❯)?\s*([●◯✔✓✘✗⊘])\s+(\S+)');
+
+  static bool _isWorkflowsList(Grid g) {
+    final text = [for (var r = 0; r < g.rows.length; r++) g.text(r)].join('\n');
+    return text.contains('Dynamic workflows') && text.contains('Enter to view');
+  }
+
+  /// True when [g] shows Claude's `/workflows` picker panel.
+  static bool isWorkflowsList(Grid g) => _isWorkflowsList(g);
+
+  /// Returns `(selectedIndex, targetIndex)` among the rows of Claude's `Dynamic workflows` picker.
+  static (int?, int?) _workflowListTarget(Grid g, String name) {
+    int? selected, runningMatch, anyMatch;
+    var index = 0;
+    for (var r = 0; r < g.rows.length; r++) {
+      final m = _wfListRow.firstMatch(g.text(r));
+      if (m == null) continue;
+      if (m.group(1) != null) selected = index;
+      final glyph = m.group(2)!;
+      final rowName = m.group(3)!;
+      if (rowName == name) {
+        anyMatch ??= index;
+        if (glyph == '●' || glyph == '◯') runningMatch ??= index;
+      }
+      index++;
+    }
+    return (selected, runningMatch ?? anyMatch);
+  }
+
   // [chips], uploaded, are named in the line and clear with it
   Future<void> _send(String text, {bool replace = false, List<_Attachment> chips = const []}) async {
     text = text.trimRight();

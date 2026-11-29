@@ -45,6 +45,8 @@ final class ClaudeTranscriptIndex {
     private(set) var skillListings: [Int] = []
     /// Agent tool_use id → its call.
     private(set) var agents: [String: TranscriptAgent] = [:]
+    /// Workflow tool_use id → its call.
+    private(set) var workflows: [String: TranscriptWorkflow] = [:]
 
     private var prefix = Data()
     private var byUUID: [String: Int] = [:]
@@ -178,6 +180,7 @@ final class ClaudeTranscriptIndex {
         for (id, call) in openCalls where call == source {
             close(id, by: records.count - 1)
             if agents[id]?.launched == false { agents[id]?.ended = ("done", nil) }
+            if workflows[id]?.launched == false { workflows[id]?.ended = ("done", nil) }
         }
     }
 
@@ -220,6 +223,7 @@ final class ClaudeTranscriptIndex {
                 toolUses[id] = index
                 if results[id] == nil { openCalls[id] = index }
                 if ["Agent", "Task"].contains(block["name"] as? String) { foldAgentCall(id, block: block, object: object, index: index) }
+                if block["name"] as? String == "Workflow" { foldWorkflowCall(id, block: block, object: object, index: index) }
                 if block["name"] as? String == "TodoWrite", let todos = (block["input"] as? [String: Any])?["todos"] as? [[String: Any]] {
                     let folded = todos.compactMap { todo in
                         (todo["content"] as? String).map {
@@ -235,6 +239,7 @@ final class ClaudeTranscriptIndex {
                 guard let id = block["tool_use_id"] as? String else { continue }
                 close(id, by: index)
                 if agents[id] != nil { foldAgentResult(id, block: block, object: object) }
+                if workflows[id] != nil { foldWorkflowResult(id, block: block, object: object) }
             }
             if (object["origin"] as? [String: Any])?["kind"] as? String == "task-notification" {
                 let text = message?["content"] as? String ?? Self.blocks(message, type: "text").compactMap { $0["text"] as? String }.joined()
@@ -290,14 +295,39 @@ final class ClaudeTranscriptIndex {
         if agents[id]?.wire.agentType == nil { agents[id]?.wire.agentType = result?["agent_type"] as? String }
     }
 
-    // Claude Code 2.1.329 ends a launched agent with `<task-notification>`; agents were only seen `completed`,
-    // the other statuses come from its shell tasks.
+    private func foldWorkflowCall(_ id: String, block: [String: Any], object: [String: Any], index: Int) {
+        let input = block["input"] as? [String: Any]
+        let scriptPath = input?["scriptPath"] as? String
+        let script = input?["script"] as? String
+        workflows[id] = TranscriptWorkflow(
+            call: index, id: id, name: ClaudeTranscriptWorkflows.name(scriptPath: scriptPath, script: script),
+            scriptPath: scriptPath, inlineScript: script, startedAt: object["timestamp"] as? String
+        )
+    }
+
+    private func foldWorkflowResult(_ id: String, block: [String: Any], object: [String: Any]) {
+        let result = object["toolUseResult"] as? [String: Any]
+        guard result?["status"] as? String == "async_launched" else {
+            workflows[id]?.ended = (block["is_error"] as? Bool == true ? "failed" : "done", object["timestamp"] as? String)
+            return
+        }
+        workflows[id]?.launched = true
+        workflows[id]?.runId = result?["runId"] as? String
+        if let name = result?["workflowName"] as? String, !name.isEmpty { workflows[id]?.name = name }
+        workflows[id]?.summary = (result?["summary"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        if let path = result?["scriptPath"] as? String, !path.isEmpty { workflows[id]?.scriptPath = path }
+    }
+
+    // Claude Code 2.1.329 ends a launched agent or workflow with `<task-notification>`; agents were only seen `completed`,
+    // the other statuses come from its shell and workflow tasks.
     private func endAgent(_ text: String, at time: String?) {
         let states = ["completed": "done", "failed": "failed", "killed": "stopped", "stopped": "stopped"]
-        guard let call = ClaudeTranscriptItems.tag("tool-use-id", in: text), agents[call] != nil,
+        guard let call = ClaudeTranscriptItems.tag("tool-use-id", in: text),
+              agents[call] != nil || workflows[call] != nil,
               let state = ClaudeTranscriptItems.tag("status", in: text).flatMap({ states[$0] })
         else { return }
-        agents[call]?.ended = (state, time)
+        if agents[call] != nil { agents[call]?.ended = (state, time) }
+        if workflows[call] != nil { workflows[call]?.ended = (state, time) }
     }
 
     private static func blocks(_ message: [String: Any]?, type: String) -> [[String: Any]] {

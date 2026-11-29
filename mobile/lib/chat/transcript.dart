@@ -146,6 +146,58 @@ class AgentRef {
   bool get running => state == 'running';
 }
 
+/// One declared phase of a Claude Code dynamic workflow (`meta.phases`).
+class WorkflowPhaseRef {
+  WorkflowPhaseRef.fromJson(Map<String, dynamic> m)
+      : title = _str(m, 'title') ?? '',
+        detail = _str(m, 'detail');
+
+  final String title;
+  final String? detail;
+}
+
+/// One agent step inside a Claude Code dynamic workflow (`journal.jsonl` + its agent tail).
+class WorkflowStepRef {
+  WorkflowStepRef.fromJson(Map<String, dynamic> m)
+      : id = _str(m, 'id') ?? '',
+        label = _str(m, 'label') ?? '',
+        phase = _str(m, 'phase'),
+        state = _str(m, 'state') ?? '',
+        activity = _str(m, 'activity'),
+        tools = _int(m, 'tools'),
+        startedAt = DateTime.tryParse(_str(m, 'startedAt') ?? '');
+
+  final String id, label, state;
+  final String? phase, activity;
+  final int? tools;
+  final DateTime? startedAt;
+
+  bool get running => state == 'running';
+  bool get done => state == 'done';
+  bool get failed => state == 'failed';
+}
+
+/// One Claude Code dynamic workflow (`id` is its Workflow call's tool id).
+class WorkflowRef {
+  WorkflowRef.fromJson(Map<String, dynamic> m)
+      : id = _str(m, 'id') ?? '',
+        runId = _str(m, 'runId'),
+        name = _str(m, 'name') ?? '',
+        summary = _str(m, 'summary'),
+        state = _str(m, 'state') ?? '',
+        startedAt = DateTime.tryParse(_str(m, 'startedAt') ?? ''),
+        phases = [for (final p in _maps(m, 'phases')) WorkflowPhaseRef.fromJson(p)],
+        steps = [for (final s in _maps(m, 'steps')) WorkflowStepRef.fromJson(s)];
+
+  final String id, name, state;
+  final String? runId, summary;
+  final DateTime? startedAt;
+  final List<WorkflowPhaseRef> phases;
+  final List<WorkflowStepRef> steps;
+
+  bool get running => state == 'running';
+}
+
 class TranscriptMeta {
   TranscriptMeta.fromJson(Map<String, dynamic> m)
       : title = _str(m, 'title'),
@@ -159,13 +211,16 @@ class TranscriptMeta {
         queued = [for (final q in m['queued'] is List ? m['queued'] as List : const []) if (q is String) q],
         continuedIn = _str(m, 'continuedIn'),
         skillsAt = _int(m, 'skillsAt'),
-        agents = [for (final a in _maps(m, 'agents')) AgentRef.fromJson(a)];
+        agents = [for (final a in _maps(m, 'agents')) AgentRef.fromJson(a)],
+        workflows = [for (final w in _maps(m, 'workflows')) WorkflowRef.fromJson(w)];
 
   final String? title, lastPrompt, permissionMode, agentName, model, effort, continuedIn;
   final PrRef? pr;
   final List<Todo> todos;
   /// Running first, in launch order, then the host's three latest finished.
   final List<AgentRef> agents;
+  /// Running first, in launch order, then the host's three latest finished.
+  final List<WorkflowRef> workflows;
   final List<String> queued;
   final int? skillsAt;
 }

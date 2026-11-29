@@ -50,7 +50,7 @@ class _Stack {
   late final writer = _Writer((w) => onWrite?.call(w));
   void Function(GateWrite w)? onWrite;
   String? tapped;
-  int workflowsTapped = 0;
+  final workflowsTapped = <String>[];
   final feed = TranscriptFeed(call: (_) async => const {}, canPoll: () => false, remote: false)..loading = false;
   late final gate =
       WriteGate(grids: grids, grid: () => grids.g, writer: () => writer, remote: () => false, blocked: () => null);
@@ -70,7 +70,7 @@ class _Stack {
             server: server,
             checks: checks,
             onAgent: (id) => tapped = id,
-            onWorkflows: () => workflowsTapped++,
+            onWorkflow: workflowsTapped.add,
             now: () => _now),
       ),
     ));
@@ -356,13 +356,13 @@ void main() {
     expect(t.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, closeTo(0.9, 0.001));
 
     await t.tap(find.byKey(const Key('workflow-nai11-wave2')));
-    expect(s.workflowsTapped, 1);
+    expect(s.workflowsTapped, ['nai11-wave2']);
 
     await s.pump(grid: _g('dialog-bash-45'));
     final opacity = t.widget<Opacity>(find.ancestor(of: find.text('nai11-wave2'), matching: find.byType(Opacity)).first);
     expect(opacity.opacity, lessThan(1));
     await t.tap(find.byKey(const Key('workflow-nai11-wave2')));
-    expect(s.workflowsTapped, 1);
+    expect(s.workflowsTapped, ['nai11-wave2']);
 
     await s.pump(grid: _g('idle-placeholder-45'));
     expect(find.byKey(const Key('workflow-nai11-wave2')), findsNothing);
@@ -383,6 +383,6 @@ void main() {
     expect(find.text('Waiting for 1 dynamic workflow to finish'), findsOneWidget);
     expect(find.text('Stop'), findsNothing);
     await t.tap(find.byKey(const Key('workflowWaiting')));
-    expect(s.workflowsTapped, 1);
+    expect(s.workflowsTapped, ['']);
   });
 }
