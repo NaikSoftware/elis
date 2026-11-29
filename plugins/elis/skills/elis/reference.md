@@ -671,7 +671,9 @@ buys nothing. A caller with no tree uses `version`.
   for `recent open`. `--window` naming a server window runs it on that server. An app too old for it refuses with
   `the running app is too old for session undo`.
 - `session select [--target] [--window W]`.
-- `session rename <name> [--target] [--window W]`.
+- `session rename <name> [--target] [--window W]` — set the session's custom label (blank clears it). When a
+  coding agent runs in an unblocked pane and the name changes to a non-blank value, Elis also types
+  `/rename <name>` into that pane so the agent session gets the same name.
 - `session reveal [--target] [--window W]` — select the target session's focused-pane working
   directory in Finder. Errors when that directory no longer exists.
 - `session go --to next|prev|first|last|next-attention|prev-attention|N [--window W]` — move the

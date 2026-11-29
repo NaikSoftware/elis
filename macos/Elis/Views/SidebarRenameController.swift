@@ -15,6 +15,8 @@ final class SidebarRenameController: NSObject, NSTextFieldDelegate {
     /// resign settles first, or when `beginEditing` cannot focus the field.
     var onRenameEnded: ((SidebarNode?) -> Void)?
     var onMouseTrackingEnded: (() -> Void)?
+    /// Called after a local session rename when its running agent pane should receive `/rename`.
+    var onAgentRename: ((UUID, AgentRenameInput) -> Void)?
 
     /// Set while an end-editing notification is being processed, to ignore the re-entrant end-editing the
     /// cancel/commit path can trigger.
@@ -142,7 +144,9 @@ final class SidebarRenameController: NSObject, NSTextFieldDelegate {
         switch node.kind {
         case .session:
             if remote(.renameSession(node.id, name: newValue)) { return }
-            store.renameSession(node.id, to: newValue)
+            if let rename = store.renameSessionForAgent(node.id, to: newValue) {
+                onAgentRename?(node.id, rename)
+            }
         case .workspace:
             if remote(.renameWorkspace(node.id, name: newValue)) { return }
             store.renameWorkspace(node.id, to: newValue)

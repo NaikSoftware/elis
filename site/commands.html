@@ -1415,7 +1415,12 @@
                 elisctl session rename &lt;name&gt; [--target T] [--window W]
               </div>
               <div style="font-family: &quot;JetBrains Mono&quot;, monospace; font-size: 11.5px; color: #6b727a; margin-top: 6px">session.rename</div>
-              <p style="font-size: 15px; line-height: 1.65; color: #cbc6bc; margin: 10px 0 0">Set the session's custom sidebar label.</p>
+              <p style="font-size: 15px; line-height: 1.65; color: #cbc6bc; margin: 10px 0 0">
+                Set the session's custom sidebar label. When a coding agent runs in an unblocked pane and the label
+                changes to a non-blank name, Elis also types
+                <span style="font-family: &quot;JetBrains Mono&quot;, monospace">/rename &lt;name&gt;</span> into that
+                pane so the agent's own conversation receives the same name.
+              </p>
             </div>
 
             <div style="background: #22272b; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 11px; padding: 18px 20px; margin-bottom: 12px">

@@ -677,6 +677,43 @@ private Q_SLOTS:
         QCOMPARE(r.session(a)->displayName(), QStringLiteral("later title")); // the agent's name survives a restart
     }
 
+    void sessionRenameMirrorsSlashRenameToRunningAgentPane()
+    {
+        Store s;
+        FakeTerminals t;
+        const QString a = s.addSession(s.addWorkspace("w"), {}, QDir::tempPath());
+
+        // Plain shell: renames session without typing into it.
+        QVERIFY(call(s, t, "session.rename", a, {{"name", "shell"}})["ok"].toBool());
+        QCOMPARE(s.session(a)->name, QStringLiteral("shell"));
+        QVERIFY(t.typed.isEmpty());
+
+        // Running agent in right split pane gets /rename <name>\n there.
+        s.setAgent(a, QStringLiteral("claude"), QStringLiteral("right"));
+        s.setStatus(a, QStringLiteral("completed"), false, false, false);
+        QVERIFY(call(s, t, "session.rename", a, {{"name", "  fix auth\nrm -rf / "}})["ok"].toBool());
+        QCOMPARE(s.session(a)->name, QStringLiteral("fix authrm -rf /"));
+        QCOMPARE(t.typed, QStringLiteral("/rename fix authrm -rf /\n"));
+        QCOMPARE(t.typedPane, QStringLiteral("right"));
+
+        // Unchanged name is a no-op.
+        t.typed.clear();
+        QVERIFY(call(s, t, "session.rename", a, {{"name", "fix authrm -rf /"}})["ok"].toBool());
+        QVERIFY(t.typed.isEmpty());
+
+        // Blocked agent skips /rename while still renaming the Elis session.
+        s.setStatus(a, QStringLiteral("blocked"), false, false, false);
+        QVERIFY(call(s, t, "session.rename", a, {{"name", "waiting"}})["ok"].toBool());
+        QCOMPARE(s.session(a)->name, QStringLiteral("waiting"));
+        QVERIFY(t.typed.isEmpty());
+
+        // Blank clears custom name without sending a bare /rename.
+        s.setStatus(a, QStringLiteral("idle"), false, false, false);
+        QVERIFY(call(s, t, "session.rename", a, {{"name", "   "}})["ok"].toBool());
+        QVERIFY(s.session(a)->name.isEmpty());
+        QVERIFY(t.typed.isEmpty());
+    }
+
     void workspaceRemembersFolderForNewSessions()
     {
         Store s;

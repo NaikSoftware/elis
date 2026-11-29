@@ -560,7 +560,10 @@ MainWindow::MainWindow(Store &store, const QString &statePath)
     connect(m_tree, &Sidebar::launcherMenuRequested, this, &MainWindow::launcherMenu);
     connect(m_tree, &Sidebar::repeatRequested, this, [this](const QString &ws) { launch(m_store.settings.lastLauncher, ws); });
     connect(m_tree, &Sidebar::renameRequested, this, [this](const QString &kind, const QString &id, const QString &name) {
-        kind == QLatin1String("session") ? m_store.renameSession(id, name) : m_store.renameWorkspace(id, name);
+        if (kind == QLatin1String("session"))
+            renameSessionAndAgent(m_store, *this, id, name);
+        else
+            m_store.renameWorkspace(id, name);
         m_tree->rebuild();
     });
     connect(m_tree, &Sidebar::foldersDropped, this, [this](const QString &ws, const QStringList &dirs) {
@@ -1607,6 +1610,16 @@ QObject *MainWindow::konsoleSession(const QString &id)
 
 bool MainWindow::type(const QString &sessionId, const QString &pane, const QString &text, QString *error)
 {
+    return typeInternal(sessionId, pane, text, true, error);
+}
+
+bool MainWindow::typeSilent(const QString &sessionId, const QString &pane, const QString &text, QString *error)
+{
+    return typeInternal(sessionId, pane, text, false, error);
+}
+
+bool MainWindow::typeInternal(const QString &sessionId, const QString &pane, const QString &text, bool clearStatus, QString *error)
+{
     KParts::ReadOnlyPart *part = panePart(sessionId, pane);
     auto *t = qobject_cast<TerminalInterface *>(part);
     if (!t) {
@@ -1622,7 +1635,7 @@ bool MainWindow::type(const QString &sessionId, const QString &pane, const QStri
     } else {
         writeTyped(part, text);
     }
-    if (text.contains(QLatin1Char('\n')) || text.contains(QLatin1Char('\r')))
+    if (clearStatus && (text.contains(QLatin1Char('\n')) || text.contains(QLatin1Char('\r'))))
         m_store.keyPressed(sessionId, Store::Key::Submit); // injected text carrying a newline is a submit
     return true;
 }

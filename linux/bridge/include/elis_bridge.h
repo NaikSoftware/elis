@@ -37,6 +37,9 @@ char *elis_project_folder(const char *path);
 // Each cwd's GitHub CI from gh, in order: [{"ci"?:{branch,sha,pr?,runs},"spans":[{text,bold,italic,code,dim,color?}]}],
 // "ci" absent for none. Input a JSON array of cwds. Blocks on gh, so call it off the GUI thread, one call at a time.
 char *elis_ci_statuses(const char *cwdsJSON);
+// Session rename by ElisCore's rules: {"agent"?,"agentPane"?,"status"?,"page"?,"currentName"?,"name"} ->
+// {"name"?,"changed":bool,"pane"?,"text"?} with the `/rename <name>\n` line when a running unblocked agent should get it.
+char *elis_agent_rename(const char *json);
 void elis_free(char *result);
 
 // Live panes on zmx (bridge Sources/ElisBridge/Zmx.swift documents each shape).

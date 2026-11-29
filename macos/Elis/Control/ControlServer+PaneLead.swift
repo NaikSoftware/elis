@@ -158,7 +158,8 @@ extension ControlServer {
     }
 
     /// `session.type` through the daemon, nil when the pane's own surface takes it.
-    func coveredType(_ text: String, into surface: GhosttySurfaceView, session: UUID) -> ControlResponse? {
+    func coveredType(_ text: String, into surface: GhosttySurfaceView, session: UUID,
+                     clearStatus: Bool = true) -> ControlResponse? {
         switch paneSource(surface) {
         case .surface: return nil
         case .refused(let reason): return ControlResponse(ok: false, error: reason)
@@ -181,7 +182,7 @@ extension ControlServer {
                 }
             }
             // the pane-scoped status clear `injectAsUserInput` fires: the input a blocked agent waited for
-            if !text.isEmpty { surface.onUserInputClearsStatus?(InterruptKeystroke.classify(text: text)) }
+            if clearStatus, !text.isEmpty { surface.onUserInputClearsStatus?(InterruptKeystroke.classify(text: text)) }
             return ControlResponse(ok: true, result: ControlResult(id: session.uuidString))
         }
     }

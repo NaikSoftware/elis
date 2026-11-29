@@ -339,7 +339,9 @@ extension ControlServer: ControlActions {
 
     func renameSession(_ target: String?, window: String?, name: String) -> ControlResponse {
         resolver.resolveSession(target, window: window) { store, id in
-            store.renameSession(id, to: name)
+            if let rename = store.renameSessionForAgent(id, to: name) {
+                typeAgentRename(rename, into: id, store: store)
+            }
             return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
         }
     }

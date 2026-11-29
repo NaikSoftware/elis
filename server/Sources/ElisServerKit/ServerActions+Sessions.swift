@@ -43,8 +43,22 @@ extension ServerActions {
 
     public func renameSession(_ target: String?, window: String?, name: String) -> ControlResponse {
         withSession(target, window: window) { session in
-            store.renameSession(session.id, to: name)
+            if let rename = store.renameSessionForAgent(session.id, to: name) {
+                typeAgentRename(rename, into: session)
+            }
             return ControlResponse(ok: true, result: ControlResult(id: session.id.uuidString))
+        }
+    }
+
+    private func typeAgentRename(_ input: AgentRenameInput, into session: Session) {
+        guard case .success(let resolved) = daemonPane(of: session, token: nil, pane: input.pane) else { return }
+        let name = panes.daemonName(for: resolved.identity)
+        let paced = KeystrokeSegments.paced(input.text)
+        let bytes = KeystrokeSegments.ptyBytes(paced.head)
+        guard bytes.isEmpty || panes.runner.type(name, bytes: bytes) else { return }
+        if paced.pacedReturn {
+            Thread.sleep(forTimeInterval: KeystrokeSegments.submitGap)
+            _ = panes.runner.type(name, bytes: [0x0D])
         }
     }
 
