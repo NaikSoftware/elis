@@ -1269,7 +1269,7 @@ private Q_SLOTS:
         FakeTerminals t;
         const QString id = call(s, t, "session.new")["result"]["id"].toString();
         t.argv.insert("main", {"htop", "-d", "5"});
-        QCOMPARE(call(s, t, "restore.capture")["error"].toString(), QStringLiteral("restore.capture requires rerun mode; configured restore mode is none"));
+        QCOMPARE(call(s, t, "restore.capture")["error"].toString(), QStringLiteral("restore.capture requires rerun mode; configured restore mode is live"));
         QCOMPARE(call(s, t, "restore.mode", {}, {{"mode", "sometimes"}})["error"].toString(), QStringLiteral("invalid restore mode: sometimes"));
         const QJsonObject mode = call(s, t, "restore.mode", {}, {{"mode", "rerun"}})["result"]["restore"].toObject();
         QCOMPARE(mode["configured"].toString(), QStringLiteral("rerun"));

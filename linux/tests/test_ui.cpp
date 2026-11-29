@@ -326,6 +326,12 @@ class TestUi : public QObject
 
 private Q_SLOTS:
 
+    void cleanup()
+    {
+        if (!qEnvironmentVariableIsEmpty("ELIS_STATE_DIR")) // a closed window keeps its Live daemons, and Live is the default
+            Zmx::reap(stateDir(), QStringLiteral("none"), QStringList{});
+    }
+
     void phoneCodeShowsTheChosenAddress()
     {
         const QString link = QStringLiteral("elis://pair?h=172.17.0.1&p=8765&t=tok-en_&f=ab12&n=my%20pc");
@@ -541,6 +547,34 @@ private Q_SLOTS:
         QVERIFY(display);
         QTest::keyClick(display, Qt::Key_A);
         QTRY_VERIFY_WITH_TIMEOUT(leads(), 5000);
+    }
+
+    void aDeletedLiveSessionOutlivesNoKonsoleView()
+    {
+        if (qEnvironmentVariableIsEmpty("ELIS_STATE_DIR"))
+            QSKIP("runs zmx daemons in <state>: run it through ctest, which sets a throwaway ELIS_STATE_DIR");
+        Store store;
+        store.restoreModeAtLaunch = QStringLiteral("live");
+        MainWindow w(store, dir.filePath("delete-live.json"));
+        w.restore({});
+        const QString ws = store.addWorkspace("w");
+        const QString a = store.addSession(ws, {}, {}, QStringLiteral("exec sleep 60"));
+        const QString b = store.addSession(ws, {}, {}, QStringLiteral("exec sleep 60"));
+        store.select(a);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QTRY_VERIFY_WITH_TIMEOUT(w.info(a)["foregroundPid"].toInt() > 0, 5000);
+        const QString daemon = Zmx::daemonName(stateDir(), store.session(a)->paneId);
+        const auto running = [&] {
+            const auto all = Zmx::list(stateDir());
+            return !all || std::any_of(all->begin(), all->end(), [&](const Zmx::Record &r) { return r.name == daemon; });
+        };
+        QVERIFY(running());
+        store.removeSession(a);
+        QThread::msleep(500); // a client ending before the loop turns has Konsole queue its own view's deletion
+        QTest::qWait(0);
+        QVERIFY(store.session(b));
+        QTRY_VERIFY(!running());
     }
 
     void takeOverOfASessionNotShownKeepsItsPaneSizedAndShown()
@@ -1737,7 +1771,10 @@ private Q_SLOTS:
         QVERIFY(!p.w.sessionExtras(p.id).contains("htmlOverlays"));
 
         // under mouse capture a Ctrl+click is the program's, untouched, and Konsole opens nothing for it
-        const int pid = p.w.info(p.id)["pid"].toInt();
+        int pid = -1; // Konsole's, which a live pane's zmx client holds rather than the shell
+        for (auto *part : p.w.findChildren<KParts::ReadOnlyPart *>())
+            if (part->widget() && part->widget()->isAncestorOf(term))
+                pid = qobject_cast<TerminalInterface *>(part)->terminalProcessId();
         QObject *konsole = nullptr;
         for (int n = 1; n < 4096 && !konsole; ++n)
             if (QObject *o = QDBusConnection::sessionBus().objectRegisteredAt(QStringLiteral("/Sessions/%1").arg(n))) {
@@ -2820,6 +2857,7 @@ private Q_SLOTS:
     void typedTextGetsItsFinalReturnInItsOwnWrite()
     {
         Store store;
+        store.restoreModeAtLaunch = QStringLiteral("none"); // Konsole's own writes: a live pane's go through zmx type at once
         MainWindow w(store, dir.filePath("paced.json"));
         w.restore({});
         const QString id = store.addSession(store.addWorkspace("w"), {}, {});
@@ -3735,6 +3773,7 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(!call("session.text", id)["result"]["text"].toString().trimmed().isEmpty(), 5000); // the prompt
         QVERIFY(call("session.type", id, {{"text", "seq 1 200\n"}})["ok"].toBool());
         QTRY_VERIFY_WITH_TIMEOUT(call("session.text", id, {{"lines", 2}})["result"]["text"].toString().contains("200"), 5000);
+        QTRY_VERIFY(call("session.text", id)["result"]["text"].toString().contains("\n200\n")); // a live pane's view trails its daemon, which answered --lines
         const QString all = call("session.text", id, {{"all", true}})["result"]["text"].toString();
         QVERIFY(all.contains("\n1\n") && all.contains("\n200\n")); // scrollback beyond the screen
         QVERIFY(!call("session.text", id)["result"]["text"].toString().contains("\n1\n"));

@@ -43,7 +43,6 @@ Commands for these answer `<cmd> is not supported on this platform (<reason>)` o
 
 ## Linux only
 
-- The Elis assistant (pinned Elis chat, `assistant …`, `reply`, the phone's Ask Elis…). The Mac gets it later.
 - `session get`: the session node plus `/proc` process details and the Konsole profile.
 - Settings ▸ Interface ▸ File panel toggle.
 - Smooth, accelerated mouse-wheel scrolling in panes (Konsole scrolls whole lines).

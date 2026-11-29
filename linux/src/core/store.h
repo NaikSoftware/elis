@@ -132,7 +132,7 @@ struct Settings {
     QString sessionInfoDisplay = QStringLiteral("always"); // where the sidebar draws a session's second line: always | flagged | off
     // Key Mapping: the directory holding keymap.conf and hooks.conf; "" = the default
     QString configDirectory;
-    QString restoreMode = QStringLiteral("none"); // none | rerun | live; takes effect at the next launch
+    QString restoreMode = QStringLiteral("live"); // none | rerun | live; takes effect at the next launch
     QString linkOpenMode; // where a clicked web link opens: "" (browser) | overlay | overlay95 | overlay75 | overlay50
 
     QJsonObject toJson() const;
@@ -185,7 +185,7 @@ public:
     int graceMs = 3000;
     int progressExpiryMs = 15000; // a terminal progress with no update since; a killed program never sends its clear
     Settings settings;
-    QString restoreModeAtLaunch = QStringLiteral("none"); // frozen by the first fromJson
+    QString restoreModeAtLaunch = QStringLiteral("live"); // frozen by the first fromJson
     // the line to type into a pane's new shell: the pin, else the capture if restorable; consumed once
     QString takeReplay(const QString &id, bool split, const QStringList &denylist);
     bool flaggedView = false; // the sidebar shows flagged sessions only; navigation follows it

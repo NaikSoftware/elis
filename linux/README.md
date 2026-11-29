@@ -85,7 +85,7 @@ cmake --install build && kbuildsycoca6 --noincremental
   side by side, view-only, with each session's name in its status colour; Enter or a click opens one.
 - Restore sessions (Settings ▸ General): fresh shells; re-run commands, which records what each pane runs at quit
   and types it into its new shell on the next launch (`restore-denylist.conf` lists programs to leave out); or live
-  sessions, where each pane's shell keeps running in a zmx daemon and the next launch reattaches it. A live pane
+  sessions (the default), where each pane's shell keeps running in a zmx daemon and the next launch reattaches it. A live pane
   led by another zmx client or the phone ("In use on your phone") is covered until a key takes it back.
 - Overlays: `elisctl session overlay open <command>` runs a program in a temporary terminal over a session (full,
   floating with `--size-percent`, or one split pane with `--pane`); it closes when the program exits and

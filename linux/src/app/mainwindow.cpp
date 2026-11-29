@@ -518,9 +518,11 @@ MainWindow::MainWindow(Store &store, const QString &statePath)
             for (KParts::ReadOnlyPart *part : {p.main, p.right})
                 if (part && !part->property("elisZmx").toString().isEmpty())
                     daemons << part->property("elisZmx").toString();
-            Zmx::kill(stateDir(), daemons);
             endForegroundJob(p.main);
             endForegroundJob(p.right);
+            // only once the view is gone: a client that ends first has Konsole queue its display's deletion, and the
+            // page's teardown then destroys that display under its half-deleted container (SIGSEGV in toggleActionsBasedOnState)
+            connect(p.view, &QObject::destroyed, [dir = stateDir(), daemons] { Zmx::kill(dir, daemons); });
             p.view->deleteLater(); // closes the ptys, which hangs up the shells
         }
     });
