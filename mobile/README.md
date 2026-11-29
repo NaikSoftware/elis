@@ -65,5 +65,22 @@ It uninstalls the app when it finishes. `integration_test/term_relay_test.dart` 
 and a prompt card) runs the same way against the Linux computer `tool/term-relay-host.sh up` sets up; its header says
 what runs beside it.
 
+## Google Play
+
+The listing (texts, icon, feature graphic, screenshots and release notes in en-US, uk and ru-RU) is fastlane metadata
+in `android/fastlane/metadata/android`, generated from `store/`:
+
+```sh
+flutter test --no-pub --update-goldens --dart-define=STORE_OUT=$PWD/build/store/raw test/store/  # app scenes
+python3 store/compose/compose.py         # captioned 1080x1920 screenshots from store/copy/<locale>.json
+bash store/feature/final/render.sh en    # the feature graphic, per locale (en, uk, ru)
+python3 store/export.py                  # texts and changelogs/<build>.txt, then a check against Play's limits
+```
+
+Publishing a release whose `pubspec.yaml` version matches the tag runs `.github/workflows/play.yml`
+(`.claude/rules/release.md` lists its secrets). A local release build signs with the upload key when
+`ELIS_UPLOAD_KEYSTORE`, `ELIS_UPLOAD_STORE_PASSWORD`, `ELIS_UPLOAD_KEY_ALIAS` and `ELIS_UPLOAD_KEY_PASSWORD` are set,
+and with the debug key otherwise.
+
 Fonts: Inter, JetBrains Mono and Noto Sans Symbols 2 (the fallback for agent glyphs JetBrains Mono lacks), SIL Open Font
 License 1.1 (`assets/fonts/OFL-*.txt`).

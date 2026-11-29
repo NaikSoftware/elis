@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<meta charset="utf-8">
+<style>
+@font-face { font-family: Inter; src: url("{{FONT}}") format("truetype"); font-weight: 100 900; }
+html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; }
+body {
+  position: relative;
+  font-family: Inter, sans-serif;
+  background:
+    radial-gradient(760px 520px at 50% -120px, rgba(255, 170, 96, .62), rgba(224, 138, 69, 0) 72%),
+    radial-gradient(1300px 760px at 50% -40px, rgba(224, 138, 69, .42), rgba(224, 138, 69, 0) 70%),
+    radial-gradient(1100px 700px at 50% 2050px, rgba(224, 138, 69, .38), rgba(224, 138, 69, 0) 70%),
+    linear-gradient(180deg, #4A2A17 0%, #241A18 34%, #1A181B 70%, #221A17 100%);
+}
+.caption {
+  position: absolute; left: 90px; right: 90px; top: 0; height: 324px;
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+  text-align: center; gap: 16px;
+}
+h1, p { margin: 0; text-wrap: balance; }
+h1 { color: #FFF7F0; font-weight: 720; font-size: 70px; line-height: 1.08; letter-spacing: -.015em; text-shadow: 0 2px 18px rgba(40, 16, 4, .35); }
+p { color: #F6D2B2; font-weight: 450; font-size: 36px; line-height: 1.28; }
+.card {
+  position: absolute; left: 130px; bottom: 40px; width: 820px; height: 1556px;
+  border-radius: 44px; overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255, 236, 220, .16), 0 40px 90px rgba(0, 0, 0, .55), 0 8px 24px rgba(0, 0, 0, .35);
+}
+.card img { display: block; width: 820px; height: 1556px; }
+.status {
+  position: absolute; left: 0; right: 0; top: 0; height: 50px; padding: 0 46px;
+  display: flex; align-items: center; justify-content: space-between;
+  color: #ECECF0; font-size: 26px; font-weight: 550; letter-spacing: .01em;
+}
+.status svg { display: block; height: 26px; width: auto; fill: currentColor; }
+.icons { display: flex; align-items: center; gap: 12px; }
+</style>
+<div class="caption"><h1>{{HEADLINE}}</h1><p>{{SUB}}</p></div>
+<div class="card">
+  <img src="{{SHOT}}" alt="">
+  <div class="status">
+    <span>12:30</span>
+    <span class="icons">
+      <svg viewBox="0 0 24 24"><path d="M12 21 23.6 6.55C23.15 6.2 18.67 2.5 12 2.5S.85 6.2.4 6.55z"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M2 22h20V2z"/></svg>
+      <svg viewBox="7 2 10 20" style="height:24px"><path d="M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.34C7 21.4 7.6 22 8.33 22h7.34c.73 0 1.33-.6 1.33-1.33V5.33C17 4.6 16.4 4 15.67 4z"/></svg>
+    </span>
+  </div>
+</div>
+<script>
+// Shrink each line of the caption until it fits two lines (uk/ru run ~30% longer than en).
+function fit(el, lineHeight, min) {
+  let size = parseFloat(getComputedStyle(el).fontSize);
+  while (el.getBoundingClientRect().height > 2.5 * lineHeight * size && size > min) el.style.fontSize = (size -= 2) + 'px';
+}
+document.fonts.load('720 70px Inter').then(() => { fit(document.querySelector('h1'), 1.08, 48); fit(document.querySelector('p'), 1.28, 28); });
+</script>
+</html>

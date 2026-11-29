@@ -1,0 +1,1 @@
+First public release of Elis Mobile. See every agent session on your computers with its status, answer Claude Code prompts with one tap, chat with Claude Code and Antigravity, use the live terminal fitted to the phone, start sessions, get alerts when an agent blocks or finishes, and pair several computers.

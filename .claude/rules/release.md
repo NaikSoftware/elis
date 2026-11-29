@@ -13,6 +13,14 @@ paths:
   Prereleases skip it; `gh workflow run homebrew-tap.yml -f tag=vX.Y.Z` retries one.
   The cask strips quarantine in `preflight_steps` on the staged copy, as the upstream agterm cask does.
   Homebrew 7 refuses an untrusted tap, so the install docs include `brew trust`.
+- Publishing also runs `play.yml`. When `mobile/pubspec.yaml`'s `X.Y.Z` equals the tag, it builds the AAB at the
+  tag (libvtshim with zig 0.17.1 and NDK 28.2 on the runner), signed with the upload key, and
+  `fastlane deploy` in `mobile/android` uploads it with the listing, graphics and `changelogs/<build>.txt`
+  to production; any other tag is skipped. Its secrets live in the `google-play` environment:
+  `ANDROID_UPLOAD_KEYSTORE_BASE64`, `ANDROID_UPLOAD_STORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS`,
+  `ANDROID_UPLOAD_KEY_PASSWORD` and `PLAY_SERVICE_ACCOUNT_JSON`.
+  `gh workflow run play.yml -f tag=vX.Y.Z` retries, with `-f track=internal -f status=draft` for a test upload;
+  the run keeps the AAB as an artifact.
 - With a `Developer ID Application` identity in the keychain and an `elis-notary` notary profile, the
   script signs, notarizes and staples the app and DMG. The DMG container must be codesigned before
   notarization or `spctl` rejects `hdiutil`'s unsigned image.

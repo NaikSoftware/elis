@@ -1,0 +1,120 @@
+name: Google Play
+
+# A published release whose mobile/pubspec.yaml carries the same X.Y.Z ships the phone app: build the signed
+# bundle at the tag and upload it with the listing and release notes from mobile/android/fastlane/metadata.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, for example v1.1.0
+        required: true
+      track:
+        description: Play track
+        default: production
+        type: choice
+        options: [production, beta, alpha, internal]
+      status:
+        description: Release status (draft for an app that is not yet published)
+        default: completed
+        type: choice
+        options: [completed, draft]
+
+permissions:
+  contents: read
+
+concurrency: google-play
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    environment: google-play
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      NDK_VERSION: 28.2.13676358
+      ZIG_VERSION: 0.17.1
+      FLUTTER_VERSION: 3.47.9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Check that the release ships the phone app
+        id: version
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag $TAG is not vX.Y.Z"; exit 1; }
+          version=$(sed -n 's/^version: *\([0-9.]*\)+\([0-9]*\).*/\1 \2/p' mobile/pubspec.yaml)
+          read -r name code <<<"$version"
+          if [[ "$name" != "${TAG#v}" ]]; then
+            echo "::notice::mobile/pubspec.yaml is at $name, not ${TAG#v}: this release does not ship the phone app"
+            echo "ship=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for locale in mobile/android/fastlane/metadata/android/*/; do
+            [[ -f "$locale/changelogs/$code.txt" ]] || echo "::warning::no changelogs/$code.txt in $locale: Play shows default.txt"
+          done
+          echo "ship=true" >>"$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        if: steps.version.outputs.ship == 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: subosito/flutter-action@v2
+        if: steps.version.outputs.ship == 'true'
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+
+      - name: Install the NDK and zig for libvtshim
+        if: steps.version.outputs.ship == 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >>"$GITHUB_ENV"
+          curl -fsSL "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
+          echo "ZIG=$RUNNER_TEMP/zig-x86_64-linux-$ZIG_VERSION/zig" >>"$GITHUB_ENV"
+
+      - name: Build the signed bundle
+        if: steps.version.outputs.ship == 'true'
+        working-directory: mobile
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          ELIS_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          ELIS_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ELIS_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          export ELIS_UPLOAD_KEYSTORE="$RUNNER_TEMP/upload.jks"
+          base64 -d <<<"$UPLOAD_KEYSTORE_BASE64" >"$ELIS_UPLOAD_KEYSTORE"
+          ./tool/build-vtshim.sh
+          flutter pub get
+          flutter build appbundle --release
+          rm "$ELIS_UPLOAD_KEYSTORE"
+          echo "AAB=$PWD/build/app/outputs/bundle/release/app-release.aab" >>"$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.ship == 'true'
+        with:
+          name: elis-mobile-${{ env.TAG }}.aab
+          path: ${{ env.AAB }}
+
+      - uses: ruby/setup-ruby@v1
+        if: steps.version.outputs.ship == 'true'
+        with:
+          ruby-version: '3.3'
+
+      - name: Upload to Google Play
+        if: steps.version.outputs.ship == 'true'
+        working-directory: mobile/android
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_TRACK: ${{ inputs.track || 'production' }}
+          PLAY_RELEASE_STATUS: ${{ inputs.status || 'completed' }}
+        run: |
+          gem install fastlane -v '~> 2.225' --no-document
+          export PLAY_JSON_KEY="$RUNNER_TEMP/play.json"
+          printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON" >"$PLAY_JSON_KEY"
+          fastlane deploy

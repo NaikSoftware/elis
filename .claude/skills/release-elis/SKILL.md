@@ -25,7 +25,9 @@ Ask the owner for the version and whether the release ships the phone app before
    Follow `release.md`'s draft approval and get the owner's explicit approval; the text becomes the GitHub release body.
 2. **Versions.** Set `X.Y.Z` in `.claude-plugin/marketplace.json`, `plugins/elis/.claude-plugin/plugin.json`,
    `plugins/elis/.codex-plugin/plugin.json` and `site/index.html`'s `softwareVersion`.
-   When the APK ships, also bump `mobile/pubspec.yaml` to `X.Y.Z+N` with `N` one above the current build number.
+   When the APK ships, also bump `mobile/pubspec.yaml` to `X.Y.Z+N` with `N` one above the current build number,
+   write the phone's own changes as `releaseNotes` in `mobile/store/copy/{en,uk,ru}.json` (500 characters at most),
+   and run `python3 mobile/store/export.py`, which writes them to the Play `changelogs/N.txt`.
 3. **Push to master.** One commit with steps 1–2, then `git push origin HEAD:master`.
    `gh release create` has no `--target`, so the tag lands on `origin/master`, not local `HEAD`.
 4. **Phone app (if shipped).** Build per `mobile/README.md` with JDK 21 (`JAVA_HOME`), and `CLAUDE.md`'s temporary
@@ -41,6 +43,8 @@ Ask the owner for the version and whether the release ships the phone app before
    - If `.github/workflows/homebrew-tap.yml` exists on master: `gh run list -R NaikSoftware/elis -w "Homebrew tap" -L 1`
      is green, and `Casks/elis.rb` in `NaikSoftware/homebrew-tap` shows `version "X.Y.Z"`.
      Retry with `gh workflow run homebrew-tap.yml -R NaikSoftware/elis -f tag=vX.Y.Z`.
+   - If the APK shipped: `gh run list -R NaikSoftware/elis -w "Google Play" -L 1` is green.
+     Retry with `gh workflow run play.yml -R NaikSoftware/elis -f tag=vX.Y.Z`.
 
 ## Common mistakes
 

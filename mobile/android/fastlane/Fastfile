@@ -1,0 +1,14 @@
+default_platform(:android)
+
+platform :android do
+  desc "Upload the signed bundle, the listing, its graphics and the release notes to Google Play"
+  lane :deploy do
+    upload_to_play_store(
+      aab: ENV.fetch("AAB"),
+      json_key: ENV.fetch("PLAY_JSON_KEY"),
+      track: ENV.fetch("PLAY_TRACK", "production"),
+      release_status: ENV.fetch("PLAY_RELEASE_STATUS", "completed"),
+      sync_image_upload: true # only images whose bytes changed
+    )
+  end
+end

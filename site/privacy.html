@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy Policy — Elis</title>
+    <meta name="description" content="Privacy policy of Elis and the Elis Mobile phone app: no accounts, no analytics, a direct encrypted link to your own computer." />
+    <link rel="canonical" href="https://naiksoftware.github.io/elis/privacy" />
+    <link rel="icon" type="image/x-icon" href="assets/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="assets/favicon-180.png" />
+    <meta name="theme-color" content="#191d20" />
+    <link rel="stylesheet" href="style.css?v=4" />
+    <style>
+      .doc-v2 h1 { font-family: "JetBrains Mono", monospace; font-weight: 700; font-size: 32px; letter-spacing: -0.02em; margin: 0 0 8px; }
+      .doc-v2 h2 { font-family: "JetBrains Mono", monospace; font-weight: 600; font-size: 20px; color: #e6e1d7; margin: 40px 0 12px; }
+      .doc-v2 p, .doc-v2 li { font-size: 16px; line-height: 1.7; color: #cbc6bc; }
+      .doc-v2 p { margin: 0 0 16px; }
+      .doc-v2 ul { margin: 0 0 16px; padding-left: 22px; }
+      .doc-v2 li { margin: 0 0 6px; }
+      .doc-v2 li::marker { color: #e08a45; }
+      .doc-v2 strong { color: #e6e1d7; }
+      .doc-v2 a { color: #e08a45; }
+      .doc-v2 .updated { color: #949ba4; font-size: 14px; margin-bottom: 32px; }
+    </style>
+  </head>
+  <body>
+    <div style="background: #191d20; color: #e6e1d7; font-family: &quot;IBM Plex Sans&quot;, system-ui, sans-serif; -webkit-font-smoothing: antialiased; min-height: 100vh">
+      <div style="border-bottom: 1px solid rgba(255, 255, 255, 0.07)">
+        <div style="max-width: 760px; margin: 0 auto; padding: 0 28px; height: 64px; display: flex; align-items: center; justify-content: space-between; font-family: &quot;JetBrains Mono&quot;, monospace">
+          <a href="./" style="display: flex; align-items: center; gap: 11px; color: #e6e1d7; font-weight: 700">
+            <img src="assets/favicon-180.png" width="27" height="27" alt="" style="display: block; border-radius: 22%" />Elis
+          </a>
+          <a href="docs.html" style="color: #949ba4; font-size: 13.5px" class="hv1">docs</a>
+        </div>
+      </div>
+
+      <main class="doc-v2" style="max-width: 760px; margin: 0 auto; padding: 48px 28px 120px">
+        <h1>Privacy Policy</h1>
+        <p class="updated">Elis and Elis Mobile · last updated 29 November 2026</p>
+
+        <p>
+          Elis is a terminal workspace for AI coding agents on your Mac or Linux computer, and Elis Mobile is its Android companion.
+          Neither has an account, a server of ours, analytics or ads. This page covers both apps.
+        </p>
+
+        <h2>What we collect</h2>
+        <p>Nothing. The developer receives no data from either app.</p>
+
+        <h2>How the phone talks to your computer</h2>
+        <ul>
+          <li>Elis Mobile connects directly to the Elis app on a computer you paired it with, over your Wi-Fi or local network, or over Bluetooth.</li>
+          <li>The connection is encrypted: TLS pinned to your computer's certificate, or an encrypted Bluetooth link. No relay or cloud service of ours sits in between.</li>
+          <li>Session names, terminal screens, agent chats and the files you attach travel only between your phone and your computer.</li>
+        </ul>
+
+        <h2>What stays on your phone</h2>
+        <ul>
+          <li>The pairing (computer name, address and access token), kept in Android's encrypted storage.</li>
+          <li>Your app preferences.</li>
+        </ul>
+
+        <h2>Permissions</h2>
+        <ul>
+          <li><strong>Camera</strong>: scans the pairing QR code that Elis shows on your computer. Images are processed on the phone and never stored or sent.</li>
+          <li><strong>Nearby devices (Bluetooth)</strong>: connects to your computer when there is no Wi-Fi. It is not used to find your location.</li>
+          <li><strong>Notifications</strong> and a foreground service: tell you when an agent needs you or finishes while the app is in the background. You can turn this off in the app.</li>
+          <li><strong>Network</strong>: reaches your computer on your network.</li>
+        </ul>
+
+        <h2>Third-party services</h2>
+        <p>
+          The QR scanner uses Google ML Kit, which runs on the phone. Google may collect basic device and usage information
+          from ML Kit to measure its performance, as described in the
+          <a href="https://developers.google.com/ml-kit/terms">ML Kit terms</a>. Elis sends nothing else to any third party.
+        </p>
+        <p>
+          The AI agents you run in Elis (such as Claude Code or Codex) are separate programs with their own providers and
+          privacy policies. Elis shows their work on your computer and your phone but does not send it anywhere else.
+        </p>
+
+        <h2>Children</h2>
+        <p>The apps are developer tools and are not directed at children.</p>
+
+        <h2>Changes and contact</h2>
+        <p>
+          Changes to this policy are published on this page. Questions go to
+          <a href="https://github.com/NaikSoftware/elis/issues">GitHub Issues</a> or
+          <a href="https://github.com/NaikSoftware/elis/discussions">Discussions</a>.
+        </p>
+      </main>
+    </div>
+  </body>
+</html>

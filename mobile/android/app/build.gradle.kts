@@ -34,11 +34,19 @@ android {
         ndk { abiFilters.clear(); abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
+    // The Play upload key comes from play.yml's secrets; without them a release build keeps the debug key.
+    System.getenv("ELIS_UPLOAD_KEYSTORE")?.let { keystore ->
+        signingConfigs.create("upload") {
+            storeFile = file(keystore)
+            storePassword = System.getenv("ELIS_UPLOAD_STORE_PASSWORD")
+            keyAlias = System.getenv("ELIS_UPLOAD_KEY_ALIAS")
+            keyPassword = System.getenv("ELIS_UPLOAD_KEY_PASSWORD")
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
         }
     }
 }
