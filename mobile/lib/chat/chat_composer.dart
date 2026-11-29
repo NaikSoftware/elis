@@ -18,7 +18,7 @@ import 'transcript.dart';
 import 'write_gate.dart';
 
 const _checks = checks; // the field below shadows the constant in its own default
-const _instant = {'model', 'effort', 'fast', 'status', 'tasks', 'usage'}; // run at once, never queued
+const _instant = {'model', 'effort', 'fast', 'status', 'tasks', 'usage', 'workflows'}; // run at once, never queued
 
 /// [all] matching [typed] (with or without its `/`): prefix matches first, then substring ones, ignoring case.
 List<SlashCommand> slashMatches(List<SlashCommand> all, String typed) {

@@ -7,6 +7,11 @@ enum ClaudeMode { manual, acceptEdits, plan, auto, bypass }
 
 final _rule = RegExp(r'^─+( .* ─+)?$');
 final _spinner = RegExp(r'^[✶✻✽✢·] \S+…( \(|$)');
+final _waiting = RegExp(r'^[✶✻✽✢·]\s+(Waiting for .+?)(?:\s+·\s+\d+\s+messages? hidden\b.*)?$');
+final _workflowLead = RegExp(r'^([◯●◐◌✓✔✗✕⊘])\s+(.+)$');
+final _workflowBar = RegExp(r'[▰▱]{2,}');
+final _fraction = RegExp(r'^(\d+)/(\d+)$');
+final _duration = RegExp(r'^\d+[dhms](?:\s*\d+[hms])*$');
 final _toolCall = RegExp(r'^(?:[\w.:-]+|[^(]+ \(MCP\))\(');
 final _blinkedCall = RegExp(r'^(?:[A-Z][\w.:-]*|[^(]+ \(MCP\))\(');
 final _paste = RegExp(r'^\[Pasted text #\d+( \+\d+ lines)?\]$');
@@ -19,6 +24,17 @@ const _modes = {
   'automode': ClaudeMode.auto,
   'bypass': ClaudeMode.bypass,
 };
+
+/// One dynamic workflow row drawn below Claude's mode line.
+class ClaudeWorkflow {
+  const ClaudeWorkflow({required this.name, this.progress, this.count, this.elapsed, this.detail = '', this.running = true});
+
+  final String name;
+  final double? progress;
+  final String? count, elapsed;
+  final String detail;
+  final bool running;
+}
 
 /// Claude Code's live state read from one grid frame; every rule compares width-agnostically.
 /// Antigravity's (`agy`) input box, a `>` row between rules, reads into the same fields ([agy]).
@@ -36,6 +52,9 @@ class ClaudeScreen {
   String draft = '';
   bool pastePlaceholder = false;
   String? working;
+  /// Background-wait status (`Waiting for 1 dynamic workflow to finish`), without marking the main prompt busy.
+  String? waiting;
+  List<ClaudeWorkflow> workflows = const [];
 
   /// The spinner row or `esc to interrupt` on the footer: 2.1.329 drops the spinner row while reply text streams.
   bool busy = false;
@@ -85,15 +104,26 @@ class ClaudeScreen {
       if (s.draft == 'Press up to edit queued messages') s.draft = '';
       s.pastePlaceholder = _paste.hasMatch(s.input!);
 
+      var afterMode = false;
+      final footerRows = <String>[];
       for (var r = bottom + 1; r < n; r++) {
         final t = g.text(r).trim();
         if (t.isEmpty) continue;
-        if (t.contains('mode on') || t.startsWith('⏸') || t.startsWith('⏵')) {
+        if (!afterMode && (t.contains('mode on') || t.startsWith('⏸') || t.startsWith('⏵'))) {
           s.modeText = t;
-          break;
+          afterMode = true;
+          continue;
         }
-        s.statusRows.add(r);
+        if (afterMode) {
+          footerRows.add(t);
+        } else if (footerRows.isEmpty && _workflowLead.hasMatch(t) && (_workflowBar.hasMatch(t) || t.contains('/workflows'))) {
+          afterMode = true;
+          footerRows.add(t);
+        } else {
+          s.statusRows.add(r);
+        }
       }
+      if (!s.agy && footerRows.isNotEmpty) s.workflows = _parseWorkflows(footerRows);
       final m = s.modeText;
       if (m != null) {
         final k = norm(m);
@@ -109,10 +139,11 @@ class ClaudeScreen {
       return s;
     }
 
-    var prompt = -1, spin = -1, reply = -1, limit = -1;
+    var prompt = -1, spin = -1, wait = -1, reply = -1, limit = -1;
     for (var r = 0; r < above; r++) {
       final t = g.text(r);
       if (_spinner.hasMatch(t)) spin = r;
+      if (_waiting.hasMatch(t)) wait = r;
       if (t.startsWith('⏺')) reply = r;
       if (t.trimLeft().startsWith('⎿') && t.contains('Interrupted')) s.interrupted = r;
       if (limit <= max(prompt, reply) && (t.contains('Usage limit reached') || t.contains('Continuing automatically at'))) limit = r;
@@ -131,6 +162,7 @@ class ClaudeScreen {
     // the spinner and the limit live below the conversation: an older row of either is history
     final live = max(prompt, reply);
     if (limit > live) s.limit = _block(g, limit, above);
+    if (wait > live && spin <= wait) s.waiting = _waiting.firstMatch(g.text(wait))!.group(1)!.trim();
     if (spin > live) {
       s.busy = s.bottomStack;
       final w = StringBuffer(g.text(spin).substring(2).trim());
@@ -184,6 +216,60 @@ class ClaudeScreen {
       b.add(g.text(i).trim());
     }
     return b.join(' ');
+  }
+
+  /// Parses workflow entries below the mode line, joining narrow-screen wraps before reading the bar and stats.
+  static List<ClaudeWorkflow> _parseWorkflows(List<String> rows) {
+    final entries = <(String, String)>[];
+    for (final t in rows) {
+      final m = _workflowLead.firstMatch(t);
+      if (m != null) {
+        entries.add((m.group(1)!, m.group(2)!.trim()));
+      } else if (entries.isNotEmpty) {
+        final (glyph, prev) = entries.last;
+        final midBar = (prev.endsWith('▰') || prev.endsWith('▱')) && (t.startsWith('▰') || t.startsWith('▱'));
+        entries[entries.length - 1] = (glyph, midBar ? '$prev$t' : '$prev $t');
+      }
+    }
+    final out = <ClaudeWorkflow>[];
+    for (final (glyph, body) in entries) {
+      final bar = _workflowBar.firstMatch(body);
+      if (bar == null && !body.contains('/workflows')) continue;
+      final running = const {'◯', '◐', '◌'}.contains(glyph);
+      final String name;
+      final String rawAfter;
+      if (bar != null) {
+        name = body.substring(0, bar.start).trim();
+        rawAfter = body.substring(bar.end).trim();
+      } else {
+        final firstDot = body.indexOf('·');
+        name = (firstDot < 0 ? body : body.substring(0, firstDot)).trim();
+        rawAfter = firstDot < 0 ? '' : body.substring(firstDot + 1).trim();
+      }
+      if (name.isEmpty) continue;
+      final truncated = rawAfter.startsWith('…');
+      final after = truncated ? rawAfter.substring(1).trim() : rawAfter;
+      final parts = [
+        for (final p in after.split('·'))
+          if (p.trim() case final s when s.isNotEmpty && s != '…' && !s.startsWith('/workflows')) s,
+      ];
+      String? count, elapsed;
+      double? progress;
+      if (parts.isNotEmpty) {
+        if (_fraction.firstMatch(parts.first) case final f?) {
+          count = parts.removeAt(0);
+          final done = int.parse(f.group(1)!), total = int.parse(f.group(2)!);
+          progress = total > 0 ? (done / total).clamp(0.0, 1.0) : 0.0;
+        }
+      }
+      if (progress == null && bar != null && !truncated) {
+        final glyphs = bar.group(0)!;
+        progress = '▰'.allMatches(glyphs).length / glyphs.length;
+      }
+      if (parts.isNotEmpty && _duration.hasMatch(parts.first)) elapsed = parts.removeAt(0);
+      out.add(ClaudeWorkflow(name: name, progress: progress, count: count, elapsed: elapsed, detail: parts.join(' · '), running: running));
+    }
+    return out;
   }
 
   /// Tells agy's real input box from a prompt echo (`───\n> …`) followed later by a dialog's top rule.

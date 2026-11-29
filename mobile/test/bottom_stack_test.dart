@@ -50,6 +50,7 @@ class _Stack {
   late final writer = _Writer((w) => onWrite?.call(w));
   void Function(GateWrite w)? onWrite;
   String? tapped;
+  int workflowsTapped = 0;
   final feed = TranscriptFeed(call: (_) async => const {}, canPoll: () => false, remote: false)..loading = false;
   late final gate =
       WriteGate(grids: grids, grid: () => grids.g, writer: () => writer, remote: () => false, blocked: () => null);
@@ -69,6 +70,7 @@ class _Stack {
             server: server,
             checks: checks,
             onAgent: (id) => tapped = id,
+            onWorkflows: () => workflowsTapped++,
             now: () => _now),
       ),
     ));
@@ -330,5 +332,57 @@ void main() {
     await t.pump(const Duration(seconds: 3));
     expect((s.writer.writes.single as KeyWrite).key, VtKey.escape);
     expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('workflowCardShowsProgressAndOpensWorkflows', (t) async {
+    final bar = '─' * 120;
+    final wfGrid = Grid.text([
+      '✻ Waiting for 1 dynamic workflow to finish',
+      bar,
+      '❯ ',
+      bar,
+      '  ⏵⏵ auto mode on (shift+tab to cycle)',
+      '',
+      '  ◯ nai11-wave2  ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱  9/10 · 2h32m · ↓ 1.9m tokens · ⚠ Large workflow · /workflows to stop',
+    ].join('\n'));
+    final s = _Stack(t, 'idle-placeholder-45');
+    await s.pump(grid: wfGrid);
+    expect(find.byKey(const Key('workflow-nai11-wave2')), findsOneWidget);
+    expect(find.text('nai11-wave2'), findsOneWidget);
+    expect(find.text('9/10 · 2h32m'), findsOneWidget);
+    expect(find.text('↓ 1.9m tokens · ⚠ Large workflow'), findsOneWidget);
+    expect(find.byKey(const Key('workflowWaiting')), findsNothing);
+    expect(find.text('Stop'), findsNothing);
+    expect(t.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, closeTo(0.9, 0.001));
+
+    await t.tap(find.byKey(const Key('workflow-nai11-wave2')));
+    expect(s.workflowsTapped, 1);
+
+    await s.pump(grid: _g('dialog-bash-45'));
+    final opacity = t.widget<Opacity>(find.ancestor(of: find.text('nai11-wave2'), matching: find.byType(Opacity)).first);
+    expect(opacity.opacity, lessThan(1));
+    await t.tap(find.byKey(const Key('workflow-nai11-wave2')));
+    expect(s.workflowsTapped, 1);
+
+    await s.pump(grid: _g('idle-placeholder-45'));
+    expect(find.byKey(const Key('workflow-nai11-wave2')), findsNothing);
+  });
+
+  testWidgets('workflowWaitingFallbackShowsWithoutFooterRow', (t) async {
+    final bar = '─' * 80;
+    final waitGrid = Grid.text([
+      '✻ Waiting for 1 dynamic workflow to finish · 4 messages hidden (/focus to show)',
+      bar,
+      '❯ ',
+      bar,
+      '  ⏵⏵ auto mode on (shift+tab to cycle)',
+    ].join('\n'));
+    final s = _Stack(t, 'idle-placeholder-45');
+    await s.pump(grid: waitGrid);
+    expect(find.byKey(const Key('workflowWaiting')), findsOneWidget);
+    expect(find.text('Waiting for 1 dynamic workflow to finish'), findsOneWidget);
+    expect(find.text('Stop'), findsNothing);
+    await t.tap(find.byKey(const Key('workflowWaiting')));
+    expect(s.workflowsTapped, 1);
   });
 }

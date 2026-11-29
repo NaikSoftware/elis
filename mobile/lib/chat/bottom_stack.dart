@@ -32,7 +32,7 @@ GateStep _esc(bool Function(ClaudeScreen s) showing) {
   });
 }
 
-/// Claude's live state between the list and the composer: streaming rows, working line, limit, queue, statusline.
+/// Claude's live state between the list and the composer: streaming rows, working line, workflows, limit, queue, statusline.
 class BottomStack extends StatefulWidget {
   const BottomStack(
       {super.key,
@@ -45,6 +45,7 @@ class BottomStack extends StatefulWidget {
       this.server = false,
       this.checks = _checks,
       this.onAgent,
+      this.onWorkflows,
       this.now = DateTime.now});
 
   final ClaudeScreen? screen;
@@ -55,6 +56,8 @@ class BottomStack extends StatefulWidget {
   final Checks checks;
   /// A tap on an agent in the expanded statusline, with its Agent call's tool id.
   final void Function(String id)? onAgent;
+  /// A tap on a running workflow row, to open `/workflows`.
+  final VoidCallback? onWorkflows;
   final DateTime Function() now;
 
   @override
@@ -63,6 +66,7 @@ class BottomStack extends StatefulWidget {
 
 class _BottomStackState extends State<BottomStack> {
   List<VtRow> _status = const [];
+  List<ClaudeWorkflow> _workflows = const [];
   bool _colours = true, _expanded = false;
   String? _running; // the label of the button whose sequence the gate runs
 
@@ -89,6 +93,7 @@ class _BottomStackState extends State<BottomStack> {
           if (s == null || g == null) return const SizedBox.shrink();
           if (!s.dialog) {
             _status = [for (final r in s.statusRows) g.rows[r]];
+            _workflows = s.workflows;
             _colours = g.colours;
           }
           final live = !widget.stale;
@@ -97,6 +102,10 @@ class _BottomStackState extends State<BottomStack> {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _streaming(s, g),
               if (s.busy || s.working != null) _working(s, live),
+              if (_workflows.isNotEmpty)
+                for (final w in _workflows) _workflow(s, w, live)
+              else if (!s.busy && s.working == null && s.waiting != null && s.waiting!.toLowerCase().contains('workflow'))
+                _waitingRow(s, s.waiting!, live),
               if (s.limit case final l?) _limit(s, l, live),
               ..._queued(s, live),
               if (_status.isNotEmpty) _statusline(s),
@@ -139,6 +148,83 @@ class _BottomStackState extends State<BottomStack> {
           _button('Stop', live && s.busy && !s.dialog ? () => _run('Stop', 1, (q) => q.send(_esc((s) => s.busy))) : null),
         ]),
       );
+
+  bool _canOpenWorkflows(ClaudeScreen s, bool live) =>
+      live &&
+      !s.dialog &&
+      !widget.gate.running &&
+      widget.onWorkflows != null &&
+      widget.checks.writeBlockedOn(remote: widget.remote, server: widget.server) == null;
+
+  Widget _workflow(ClaudeScreen s, ClaudeWorkflow w, bool live) {
+    final hidden = s.dialog;
+    final canOpen = _canOpenWorkflows(s, live);
+    final meta = [?w.count, ?w.elapsed].join(' · ');
+    final bar = w.progress == null
+        ? null
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(2),
+            child: LinearProgressIndicator(value: w.progress, minHeight: 4, backgroundColor: C.surface2, color: C.accent),
+          );
+    return GestureDetector(
+      key: Key('workflow-${w.name}'),
+      behavior: HitTestBehavior.opaque,
+      onTap: canOpen ? widget.onWorkflows : null,
+      child: Opacity(
+        opacity: hidden ? 0.45 : 1,
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(12, 3, 12, 3),
+          padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
+          decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(8), border: Border.all(color: C.line)),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(spacing: 6, children: [
+              if (w.running)
+                SizedBox.square(
+                    dimension: 12,
+                    child: CircularProgressIndicator(strokeWidth: 1.8, value: live && !hidden ? null : 0.25, color: C.accent))
+              else
+                const Icon(Icons.check_circle_outline, size: 13, color: C.completedText),
+              Expanded(
+                child: Text(w.name,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: C.termText),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
+              ),
+              if (meta.isNotEmpty) Text(meta, style: _small.copyWith(fontFamily: mono, fontSize: 11)),
+              if (widget.onWorkflows != null) Icon(Icons.chevron_right, size: 16, color: canOpen ? C.dim : C.dim.withValues(alpha: 0.4)),
+            ]),
+            if (bar != null || w.detail.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Row(spacing: 8, children: [
+                  if (bar != null) w.detail.isEmpty ? Expanded(child: bar) : SizedBox(width: 88, child: bar),
+                  if (w.detail.isNotEmpty)
+                    Expanded(child: Text(w.detail, style: const TextStyle(fontSize: 11, color: C.dim), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                ]),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _waitingRow(ClaudeScreen s, String text, bool live) {
+    final canOpen = _canOpenWorkflows(s, live);
+    return GestureDetector(
+      key: const Key('workflowWaiting'),
+      behavior: HitTestBehavior.opaque,
+      onTap: canOpen ? widget.onWorkflows : null,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+        child: Row(spacing: 8, children: [
+          SizedBox.square(
+              dimension: 14, child: CircularProgressIndicator(strokeWidth: 2, value: live ? null : 0.25, color: C.accent)),
+          Expanded(child: Text(text, style: _small, maxLines: 1, overflow: TextOverflow.ellipsis)),
+          if (widget.onWorkflows != null) Icon(Icons.chevron_right, size: 16, color: canOpen ? C.dim : C.dim.withValues(alpha: 0.4)),
+        ]),
+      ),
+    );
+  }
 
   Widget _limit(ClaudeScreen s, String text, bool live) => Container(
         margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

@@ -611,7 +611,8 @@ extension on _ChatViewState {
                 stale: widget.stale,
                 remote: widget.s.remote,
                 server: widget.s.server,
-                onAgent: _revealCall),
+                onAgent: _revealCall,
+                onWorkflows: !widget.exited && !widget.stale ? () => _composer.currentState?.send('/workflows') : null),
             ?card,
             ChatComposer(
                 key: _composer,

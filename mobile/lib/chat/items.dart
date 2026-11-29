@@ -233,10 +233,20 @@ String markText(String? mark) => switch (mark) {
 
 const _toolStyle = TextStyle(color: C.muted, fontSize: 13);
 const _monoStyle = TextStyle(fontFamily: mono, fontFamilyFallback: monoFallback, fontSize: 12, color: C.termText);
+final _workflowScript = RegExp(r'^Script file:\s*.+/([^/\n]+?)(?:-wf_[a-zA-Z0-9-]+)?\.js$', multiLine: true);
+final _workflowSummary = RegExp(r'^Summary:\s*(.+)$', multiLine: true);
+
+String _workflowArg(ChatItem i) {
+  if (i.arg case final a? when a.isNotEmpty) return a;
+  final out = i.output;
+  if (out == null || out.isEmpty) return '';
+  return _workflowScript.firstMatch(out)?.group(1)?.trim() ?? _workflowSummary.firstMatch(out)?.group(1)?.trim() ?? '';
+}
 
 Widget _toolRow(BuildContext c, ChatItem i,
     {required bool stopped, String? Function(String)? promptMark, Future<String?> Function(String)? openImage}) {
   final agent = i.isAgent;
+  final arg = i.isWorkflow ? _workflowArg(i) : i.arg ?? '';
   final trailing = !agent
       ? _toolMark(i, promptMark)
       : switch (subagentState(i, interruptedAfter: stopped, exited: false, stale: false)) {
@@ -263,7 +273,7 @@ Widget _toolRow(BuildContext c, ChatItem i,
           style: TextStyle(fontWeight: FontWeight.w600, color: agent ? tintColor(i.agentColor ?? '') : null),
         ),
         if (agent && i.agentType != null) Text(i.agentType!),
-        Expanded(child: Text(i.arg ?? '', maxLines: 1, overflow: TextOverflow.ellipsis)),
+        Expanded(child: Text(arg, maxLines: 1, overflow: TextOverflow.ellipsis)),
         Text(trailing, style: trailing.startsWith('✗') ? const TextStyle(color: C.danger) : null),
       ],
     ),

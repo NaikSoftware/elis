@@ -231,4 +231,81 @@ void main() {
     final ns = ClaudeScreen.read(narrow);
     expect((ns.agy, ns.bottomStack, ns.dialog, ns.busy), (true, true, false, true));
   });
+
+  test('claudeWorkflowBelowModeLine', () {
+    final bar = '─' * 120;
+    final g = Grid.text([
+      '✻ Waiting for 1 dynamic workflow to finish · 4 messages hidden (/focus to show)',
+      '▸ plugin panel hidden · ctrl+x ctrl+a or click to show',
+      bar,
+      '❯ ',
+      bar,
+      '  ~/Dev/app  186.9k/1M ▓░░░░░░░ 19%  ⎇ feat/charts',
+      '  ⏵⏵ auto mode on (shift+tab to cycle)',
+      '',
+      '  ◯ nai11-wave2  ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱  9/10 · 2h32m · ↓ 1.9m tokens · ⚠ Large workflow · /workflows to stop',
+    ].join('\n'));
+    final s = ClaudeScreen.read(g);
+    expect((s.bottomStack, s.dialog, s.busy, s.idle, s.mode), (true, false, false, true, ClaudeMode.auto));
+    expect(s.statusRows.length, 1);
+    expect(s.waiting, 'Waiting for 1 dynamic workflow to finish');
+    expect(s.workflows.length, 1);
+    final w = s.workflows.single;
+    expect((w.name, w.count, w.elapsed, w.running), ('nai11-wave2', '9/10', '2h32m', true));
+    expect(w.progress, closeTo(0.9, 0.001));
+    expect(w.detail, '↓ 1.9m tokens · ⚠ Large workflow');
+  });
+
+  test('claudeWorkflowWrappedAndMultiple', () {
+    final bar = '─' * 45;
+    final g = Grid.text([
+      bar,
+      '❯ ',
+      bar,
+      '  ⏵⏵ auto mode on (shift+tab to cycle)',
+      '',
+      '  ◯ landing-understand-strategy  ▰▰▰▰▰▰▰▰▰▰▰▰',
+      '  ▰▰▰▰▰▰▱▱  10/11 · 37m26s · ↓ 1.7m tokens ·',
+      '  ⚠ Large workflow · /workflows to stop',
+      '  ◯ map-view-phase1  ▰▰▰▰▱▱▱▱  2/4 · 5m10s',
+    ].join('\n'));
+    final s = ClaudeScreen.read(g);
+    expect(s.statusRows, isEmpty);
+    expect(s.workflows.length, 2);
+    expect(s.workflows[0].name, 'landing-understand-strategy');
+    expect((s.workflows[0].count, s.workflows[0].elapsed), ('10/11', '37m26s'));
+    expect(s.workflows[0].progress, closeTo(10 / 11, 0.001));
+    expect(s.workflows[0].detail, '↓ 1.7m tokens · ⚠ Large workflow');
+    expect((s.workflows[1].name, s.workflows[1].count, s.workflows[1].elapsed, s.workflows[1].detail), ('map-view-phase1', '2/4', '5m10s', ''));
+    expect(s.workflows[1].progress, closeTo(0.5, 0.001));
+  });
+
+  test('claudeWorkflowWhileBusyAndNonWorkflowFooterRows', () {
+    final bar = '─' * 100;
+    final busy = ClaudeScreen.read(Grid.text([
+      '✶ Computing… (12s · ↓ 3.9k tokens)',
+      bar,
+      '❯ ',
+      bar,
+      '  ⏵⏵ auto mode on · esc to interrupt',
+      '',
+      '  ◯ map-view-phase1  ▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▱▱▱▱  8/10 · 20m19s · ↓ 529.5k tokens',
+    ].join('\n')));
+    expect((busy.busy, busy.idle, busy.working, busy.waiting), (true, false, 'Computing… (12s · ↓ 3.9k tokens)', null));
+    expect(busy.workflows.single.name, 'map-view-phase1');
+
+    final agents = ClaudeScreen.read(Grid.text([
+      '✻ Waiting for 1 dynamic workflow to finish',
+      '⏺ Finished the reply.',
+      bar,
+      '❯ ',
+      bar,
+      '  ⏵⏵ auto mode on · 2 background tasks',
+      '',
+      '  ● main',
+      '  ◯ general-purpose  Reading code  3m 30s · ↓ 152.1k tokens',
+    ].join('\n')));
+    expect(agents.workflows, isEmpty);
+    expect(agents.waiting, isNull);
+  });
 }
