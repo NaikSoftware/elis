@@ -45,6 +45,7 @@ public:
     QString windowId;
 
     bool type(const QString &sessionId, const QString &pane, const QString &text, QString *error) override;
+    bool typeSilent(const QString &sessionId, const QString &pane, const QString &text, QString *error) override;
     // runs then once no plain pane has a paced Return still to send, so a control reply follows the Return as zmx's does
     static void whenTyped(QObject *context, const std::function<void()> &then);
     // sends a dispatched request's response as the control socket does: a deferred one's job run on a worker, after
@@ -116,6 +117,7 @@ protected:
 
 private:
     void writeTyped(KParts::ReadOnlyPart *part, const QString &text);
+    bool typeInternal(const QString &sessionId, const QString &pane, const QString &text, bool clearStatus, QString *error);
     QHash<QObject *, QStringList> m_typed; // a plain pane with a paced Return pending -> the texts typed behind it, in order
     static inline int s_returnsPending = 0;
     QAction *action(const QString &name, const QString &text, const QString &icon, const QKeySequence &key, std::function<void()> slot);

@@ -212,6 +212,36 @@ struct ServerActionsSessionsTests {
         #expect(harness.actions.renameSession(session.id.uuidString, window: nil, name: "build").ok)
 
         #expect(session.customName == "build")
+        #expect(harness.runner.typed.isEmpty)
+    }
+
+    @Test func renameMirrorsToRunningAgentPaneWithoutClearingStatus() throws {
+        let session = try harness.session(newSession())
+        _ = harness.actions.splitSession(session.id.uuidString, window: nil, mode: "on")
+        let split = try #require(session.splitPaneIdentity)
+        harness.store.setRunningAgent(.claude, pane: .right, forSession: session.id)
+        harness.store.setAgentIndicator(AgentIndicator(status: .completed, statusPane: .right), forSession: session.id)
+
+        #expect(harness.actions.renameSession(session.id.uuidString, window: nil, name: "  fix auth  ").ok)
+
+        let daemon = ZmxSupport.daemonName(for: split)
+        #expect(session.customName == "fix auth")
+        #expect(session.agentIndicator.status == .completed)
+        #expect(harness.runner.typed.map(\.name) == [daemon, daemon])
+        #expect(harness.runner.typed.map(\.bytes) == [Array("/rename fix auth".utf8), [0x0D]])
+
+        // Blocked agent pane skips /rename while still renaming the Elis session.
+        let beforeBlocked = harness.runner.typed.count
+        harness.store.setAgentIndicator(AgentIndicator(status: .blocked, statusPane: .right), forSession: session.id)
+        #expect(harness.actions.renameSession(session.id.uuidString, window: nil, name: "waiting").ok)
+        #expect(session.customName == "waiting")
+        #expect(harness.runner.typed.count == beforeBlocked)
+
+        // Blank clears customName without typing a bare /rename.
+        harness.store.setAgentIndicator(AgentIndicator(status: .idle), forSession: session.id)
+        #expect(harness.actions.renameSession(session.id.uuidString, window: nil, name: "   ").ok)
+        #expect(session.customName == nil)
+        #expect(harness.runner.typed.count == beforeBlocked)
     }
 
     @Test func textReadsTheDaemonsScreen() throws {

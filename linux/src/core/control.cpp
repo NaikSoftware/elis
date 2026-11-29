@@ -554,6 +554,26 @@ QString duplicateAsCompanion(Store &store, Terminals &terminals, const QString &
     return copy;
 }
 
+void renameSessionAndAgent(Store &store, Terminals &terminals, const QString &id, const QString &name)
+{
+    const Session *s = store.session(id);
+    if (!s)
+        return;
+    const QJsonObject payload{{"agent", s->agent},         {"agentPane", s->agentPane}, {"status", s->status},
+                              {"page", !s->page.isEmpty()}, {"currentName", s->name},    {"name", name}};
+    char *raw = elis_agent_rename(QJsonDocument(payload).toJson(QJsonDocument::Compact).constData());
+    const QJsonObject reply = QJsonDocument::fromJson(raw ? QByteArray(raw) : QByteArray()).object();
+    elis_free(raw);
+    if (!reply.value("changed").toBool())
+        return;
+    store.renameSession(id, reply.value("name").toString());
+    const QString pane = reply.value("pane").toString(), text = reply.value("text").toString();
+    if (!pane.isEmpty() && !text.isEmpty()) {
+        QString ignored;
+        terminals.typeSilent(id, pane, text, &ignored);
+    }
+}
+
 QJsonObject dispatch(Store &store, Terminals &terminals, const QJsonObject &request)
 {
     const QString cmd = request.value("cmd").toString();
@@ -804,7 +824,7 @@ QJsonObject dispatch(Store &store, Terminals &terminals, const QJsonObject &requ
         } else if (cmd == QLatin1String("session.select")) {
             store.select(id);
         } else if (cmd == QLatin1String("session.rename")) {
-            store.renameSession(id, args.value("name").toString()); // empty reverts to the directory name
+            renameSessionAndAgent(store, terminals, id, args.value("name").toString()); // empty reverts to the directory name
         } else if (cmd == QLatin1String("session.status")) {
             const QString status = args.value("status").toString(), cwd = args.value("cwd").toString();
             if (!cwd.isEmpty() && !cwd.startsWith(QLatin1Char('/')))

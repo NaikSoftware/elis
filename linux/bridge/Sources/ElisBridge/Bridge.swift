@@ -84,5 +84,40 @@ public func elisSidebarDensity(_ json: UnsafePointer<CChar>) -> UnsafeMutablePoi
     }
 }
 
+private struct AgentRenameRequest: Decodable {
+    var agent: String?
+    var agentPane: String?
+    var status: String?
+    var page: Bool?
+    var currentName: String?
+    var name: String
+}
+
+private struct AgentRenameReply: Encodable {
+    var name: String?
+    var changed: Bool
+    var pane: String?
+    var text: String?
+}
+
+/// Normalizes a session rename by ElisCore's rules and returns any `/rename` line for its running agent pane.
+/// Input: `{"agent"?,"agentPane"?,"status"?,"page"?,"currentName"?,"name"}`.
+/// Output: `{"name"?,"changed":bool,"pane"?,"text"?}`.
+@_cdecl("elis_agent_rename")
+public func elisAgentRename(_ json: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
+    guard let input = try? JSONDecoder().decode(AgentRenameRequest.self, from: Data(String(cString: json).utf8)) else {
+        return encoded(AgentRenameReply(changed: false))
+    }
+    let current = input.currentName.flatMap(TerminalText.normalizedName)
+    let renamed = TerminalText.normalizedName(input.name)
+    guard current != renamed else { return encoded(AgentRenameReply(name: renamed, changed: false)) }
+    if input.page == true { return encoded(AgentRenameReply(name: renamed, changed: true)) }
+    let agent = input.agent.flatMap(SessionLauncher.init(rawValue:))
+    let pane = input.agentPane.flatMap(StatusPane.init(rawValue:))
+    let status = input.status.flatMap(AgentStatus.init(rawValue:)) ?? .idle
+    let mirror = AgentRenameInput.resolve(agent: agent, pane: pane, status: status, statusPane: pane, renamed: renamed)
+    return encoded(AgentRenameReply(name: renamed, changed: true, pane: mirror?.pane.rawValue, text: mirror?.text))
+}
+
 @_cdecl("elis_free")
 public func elisFree(_ pointer: UnsafeMutablePointer<CChar>?) { free(pointer) }

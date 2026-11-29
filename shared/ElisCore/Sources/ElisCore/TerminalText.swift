@@ -26,6 +26,11 @@ public enum TerminalText {
         return String(scalars)
     }
 
+    /// Sanitizes control characters and trims surrounding whitespace, returning nil when empty.
+    public static func normalizedName(_ value: String) -> String? {
+        sanitized(value).trimmedOrNil
+    }
+
     /// strippingEscapes drops an ESC and whatever sequence follows it: CSI (`ESC [` … final byte `@`-`~`), OSC (`ESC ]` … BEL
     /// or ST), DCS/SOS/PM/APC strings (… ST), intermediate forms (`ESC (` … final byte), and the two-character forms. A trailing partial sequence is dropped with it, since a cut tail
     /// can end mid-escape.

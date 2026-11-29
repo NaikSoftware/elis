@@ -25,6 +25,14 @@ public enum SessionLauncher: String, CaseIterable, Sendable {
         }
     }
 
+    /// The `/rename` line typed into a running agent's pane when Elis renames its session,
+    /// or nil for a plain terminal or a blank name (clearing the custom name reverts Elis's label
+    /// without invoking a bare `/rename`).
+    public func renameCommand(for name: String) -> String? {
+        guard self != .terminal, let trimmed = TerminalText.sanitized(name).trimmedOrNil else { return nil }
+        return "/rename \(trimmed)\n"
+    }
+
     /// The agent a pane's foreground argv runs, nil for anything else. A script-based install runs as
     /// `node /path/claude`, so the first argument is checked after an interpreter.
     public static func agent(argv: [String]) -> SessionLauncher? {

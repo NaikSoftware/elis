@@ -19,6 +19,11 @@ class Terminals
 public:
     virtual ~Terminals() = default;
     virtual bool type(const QString &sessionId, const QString &pane, const QString &text, QString *error) = 0; // pane left | right
+    // Types without clearing status (used for mirrored agent /rename); defaults to type().
+    virtual bool typeSilent(const QString &sessionId, const QString &pane, const QString &text, QString *error)
+    {
+        return type(sessionId, pane, text, error);
+    }
     // pane left | right; the visible screen, or the whole history with scrollback
     virtual QString text(const QString &sessionId, const QString &pane, bool scrollback, QString *error) = 0;
     // the pane's terminal grid, columns x rows as the program sees it; invalid when unknown
@@ -147,6 +152,9 @@ QJsonObject moreCommands(Store &store, Terminals &terminals, const QString &cmd,
 QString unsupportedReason(const QString &cmd);
 QString pickArgsError(const QJsonObject &args); // "" when valid
 QString askArgsError(QJsonObject *args);       // "" when valid; adds the default OK/Cancel of an input or choice form
+
+// Renames a session and mirrors `/rename <name>\n` into its running unblocked agent pane, if any.
+void renameSessionAndAgent(Store &store, Terminals &terminals, const QString &id, const QString &name);
 
 // One request object ({cmd, target, args}) in, one response ({ok, result | error}) out.
 QJsonObject dispatch(Store &store, Terminals &terminals, const QJsonObject &request);

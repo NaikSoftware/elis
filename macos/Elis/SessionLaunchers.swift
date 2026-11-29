@@ -1,10 +1,11 @@
 import AppKit
 import ElisCore
 
-/// SessionTyping types a line into a session's main shell once its surface is realized.
+/// SessionTyping types a line into a session's shell or agent pane once its surface is realized.
 @MainActor
 protocol SessionTyping: AnyObject {
     func typeLine(_ line: String, into sessionID: UUID, store: AppStore) async -> Bool
+    func typeAgentRename(_ input: AgentRenameInput, into sessionID: UUID, store: AppStore)
 }
 
 /// The launchers the workspace row's "+" menu and the phone's New session offer: Terminal plus the agents found on the

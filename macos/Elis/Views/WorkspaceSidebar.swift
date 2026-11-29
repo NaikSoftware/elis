@@ -235,6 +235,10 @@ struct WorkspaceSidebar: NSViewRepresentable {
                 if let node { deferredRenameNodes[node.id] = node }
                 flushDeferredRenameUpdates()
             }
+            renameController.onAgentRename = { [weak actions, weak store] id, rename in
+                guard let store else { return }
+                actions?.sessionTyper?.typeAgentRename(rename, into: id, store: store)
+            }
             renameController.onMouseTrackingEnded = { [weak self] in self?.flushDeferredRenameUpdates() }
             // the menu/palette can't reach the inline editor directly, so they post a notification. Scoped
             // by `object: store`: the handlers' selected-session guard is NOT a per-window scope, so an
