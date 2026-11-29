@@ -46,6 +46,43 @@ void main() {
     expect(find.text('Antigravity'), findsNothing);
   });
 
+  testWidgets("the folder checkbox lines up with the fields' left edge", (t) async {
+    await t.pumpWidget(MaterialApp(theme: buildTheme(), home: Scaffold(body: Builder(builder: (c) => NewSessionSheet(model: model(), host: c)))));
+    final field = t.getRect(find.byKey(const Key('newName')));
+    final box = t.getRect(find.byType(Checkbox));
+    final label = t.getRect(find.text('Show it on the computer too'));
+    expect(box.left, field.left);
+    expect(label.left - box.right, 12);
+  });
+
+  testWidgets('the filter chips scroll to the screen edges with equal heights and gaps', (t) async {
+    await pumpHome(t, model());
+    final ids = ['all', 'blocked', 'completed', 'flagged'];
+    void check() {
+      final rects = [for (final id in ids) t.getRect(find.byKey(Key('filter-$id')))];
+      for (var i = 1; i < rects.length; i++) {
+        expect(rects[i].height, rects[0].height);
+        expect(rects[i].left - rects[i - 1].right, moreOrLessEquals(8));
+      }
+      expect(rects[0].left, t.getRect(find.byType(AppMark)).left);
+    }
+
+    final row = t.getRect(find.ancestor(of: find.byKey(const Key('filter-all')), matching: find.byType(SingleChildScrollView)));
+    expect((row.left, row.right), (0, 390));
+    check();
+    await t.tap(find.byKey(const Key('filter-blocked')));
+    await t.pump();
+    check();
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('NEEDS YOU cards share the workspace cards’ edges', (t) async {
+    await pumpHome(t, model());
+    final card = t.getRect(find.byKey(const Key('card-s2'))), workspace = t.getRect(find.byKey(const ValueKey('card-w1')));
+    expect((card.left, card.right), (workspace.left, workspace.right));
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a folded parent hides its companions and marks a blocked one', (t) async {
     final m = model();
     await pumpHome(t, m);

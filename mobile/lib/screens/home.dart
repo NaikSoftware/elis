@@ -305,64 +305,68 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     final blocked = all.where((s) => s.status == 'blocked').length, done = all.where((s) => s.status == 'completed').length;
     Widget chip(String id, String label, {Widget? avatar}) {
       final on = filter == id;
-      return Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: ChoiceChip(
-          key: Key('filter-$id'),
-          selected: on,
-          showCheckmark: false,
-          onSelected: (_) => setState(() => filter = on ? 'all' : id),
-          avatar: avatar,
-          label: Text(label),
-          labelStyle: TextStyle(fontSize: 13, color: on ? C.bg : C.text, fontWeight: on ? FontWeight.w600 : null),
-          selectedColor: C.text,
-          backgroundColor: C.hover,
-          side: on ? BorderSide.none : const BorderSide(color: C.line),
-          shape: const StadiumBorder(),
-        ),
+      // shrinkWrap: a padded tap box widens only the narrow "All", so its gaps would differ from the rest
+      return ChoiceChip(
+        key: Key('filter-$id'),
+        selected: on,
+        showCheckmark: false,
+        onSelected: (_) => setState(() => filter = on ? 'all' : id),
+        avatar: avatar,
+        label: Text(label),
+        labelStyle: TextStyle(fontSize: 13, color: on ? C.bg : C.text, fontWeight: on ? FontWeight.w600 : null),
+        selectedColor: C.text,
+        backgroundColor: C.hover,
+        side: BorderSide(color: on ? C.text : C.line),
+        shape: const StadiumBorder(),
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       );
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 16, 6),
+      padding: const EdgeInsets.only(top: 16, bottom: 6),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(
-            child: InkWell(
-              onTap: showComputers,
-              borderRadius: BorderRadius.circular(12),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Row(children: [
-                  const AppMark(),
-                  const SizedBox(width: 11),
-                  Flexible(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('Elis', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-                      Text('${m.pairing.name} · $line', style: const TextStyle(fontSize: 12.5, color: C.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
-                    ]),
-                  ),
-                ]),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 16, 0),
+          child: Row(children: [
+            Expanded(
+              child: InkWell(
+                onTap: showComputers,
+                borderRadius: BorderRadius.circular(12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(children: [
+                    const AppMark(),
+                    const SizedBox(width: 11),
+                    Flexible(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('Elis', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                        Text('${m.pairing.name} · $line', style: const TextStyle(fontSize: 12.5, color: C.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ]),
+                    ),
+                  ]),
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 10),
-          IconButton(
-            key: const Key('menu'),
-            tooltip: 'More',
-            onPressed: showMenuSheet,
-            style: IconButton.styleFrom(
-                backgroundColor: C.hover,
-                side: const BorderSide(color: C.line),
-                fixedSize: const Size(44, 44),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-            icon: const Icon(Icons.more_horiz, color: C.muted),
-          ),
-        ]),
+            const SizedBox(width: 10),
+            IconButton(
+              key: const Key('menu'),
+              tooltip: 'More',
+              onPressed: showMenuSheet,
+              style: IconButton.styleFrom(
+                  backgroundColor: C.hover,
+                  side: const BorderSide(color: C.line),
+                  fixedSize: const Size(44, 44),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+              icon: const Icon(Icons.more_horiz, color: C.muted),
+            ),
+          ]),
+        ),
         const SizedBox(height: 16),
+        // outside the header's padding, so the row scrolls to the screen edges
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: Row(children: [
+          padding: const EdgeInsets.fromLTRB(20, 0, 16, 0),
+          child: Row(spacing: 8, children: [
             chip('all', 'All'),
             chip('blocked', 'Blocked $blocked', avatar: const StatusShape('blocked', size: 9, still: true)),
             chip('completed', 'Done $done', avatar: const StatusShape('completed', size: 9)),
@@ -414,7 +418,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     return [
       if (needs.isNotEmpty) ...[
         const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(20, 18, 20, 10), child: Text('NEEDS YOU', style: sectionLabel))),
-        SliverList.list(children: [for (final s in needs) Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 8), child: _card(s))]),
+        SliverList.list(children: [for (final s in needs) Padding(padding: const EdgeInsets.fromLTRB(10, 0, 10, 8), child: _card(s))]),
       ],
       SliverToBoxAdapter(
         child: Padding(

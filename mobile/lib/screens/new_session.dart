@@ -151,12 +151,20 @@ class _NewSessionSheetState extends State<NewSessionSheet> {
             decoration: InputDecoration(hintText: switch (m.workspaces.where((w) => w.id == workspace).firstOrNull?.folder) { final f? => shortHome(f), _ => 'The workspace folder' }),
             autocorrect: false,
           ),
-          CheckboxListTile(
-            value: showOnDesktop,
-            onChanged: (v) => setState(() => showOnDesktop = v ?? false),
-            title: const Text('Show it on the computer too'),
-            controlAffinity: ListTileControlAffinity.leading,
-            contentPadding: EdgeInsets.zero,
+          // the tile's density never reaches its Checkbox, whose padded box would inset it ~11 dp from the fields
+          Theme(
+            data: Theme.of(context).copyWith(
+              checkboxTheme: Theme.of(context).checkboxTheme.copyWith(visualDensity: const VisualDensity(horizontal: -4, vertical: -4)),
+              listTileTheme: Theme.of(context).listTileTheme.copyWith(minLeadingWidth: 0, horizontalTitleGap: 12),
+            ),
+            child: CheckboxListTile(
+              value: showOnDesktop,
+              onChanged: (v) => setState(() => showOnDesktop = v ?? false),
+              title: const Text('Show it on the computer too'),
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero,
+              visualDensity: const VisualDensity(vertical: -1),
+            ),
           ),
           if (error != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(error!, style: const TextStyle(color: C.danger))),
           FilledButton(
