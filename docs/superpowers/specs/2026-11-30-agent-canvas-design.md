@@ -163,11 +163,13 @@ Pasted images (no path) show as an image chip with size; their bytes are out of 
 - **Questions** (AskUserQuestion) and **permission prompts** render as blocks with their options as buttons and, for questions,
   a field for a free answer. A click sends the same keys the phone sends.
 - Whether a prompt is open needs two sources, as on the phone: `pending` from the transcript and Claude's screen.
-  The Mac reads the agent pane's own terminal grid (a local surface; for attached and server rows, the Mac's mirror surface
-  of that pane). The phone's screen and prompt logic (`mobile/lib/chat/claude_screen.dart`, `grid.dart`,
+  The Mac reads the agent pane's screen with cell styles from its zmx daemon (`zmx screen NAME --vt`, a new zmx patch; for
+  attached and server rows, the same read over the attach route), because GhosttyKit exposes text only and the phone's
+  prompt logic needs styles. A pane without zmx, an older zmx or a failed read gives a text grid, and the prompt block says
+  "answer in the terminal". The phone's screen and prompt logic (`mobile/lib/chat/claude_screen.dart`, `grid.dart`,
   `prompt_dialog.dart`, `prompt_match.dart`, `prompt_cards.dart`, `mobile/lib/screens/prompt.dart`) is ported to ElisCore
   Swift as `ClaudeScreen` and `PromptKeys`. The phone keeps its Dart code; both are held together by shared golden vectors
-  in `shared/` (screen grids in, prompt and keys out), the precedent being the phone link vectors. `mobile/` does not change.
+  in `shared/` (screen grids in, prompt and keys out), the precedent being the phone link vectors. `mobile/lib/` does not change; `mobile/test/` gains the vector generator.
 - Pins: a pinned block flies to a shelf in the canvas header; a click on it scrolls back.
 - A pane whose input this Mac cannot deliver (a `.remote`/`.refused` pane source) shows the composer and buttons disabled with the reason.
 - Keys go only to what is visible: while the canvas shows, the hidden terminal never has first responder.
@@ -239,11 +241,13 @@ A pure read: `session.file PATH [--max-bytes N] [--target] [--pane]` answers `{p
 
 ## Mac architecture
 
-- **Model (ElisCore).** A `SessionView` value (terminal | canvas(level)) stored once on `Session`, members in
+- **Model (ElisCore).** A `SessionCanvas?` value (pane id, level, awaiting agent; `SessionView` is taken by
+  `RemoteWindowViewState`) stored once on `Session`, members in
   `Session+View.swift`; `AppStore+View.swift` with `applyView` (scheduleTreeChanged on change), the self-clearing hook in the
   agent sampler, and `canvasNode`; snapshot and attached restore. Visible-layer predicate `paneCanvasVisible(_:)` folded into
-  `visibleCover`, `topmostSurface`, `focusTarget`, `onScreenSurface` and the `control-api.md` site list (overlaid gates,
-  ⌘F target, suppressAutoFocus).
+  `topmostSurface`, `focusTarget` and the `control-api.md` site list (overlaid gates, suppressAutoFocus). `onScreenSurface`
+  keeps addressing the pane, as under every cover, and search refuses with `the agent canvas covers this pane`.
+  `session.view terminal` refuses `--level` (`session.view terminal takes no --level`).
 - **Feed and layout (ElisCore).** `CanvasFeed` polls `session.transcript` (700 ms local, 2 s remote, `after`/`held` cursors,
   upsert by uuid) only while the canvas is on screen, and pages rails' agents on demand. `CanvasLayout` turns items into
   turns, piles, rails and seams with Double geometry and per-lane prefix sums; `BashAction` classifies commands;
@@ -296,6 +300,11 @@ own view. The user toggles on the viewing Mac. `site/docs.html` and the skill sa
 - Pasted images without a path: chip only in this stage.
 - `session.file` refused for overlay pages and the phone.
 - Caps: 2 MiB text, 8 MiB image.
+
+- Prompt buttons read styles through `zmx screen --vt` (2026-12-01, during planning): GhosttyKit's embedded API has no
+  per-cell styles, and a ghostty patch would touch the pinned terminal core. Buttons work on Live (zmx) panes only.
+- Now strip limits are the agent's own statusline rows and the usage-limit banner, verbatim: Elis has no structured limits
+  source.
 
 ## Owner decisions (2026-11-30)
 
