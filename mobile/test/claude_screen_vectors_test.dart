@@ -108,6 +108,8 @@ List<Map<String, dynamic>> _specs(Map<String, List<dynamic>> pending) {
         5: '  item 5 label',
         6: '  ⎿  \$ flutter test 2>&1 | tail -1 (1m 23s)',
       }),
+    if (_decoded('queued-45.ansi').rows.indexWhere((row) => row.text.startsWith('❯ QUEUED')) case final r)
+      rows('wrappedQueuedRowJoins', 'queued-45.ansi', {r - 1: '❯ QUEUED reply with just ok', r: '  and nothing else'}),
     lines('blankGridIsNotADialog', ['']),
     rows('unknownModeLineHasNoMode', 'idle-placeholder-45.ansi', {
       idle.rows.lastIndexWhere((row) => row.text.contains('manual mode on')): '  ⏸ ручний режим',
@@ -256,6 +258,7 @@ Map<String, List<dynamic>> _pending() {
   final pending = <String, List<dynamic>>{
     for (final f in files) f.replaceFirst('.pending.json', ''): jsonDecode(_file(f)) as List<dynamic>,
     'card-ask-single-uk': jsonDecode(_uk(_file('card-ask-single.pending.json'))) as List<dynamic>,
+    'discussNeedsItsLabel': jsonDecode(_file('card-ask-single.pending.json')) as List<dynamic>,
   };
 
   // prompt_match_test.dart's `_call(name, edit)` calls, each edit copied verbatim
@@ -426,11 +429,11 @@ List<CardAnswer> _answers(PromptMatch m) {
     case PromptKind.permission:
       return [
         for (final l in numbered) OptionAnswer(l),
-        NoteAnswer(yes: true, text: 'be careful'),
-        NoteAnswer(yes: false, text: 'use ls -la'),
+        NoteAnswer(yes: true, text: 'mind the stairs'),
+        NoteAnswer(yes: false, text: 'too early'),
       ];
     case PromptKind.plan:
-      return [for (final l in numbered) OptionAnswer(l), PlanChange('make it shorter')];
+      return [for (final l in numbered) OptionAnswer(l), PlanChange('two lanterns')];
     case PromptKind.ask:
       final qs = [for (final q in m.call.input!['questions'] as List<dynamic>) q as Map<String, dynamic>];
       List<Map<String, dynamic>> options(Map<String, dynamic> q) => [for (final o in q['options'] as List<dynamic>) o as Map<String, dynamic>];
@@ -451,7 +454,7 @@ List<CardAnswer> _answers(PromptMatch m) {
           ]),
         if (qs.any(preview))
           AskAnswer([
-            for (final q in qs) QuestionAnswer(labels: [label(q, 0)], notes: preview(q) ? 'keep it short' : null),
+            for (final q in qs) QuestionAnswer(labels: [label(q, 0)], notes: preview(q) ? 'brass lamp' : null),
           ]),
         AskAnswer([for (final _ in qs) const QuestionAnswer(other: '  ')]),
         AskDiscuss(),
@@ -555,6 +558,22 @@ Map<String, dynamic> _built() {
 void main() {
   test('sharedVectorsMatchThePhone', () {
     final built = _built();
+    // each paste kind keeps a positive done vector, so the port's done check for it is pinned
+    String kind(Map<String, dynamic> a) => switch (a['kind']) {
+      'ask' => (a['questions'] as List).any((q) => q['notes'] != null) ? 'notes' : 'other',
+      'note' => a['yes'] == true ? 'note yes' : 'note no',
+      final k => k as String,
+    };
+    final positive = <String, int>{};
+    for (final a in built['answers'] as List<Map<String, dynamic>>) {
+      final writes = a['writes'] as List, done = a['done'] as List;
+      for (var i = 0; i < writes.length; i++) {
+        if ((writes[i] as Map).containsKey('paste') && (done[i] as String).contains('1')) {
+          positive.update(kind(a['answer'] as Map<String, dynamic>), (n) => n + 1, ifAbsent: () => 1);
+        }
+      }
+    }
+    expect(positive.keys.toSet(), containsAll(['other', 'notes', 'note yes', 'note no', 'planChange']), reason: '$positive');
     final file = File(_out);
     if (Platform.environment['UPDATE_VECTORS'] == '1') file.writeAsStringSync('${const JsonEncoder.withIndent(' ').convert(built)}\n');
     expect(jsonDecode(file.readAsStringSync()), jsonDecode(jsonEncode(built)));

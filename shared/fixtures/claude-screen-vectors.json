@@ -653,6 +653,37 @@
     }
    }
   ],
+  "discussNeedsItsLabel": [
+   {
+    "id": "toolu_01P5sZpjH4Zdh4k71unpiuT4",
+    "uuid": "8bc026c8-bd2a-4f02-bbf6-e6ac499fba60",
+    "source": "main",
+    "name": "AskUserQuestion",
+    "input": {
+     "questions": [
+      {
+       "question": "Which lighthouse should the story visit?",
+       "header": "Lighthouse",
+       "multiSelect": false,
+       "options": [
+        {
+         "label": "North Cape",
+         "description": "A cold rocky point."
+        },
+        {
+         "label": "Harbour light on the long southern breakwater",
+         "description": "A calm port town."
+        },
+        {
+         "label": "Island tower",
+         "description": "Far out at sea."
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ],
   "mut-otherCallDoesNotMatch": [
    {
     "id": "toolu_01HzfcwPqdP1vU3aN8kMsksM",
@@ -2283,7 +2314,8 @@
    "anchors": [
     "card-ask-other-filled#0",
     "card-ask-other-open#0",
-    "card-ask-single#0"
+    "card-ask-single#0",
+    "discussNeedsItsLabel#0"
    ],
    "state": {
     "kind": "matched",
@@ -2380,7 +2412,8 @@
    "anchors": [
     "card-ask-other-filled#0",
     "card-ask-other-open#0",
-    "card-ask-single#0"
+    "card-ask-single#0",
+    "discussNeedsItsLabel#0"
    ],
    "state": {
     "kind": "matched",
@@ -2477,7 +2510,8 @@
    "anchors": [
     "card-ask-other-filled#0",
     "card-ask-other-open#0",
-    "card-ask-single#0"
+    "card-ask-single#0",
+    "discussNeedsItsLabel#0"
    ],
    "state": {
     "kind": "matched",
@@ -2574,7 +2608,8 @@
    "anchors": [
     "card-ask-other-filled#0",
     "card-ask-other-open#0",
-    "card-ask-single#0"
+    "card-ask-single#0",
+    "discussNeedsItsLabel#0"
    ],
    "state": {
     "kind": "matched",
@@ -3057,7 +3092,8 @@
    "anchors": [
     "card-ask-other-filled#0",
     "card-ask-other-open#0",
-    "card-ask-single#0"
+    "card-ask-single#0",
+    "discussNeedsItsLabel#0"
    ],
    "state": {
     "kind": "matched",
@@ -3154,7 +3190,8 @@
    "anchors": [
     "card-ask-other-filled#0",
     "card-ask-other-open#0",
-    "card-ask-single#0"
+    "card-ask-single#0",
+    "discussNeedsItsLabel#0"
    ],
    "state": {
     "kind": "matched",
@@ -12616,6 +12653,49 @@
    }
   },
   {
+   "name": "wrappedQueuedRowJoins",
+   "file": "queued-45.ansi",
+   "rows": {
+    "8": "❯ QUEUED reply with just ok",
+    "9": "  and nothing else"
+   },
+   "colours": true,
+   "screen": {
+    "bottomStack": true,
+    "dialog": false,
+    "idle": false,
+    "agy": false,
+    "busy": true,
+    "input": "Press up to edit queued messages",
+    "inputRows": [
+     36,
+     37
+    ],
+    "draft": "",
+    "pastePlaceholder": false,
+    "working": "Germinating…",
+    "waiting": null,
+    "limit": null,
+    "queued": [
+     "QUEUED reply with just ok and nothing else"
+    ],
+    "statusRows": [
+     38
+    ],
+    "streaming": null,
+    "interrupted": null,
+    "mode": "manual",
+    "modeText": "⏸ manual mode on · esc to interrupt · ← …",
+    "shells": 0,
+    "workflows": []
+   },
+   "dialog": null,
+   "anchors": [],
+   "state": {
+    "kind": "none"
+   }
+  },
+  {
    "name": "blankGridIsNotADialog",
    "lines": [
     ""
@@ -14046,10 +14126,14 @@
    "anchors": [
     "card-ask-other-filled#0",
     "card-ask-other-open#0",
-    "card-ask-single#0"
+    "card-ask-single#0",
+    "discussNeedsItsLabel#0"
    ],
    "state": {
-    "kind": "unmatched"
+    "kind": "matched",
+    "call": "discussNeedsItsLabel#0",
+    "prompt": "ask",
+    "question": 0
    }
   },
   {
@@ -15129,10 +15213,14 @@
    "anchors": [
     "card-ask-other-filled#0",
     "card-ask-other-open#0",
-    "card-ask-single#0"
+    "card-ask-single#0",
+    "discussNeedsItsLabel#0"
    ],
    "state": {
-    "kind": "unmatched"
+    "kind": "matched",
+    "call": "discussNeedsItsLabel#0",
+    "prompt": "ask",
+    "question": 0
    }
   },
   {
@@ -19234,7 +19322,7 @@
        "Ring"
       ],
       "other": null,
-      "notes": "keep it short"
+      "notes": "brass lamp"
      }
     ]
    },
@@ -19244,7 +19332,7 @@
      "text": "n"
     },
     {
-     "paste": "keep it short"
+     "paste": "brass lamp"
     },
     {
      "key": "enter"
@@ -19253,11 +19341,11 @@
    "ready": [
     "00000001000000000000000000000000000000000000",
     "00000000100000000000000000000000000000000001",
-    "00000000000000000000000000000000000000000000"
+    "00000000000000000000000000000000000000000001"
    ],
    "done": [
     "00000000100000000000000000000000000000000001",
-    "00000000000000000000000000000000000000000000",
+    "00000000000000000000000000000000000000000001",
     "11111110011111111111111111111111110111111110"
    ]
   },
@@ -19399,7 +19487,7 @@
        "Ring"
       ],
       "other": null,
-      "notes": "keep it short"
+      "notes": "brass lamp"
      }
     ]
    },
@@ -19409,7 +19497,7 @@
      "text": "n"
     },
     {
-     "paste": "keep it short"
+     "paste": "brass lamp"
     },
     {
      "key": "enter"
@@ -19564,7 +19652,7 @@
        "Ring"
       ],
       "other": null,
-      "notes": "keep it short"
+      "notes": "brass lamp"
      }
     ]
    },
@@ -19574,7 +19662,7 @@
      "text": "n"
     },
     {
-     "paste": "keep it short"
+     "paste": "brass lamp"
     },
     {
      "key": "enter"
@@ -19583,11 +19671,11 @@
    "ready": [
     "00000001000000000000000000000000000000000000",
     "00000000100000000000000000000000000000000001",
-    "00000000000000000000000000000000000000000000"
+    "00000000000000000000000000000000000000000001"
    ],
    "done": [
     "00000000100000000000000000000000000000000001",
-    "00000000000000000000000000000000000000000000",
+    "00000000000000000000000000000000000000000001",
     "11111110011111111111111111111111110111111110"
    ]
   },
@@ -21183,7 +21271,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": false,
    "writes": [
@@ -21191,7 +21279,7 @@
      "key": "tab"
     },
     {
-     "paste": "be careful"
+     "paste": "mind the stairs"
     },
     {
      "key": "enter"
@@ -21200,11 +21288,11 @@
    "ready": [
     "00000000000001010000000000000000000000000000",
     "00000000000000100000000000000000000010000000",
-    "00000000000000000000000000000000000000000000"
+    "00000000000000000000000000000000000010000000"
    ],
    "done": [
     "00000000000000100000000000000000000010000000",
-    "00000000000000000000000000000000000000000000",
+    "00000000000000000000000000000000000010000000",
     "11111111111110000111111111111111111100000011"
    ]
   },
@@ -21214,7 +21302,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": false,
    "writes": [
@@ -21231,7 +21319,7 @@
      "key": "tab"
     },
     {
-     "paste": "use ls -la"
+     "paste": "too early"
     },
     {
      "key": "enter"
@@ -21243,14 +21331,14 @@
     "00000000000000000000000000000000000000100000",
     "00000000000000000000000000000000000000010000",
     "00000000000000001000000000000000000000001000",
-    "00000000000000000000000000000000000000000000"
+    "00000000000000000000000000000000000000001000"
    ],
    "done": [
     "00000000000000000000000000000000000001000100",
     "00000000000000000000000000000000000000100000",
     "00000000000000001000000000000000000000011000",
     "00000000000000001000000000000000000000001000",
-    "00000000000000000000000000000000000000000000",
+    "00000000000000000000000000000000000000001000",
     "11111111111110000111111111111111111100000011"
    ]
   },
@@ -21340,7 +21428,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": false,
    "writes": [
@@ -21348,7 +21436,7 @@
      "key": "tab"
     },
     {
-     "paste": "be careful"
+     "paste": "mind the stairs"
     },
     {
      "key": "enter"
@@ -21357,11 +21445,11 @@
    "ready": [
     "0000000000000100000000000000000000000000000000000000000000000000",
     "0000000000000010000000000000000000000000000000000000000001000000",
-    "0000000000000000000000000000000000000000000000000000000000000000"
+    "0000000000000000000000000000000000000000000000000000000001000000"
    ],
    "done": [
     "0000000000000010000000000000000000000000000000000000000001000000",
-    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000001000000",
     "1111111111111000111111111111111111111111111111111111111110000001"
    ]
   },
@@ -21371,7 +21459,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": false,
    "writes": [
@@ -21388,7 +21476,7 @@
      "key": "tab"
     },
     {
-     "paste": "use ls -la"
+     "paste": "too early"
     },
     {
      "key": "enter"
@@ -21400,14 +21488,14 @@
     "0000000000000000000000000000000000000000000000000000000000010000",
     "0000000000000000000000000000000000000000000000000000000000001000",
     "0000000000000001000000000000000000000000000000000000000000000100",
-    "0000000000000000000000000000000000000000000000000000000000000000"
+    "0000000000000000000000000000000000000000000000000000000000000100"
    ],
    "done": [
     "0000000000000000000000000000000000000000000000000000000000100010",
     "0000000000000000000000000000000000000000000000000000000000010000",
     "0000000000000001000000000000000000000000000000000000000000001100",
     "0000000000000001000000000000000000000000000000000000000000000100",
-    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000100",
     "1111111111111000111111111111111111111111111111111111111110000001"
    ]
   },
@@ -21497,7 +21585,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": true,
    "writes": [],
@@ -21510,7 +21598,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": false,
    "writes": [
@@ -21527,7 +21615,7 @@
      "key": "tab"
     },
     {
-     "paste": "use ls -la"
+     "paste": "too early"
     },
     {
      "key": "enter"
@@ -21539,14 +21627,14 @@
     "00000000000000000000000000000000000000100000",
     "00000000000000000000000000000000000000010000",
     "00000000000000001000000000000000000000001000",
-    "00000000000000000000000000000000000000000000"
+    "00000000000000000000000000000000000000001000"
    ],
    "done": [
     "00000000000000000000000000000000000001000100",
     "00000000000000000000000000000000000000100000",
     "00000000000000001000000000000000000000011000",
     "00000000000000001000000000000000000000001000",
-    "00000000000000000000000000000000000000000000",
+    "00000000000000000000000000000000000000001000",
     "11111111111110000111111111111111111100000011"
    ]
   },
@@ -21636,7 +21724,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": true,
    "writes": [],
@@ -21649,7 +21737,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": false,
    "writes": [
@@ -21666,7 +21754,7 @@
      "key": "tab"
     },
     {
-     "paste": "use ls -la"
+     "paste": "too early"
     },
     {
      "key": "enter"
@@ -21678,14 +21766,14 @@
     "0000000000000000000000000000000000000000000000000000000000010000",
     "0000000000000000000000000000000000000000000000000000000000001000",
     "0000000000000001000000000000000000000000000000000000000000000100",
-    "0000000000000000000000000000000000000000000000000000000000000000"
+    "0000000000000000000000000000000000000000000000000000000000000100"
    ],
    "done": [
     "0000000000000000000000000000000000000000000000000000000000100010",
     "0000000000000000000000000000000000000000000000000000000000010000",
     "0000000000000001000000000000000000000000000000000000000000001100",
     "0000000000000001000000000000000000000000000000000000000000000100",
-    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000100",
     "1111111111111000111111111111111111111111111111111111111110000001"
    ]
   },
@@ -21775,7 +21863,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": false,
    "writes": [
@@ -21783,7 +21871,7 @@
      "key": "tab"
     },
     {
-     "paste": "be careful"
+     "paste": "mind the stairs"
     },
     {
      "key": "enter"
@@ -21792,11 +21880,11 @@
    "ready": [
     "00000000000001010000000000000000000000000000",
     "00000000000000100000000000000000000010000000",
-    "00000000000000000000000000000000000000000000"
+    "00000000000000000000000000000000000010000000"
    ],
    "done": [
     "00000000000000100000000000000000000010000000",
-    "00000000000000000000000000000000000000000000",
+    "00000000000000000000000000000000000010000000",
     "11111111111110000111111111111111111100000011"
    ]
   },
@@ -21806,7 +21894,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": false,
    "writes": [
@@ -21823,7 +21911,7 @@
      "key": "tab"
     },
     {
-     "paste": "use ls -la"
+     "paste": "too early"
     },
     {
      "key": "enter"
@@ -21835,14 +21923,14 @@
     "00000000000000000000000000000000000000100000",
     "00000000000000000000000000000000000000010000",
     "00000000000000001000000000000000000000001000",
-    "00000000000000000000000000000000000000000000"
+    "00000000000000000000000000000000000000001000"
    ],
    "done": [
     "00000000000000000000000000000000000001000100",
     "00000000000000000000000000000000000000100000",
     "00000000000000001000000000000000000000011000",
     "00000000000000001000000000000000000000001000",
-    "00000000000000000000000000000000000000000000",
+    "00000000000000000000000000000000000000001000",
     "11111111111110000111111111111111111100000011"
    ]
   },
@@ -21932,7 +22020,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": false,
    "writes": [
@@ -21940,7 +22028,7 @@
      "key": "tab"
     },
     {
-     "paste": "be careful"
+     "paste": "mind the stairs"
     },
     {
      "key": "enter"
@@ -21949,11 +22037,11 @@
    "ready": [
     "00000000000001010000000000000000000000000000",
     "00000000000000100000000000000000000010000000",
-    "00000000000000000000000000000000000000000000"
+    "00000000000000000000000000000000000010000000"
    ],
    "done": [
     "00000000000000100000000000000000000010000000",
-    "00000000000000000000000000000000000000000000",
+    "00000000000000000000000000000000000010000000",
     "11111111111110000111111111111111111100000011"
    ]
   },
@@ -21963,7 +22051,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": true,
    "writes": [],
@@ -22056,7 +22144,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": false,
    "writes": [
@@ -22064,7 +22152,7 @@
      "key": "tab"
     },
     {
-     "paste": "be careful"
+     "paste": "mind the stairs"
     },
     {
      "key": "enter"
@@ -22073,11 +22161,11 @@
    "ready": [
     "0000000000000100000000000000000000000000000000000000000000000000",
     "0000000000000010000000000000000000000000000000000000000001000000",
-    "0000000000000000000000000000000000000000000000000000000000000000"
+    "0000000000000000000000000000000000000000000000000000000001000000"
    ],
    "done": [
     "0000000000000010000000000000000000000000000000000000000001000000",
-    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000001000000",
     "1111111111111000111111111111111111111111111111111111111110000001"
    ]
   },
@@ -22087,7 +22175,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": true,
    "writes": [],
@@ -22160,7 +22248,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": false,
    "writes": [
@@ -22168,7 +22256,7 @@
      "key": "tab"
     },
     {
-     "paste": "be careful"
+     "paste": "mind the stairs"
     },
     {
      "key": "enter"
@@ -22191,7 +22279,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": false,
    "writes": [
@@ -22205,7 +22293,7 @@
      "key": "tab"
     },
     {
-     "paste": "use ls -la"
+     "paste": "too early"
     },
     {
      "key": "enter"
@@ -22292,7 +22380,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": false,
    "writes": [
@@ -22300,7 +22388,7 @@
      "key": "tab"
     },
     {
-     "paste": "be careful"
+     "paste": "mind the stairs"
     },
     {
      "key": "enter"
@@ -22323,7 +22411,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": false,
    "writes": [
@@ -22337,7 +22425,7 @@
      "key": "tab"
     },
     {
-     "paste": "use ls -la"
+     "paste": "too early"
     },
     {
      "key": "enter"
@@ -22424,7 +22512,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": false,
    "writes": [
@@ -22432,7 +22520,7 @@
      "key": "tab"
     },
     {
-     "paste": "be careful"
+     "paste": "mind the stairs"
     },
     {
      "key": "enter"
@@ -22455,7 +22543,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": false,
    "writes": [
@@ -22469,7 +22557,7 @@
      "key": "tab"
     },
     {
-     "paste": "use ls -la"
+     "paste": "too early"
     },
     {
      "key": "enter"
@@ -22536,7 +22624,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": false,
    "writes": [
@@ -22544,7 +22632,7 @@
      "key": "tab"
     },
     {
-     "paste": "be careful"
+     "paste": "mind the stairs"
     },
     {
      "key": "enter"
@@ -22567,7 +22655,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": false,
    "writes": [
@@ -22578,7 +22666,7 @@
      "key": "tab"
     },
     {
-     "paste": "use ls -la"
+     "paste": "too early"
     },
     {
      "key": "enter"
@@ -22654,7 +22742,7 @@
    "call": "card-plan#0",
    "answer": {
     "kind": "planChange",
-    "text": "make it shorter"
+    "text": "two lanterns"
    },
    "error": false,
    "writes": [
@@ -22662,7 +22750,7 @@
      "text": "3"
     },
     {
-     "paste": "make it shorter"
+     "paste": "two lanterns"
     },
     {
      "key": "enter"
@@ -22671,12 +22759,12 @@
    "ready": [
     "00000000000000000001000000000000000000000000",
     "00000000000000000000100000000000000000000000",
-    "00000000000000000000000000000000000000000000"
+    "00000000000000000000000000000000000000000010"
    ],
    "done": [
     "00000000000000000000100000000000000000000010",
-    "00000000000000000000000000000000000000000000",
-    "11111111111111111111111111111111111111111111"
+    "00000000000000000000000000000000000000000010",
+    "11111111111111111111111111111111111111111101"
    ]
   },
   {
@@ -22736,7 +22824,7 @@
    "call": "card-plan#0",
    "answer": {
     "kind": "planChange",
-    "text": "make it shorter"
+    "text": "two lanterns"
    },
    "error": false,
    "writes": [
@@ -22744,7 +22832,7 @@
      "text": "3"
     },
     {
-     "paste": "make it shorter"
+     "paste": "two lanterns"
     },
     {
      "key": "enter"
@@ -22753,12 +22841,12 @@
    "ready": [
     "0000000000000000001000000000000000000000000000000000000000000000",
     "0000000000000000000100000000000000000000000000000000000000000000",
-    "0000000000000000000000000000000000000000000000000000000000000000"
+    "0000000000000000000000000000000000000000000000000000000000000001"
    ],
    "done": [
     "0000000000000000000100000000000000000000000000000000000000000001",
-    "0000000000000000000000000000000000000000000000000000000000000000",
-    "1111111111111111111111111111111111111111111111111111111111111111"
+    "0000000000000000000000000000000000000000000000000000000000000001",
+    "1111111111111111111111111111111111111111111111111111111111111110"
    ]
   },
   {
@@ -22818,12 +22906,12 @@
    "call": "card-plan-change#0",
    "answer": {
     "kind": "planChange",
-    "text": "make it shorter"
+    "text": "two lanterns"
    },
    "error": false,
    "writes": [
     {
-     "paste": "make it shorter"
+     "paste": "two lanterns"
     },
     {
      "key": "enter"
@@ -22831,11 +22919,11 @@
    ],
    "ready": [
     "00000000000000000000100000000000000000000000",
-    "00000000000000000000000000000000000000000000"
+    "00000000000000000000000000000000000000000010"
    ],
    "done": [
-    "00000000000000000000000000000000000000000000",
-    "11111111111111111111111111111111111111111111"
+    "00000000000000000000000000000000000000000010",
+    "11111111111111111111111111111111111111111101"
    ]
   },
   {
@@ -22895,12 +22983,12 @@
    "call": "card-plan-change#0",
    "answer": {
     "kind": "planChange",
-    "text": "make it shorter"
+    "text": "two lanterns"
    },
    "error": false,
    "writes": [
     {
-     "paste": "make it shorter"
+     "paste": "two lanterns"
     },
     {
      "key": "enter"
@@ -22908,11 +22996,11 @@
    ],
    "ready": [
     "0000000000000000000100000000000000000000000000000000000000000000",
-    "0000000000000000000000000000000000000000000000000000000000000000"
+    "0000000000000000000000000000000000000000000000000000000000000001"
    ],
    "done": [
-    "0000000000000000000000000000000000000000000000000000000000000000",
-    "1111111111111111111111111111111111111111111111111111111111111111"
+    "0000000000000000000000000000000000000000000000000000000000000001",
+    "1111111111111111111111111111111111111111111111111111111111111110"
    ]
   },
   {
@@ -23001,7 +23089,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": false,
    "writes": [
@@ -23009,7 +23097,7 @@
      "key": "tab"
     },
     {
-     "paste": "be careful"
+     "paste": "mind the stairs"
     },
     {
      "key": "enter"
@@ -23032,7 +23120,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": false,
    "writes": [
@@ -23049,7 +23137,7 @@
      "key": "tab"
     },
     {
-     "paste": "use ls -la"
+     "paste": "too early"
     },
     {
      "key": "enter"
@@ -23158,7 +23246,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": false,
    "writes": [
@@ -23166,7 +23254,7 @@
      "key": "tab"
     },
     {
-     "paste": "be careful"
+     "paste": "mind the stairs"
     },
     {
      "key": "enter"
@@ -23189,7 +23277,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": false,
    "writes": [
@@ -23206,7 +23294,7 @@
      "key": "tab"
     },
     {
-     "paste": "use ls -la"
+     "paste": "too early"
     },
     {
      "key": "enter"
@@ -23295,7 +23383,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": false,
    "writes": [
@@ -23303,7 +23391,7 @@
      "key": "tab"
     },
     {
-     "paste": "be careful"
+     "paste": "mind the stairs"
     },
     {
      "key": "enter"
@@ -23326,7 +23414,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": true,
    "writes": [],
@@ -23399,7 +23487,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": false,
    "writes": [
@@ -23407,7 +23495,7 @@
      "key": "tab"
     },
     {
-     "paste": "be careful"
+     "paste": "mind the stairs"
     },
     {
      "key": "enter"
@@ -23430,7 +23518,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": true,
    "writes": [],
@@ -23503,7 +23591,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": false,
    "writes": [
@@ -23511,7 +23599,7 @@
      "key": "tab"
     },
     {
-     "paste": "be careful"
+     "paste": "mind the stairs"
     },
     {
      "key": "enter"
@@ -23534,7 +23622,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": false,
    "writes": [
@@ -23548,7 +23636,7 @@
      "key": "tab"
     },
     {
-     "paste": "use ls -la"
+     "paste": "too early"
     },
     {
      "key": "enter"
@@ -23635,7 +23723,7 @@
    "answer": {
     "kind": "note",
     "yes": true,
-    "text": "be careful"
+    "text": "mind the stairs"
    },
    "error": false,
    "writes": [
@@ -23643,7 +23731,7 @@
      "key": "tab"
     },
     {
-     "paste": "be careful"
+     "paste": "mind the stairs"
     },
     {
      "key": "enter"
@@ -23666,7 +23754,7 @@
    "answer": {
     "kind": "note",
     "yes": false,
-    "text": "use ls -la"
+    "text": "too early"
    },
    "error": false,
    "writes": [
@@ -23680,7 +23768,7 @@
      "key": "tab"
     },
     {
-     "paste": "use ls -la"
+     "paste": "too early"
     },
     {
      "key": "enter"
@@ -23875,6 +23963,342 @@
    ],
    "done": [
     "1111111111111111111111111111111111111111111111111011111111111111"
+   ]
+  },
+  {
+   "grid": "discussNeedsItsLabel-45",
+   "call": "discussNeedsItsLabel#0",
+   "answer": {
+    "kind": "ask",
+    "questions": [
+     {
+      "labels": [
+       "North Cape"
+      ],
+      "other": null,
+      "notes": null
+     }
+    ]
+   },
+   "error": false,
+   "writes": [
+    {
+     "text": "1"
+    }
+   ],
+   "ready": [
+    "0000000000100000000000000000000000000000000000000000000010000000"
+   ],
+   "done": [
+    "1111110011011111111111111111111111111111111111111111111101111111"
+   ]
+  },
+  {
+   "grid": "discussNeedsItsLabel-45",
+   "call": "discussNeedsItsLabel#0",
+   "answer": {
+    "kind": "ask",
+    "questions": [
+     {
+      "labels": [
+       "Harbour light on the long southern breakwater"
+      ],
+      "other": null,
+      "notes": null
+     }
+    ]
+   },
+   "error": false,
+   "writes": [
+    {
+     "text": "2"
+    }
+   ],
+   "ready": [
+    "0000000000100000000000000000000000000000000000000000000010000000"
+   ],
+   "done": [
+    "1111110011011111111111111111111111111111111111111111111101111111"
+   ]
+  },
+  {
+   "grid": "discussNeedsItsLabel-45",
+   "call": "discussNeedsItsLabel#0",
+   "answer": {
+    "kind": "ask",
+    "questions": [
+     {
+      "labels": [
+       "Island tower"
+      ],
+      "other": null,
+      "notes": null
+     }
+    ]
+   },
+   "error": false,
+   "writes": [
+    {
+     "text": "3"
+    }
+   ],
+   "ready": [
+    "0000000000100000000000000000000000000000000000000000000010000000"
+   ],
+   "done": [
+    "1111110011011111111111111111111111111111111111111111111101111111"
+   ]
+  },
+  {
+   "grid": "discussNeedsItsLabel-45",
+   "call": "discussNeedsItsLabel#0",
+   "answer": {
+    "kind": "ask",
+    "questions": [
+     {
+      "labels": [],
+      "other": "a spare lens",
+      "notes": null
+     }
+    ]
+   },
+   "error": false,
+   "writes": [
+    {
+     "text": "4"
+    },
+    {
+     "paste": "a spare lens"
+    },
+    {
+     "key": "enter"
+    }
+   ],
+   "ready": [
+    "0000000000100000000000000000000000000000000000000000000010000000",
+    "0000001100000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000"
+   ],
+   "done": [
+    "0000001100000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "1111110011011111111111111111111111111111111111111111111101111111"
+   ]
+  },
+  {
+   "grid": "discussNeedsItsLabel-45",
+   "call": "discussNeedsItsLabel#0",
+   "answer": {
+    "kind": "ask",
+    "questions": [
+     {
+      "labels": [],
+      "other": "  ",
+      "notes": null
+     }
+    ]
+   },
+   "error": true,
+   "writes": [],
+   "ready": [],
+   "done": []
+  },
+  {
+   "grid": "discussNeedsItsLabel-45",
+   "call": "discussNeedsItsLabel#0",
+   "answer": {
+    "kind": "discuss"
+   },
+   "error": false,
+   "writes": [],
+   "ready": [],
+   "done": []
+  },
+  {
+   "grid": "discussNeedsItsLabel-45",
+   "call": "discussNeedsItsLabel#0",
+   "answer": {
+    "kind": "cancel"
+   },
+   "error": false,
+   "writes": [
+    {
+     "key": "escape"
+    }
+   ],
+   "ready": [
+    "0000000000100000000000000000000000000000000000000000000010000000"
+   ],
+   "done": [
+    "1111110011011111111111111111111111111111111111111111111101111111"
+   ]
+  },
+  {
+   "grid": "discussNeedsItsLabel-100",
+   "call": "discussNeedsItsLabel#0",
+   "answer": {
+    "kind": "ask",
+    "questions": [
+     {
+      "labels": [
+       "North Cape"
+      ],
+      "other": null,
+      "notes": null
+     }
+    ]
+   },
+   "error": false,
+   "writes": [
+    {
+     "text": "1"
+    }
+   ],
+   "ready": [
+    "00000000001000000000000000000000000100000000"
+   ],
+   "done": [
+    "11111001110111111111111111111111111011111111"
+   ]
+  },
+  {
+   "grid": "discussNeedsItsLabel-100",
+   "call": "discussNeedsItsLabel#0",
+   "answer": {
+    "kind": "ask",
+    "questions": [
+     {
+      "labels": [
+       "Harbour light on the long southern breakwater"
+      ],
+      "other": null,
+      "notes": null
+     }
+    ]
+   },
+   "error": false,
+   "writes": [
+    {
+     "text": "2"
+    }
+   ],
+   "ready": [
+    "00000000001000000000000000000000000100000000"
+   ],
+   "done": [
+    "11111001110111111111111111111111111011111111"
+   ]
+  },
+  {
+   "grid": "discussNeedsItsLabel-100",
+   "call": "discussNeedsItsLabel#0",
+   "answer": {
+    "kind": "ask",
+    "questions": [
+     {
+      "labels": [
+       "Island tower"
+      ],
+      "other": null,
+      "notes": null
+     }
+    ]
+   },
+   "error": false,
+   "writes": [
+    {
+     "text": "3"
+    }
+   ],
+   "ready": [
+    "00000000001000000000000000000000000100000000"
+   ],
+   "done": [
+    "11111001110111111111111111111111111011111111"
+   ]
+  },
+  {
+   "grid": "discussNeedsItsLabel-100",
+   "call": "discussNeedsItsLabel#0",
+   "answer": {
+    "kind": "ask",
+    "questions": [
+     {
+      "labels": [],
+      "other": "a spare lens",
+      "notes": null
+     }
+    ]
+   },
+   "error": false,
+   "writes": [
+    {
+     "text": "4"
+    },
+    {
+     "paste": "a spare lens"
+    },
+    {
+     "key": "enter"
+    }
+   ],
+   "ready": [
+    "00000000001000000000000000000000000100000000",
+    "00000110000000000000000000000000000000000000",
+    "00000000000000000000000000000000000000000000"
+   ],
+   "done": [
+    "00000110000000000000000000000000000000000000",
+    "00000000000000000000000000000000000000000000",
+    "11111001110111111111111111111111111011111111"
+   ]
+  },
+  {
+   "grid": "discussNeedsItsLabel-100",
+   "call": "discussNeedsItsLabel#0",
+   "answer": {
+    "kind": "ask",
+    "questions": [
+     {
+      "labels": [],
+      "other": "  ",
+      "notes": null
+     }
+    ]
+   },
+   "error": true,
+   "writes": [],
+   "ready": [],
+   "done": []
+  },
+  {
+   "grid": "discussNeedsItsLabel-100",
+   "call": "discussNeedsItsLabel#0",
+   "answer": {
+    "kind": "discuss"
+   },
+   "error": false,
+   "writes": [],
+   "ready": [],
+   "done": []
+  },
+  {
+   "grid": "discussNeedsItsLabel-100",
+   "call": "discussNeedsItsLabel#0",
+   "answer": {
+    "kind": "cancel"
+   },
+   "error": false,
+   "writes": [
+    {
+     "key": "escape"
+    }
+   ],
+   "ready": [
+    "00000000001000000000000000000000000100000000"
+   ],
+   "done": [
+    "11111001110111111111111111111111111011111111"
    ]
   }
  ]
