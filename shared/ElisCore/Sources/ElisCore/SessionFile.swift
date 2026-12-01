@@ -27,20 +27,29 @@ public enum SessionFile {
     /// read previews the file at `path`, which is absolute and already scope-checked: a sniffed image whole, or text
     /// clipped to `maxBytes` on a character boundary. Bytes with a NUL or invalid UTF-8 answer no text.
     public static func read(path: String, maxBytes: Int?) -> Result<ControlFileRead, ControlResponse> {
+        let maxBytes = maxBytes.map { max(0, $0) }
         let imageLimit = min(maxBytes ?? imageCap, imageCap)
         let textLimit = min(maxBytes ?? textCap, textCap)
-        // decode 4 bytes past the text limit so the clip, not the read, picks the character boundary
-        let head: BoundedFile.HeadRead
-        switch BoundedFile.readHead(path: path, maxBytes: max(imageLimit, textLimit + 4)) {
-        case .success(let read): head = read
-        case .failure:
-            let missing = !FileManager.default.fileExists(atPath: path)
-            return .failure(ControlResponse(ok: false, error: missing ? "file not found" : "file is not readable"))
+        // 4 bytes past the text limit let the clip, not the read, pick the character boundary; 12 sniff a WebP
+        guard case .success(let head) = BoundedFile.readHead(path: path, maxBytes: max(12, textLimit + 4)) else {
+            return .failure(failure(path))
         }
         var file = ControlFileRead(path: path, size: head.size, mimeType: "application/octet-stream")
         if let image = ImagePage.mimeType(sniffing: head.data) {
             file.mimeType = image
-            if head.size > imageLimit { file.truncated = true } else { file.data = head.data.base64EncodedString() }
+            guard head.size <= imageLimit else {
+                file.truncated = true
+                return .success(file)
+            }
+            if head.data.count == head.size {
+                file.data = head.data.base64EncodedString()
+                return .success(file)
+            }
+            guard case .success(let whole) = BoundedFile.readHead(path: path, maxBytes: imageLimit) else {
+                return .failure(failure(path))
+            }
+            file.size = whole.size
+            if whole.data.count == whole.size { file.data = whole.data.base64EncodedString() } else { file.truncated = true }
             return .success(file)
         }
         var bytes = [UInt8](head.data.prefix(textLimit + 4))
@@ -50,5 +59,9 @@ public enum SessionFile {
         file.text = ClaudeTranscriptItems.clip(text, textLimit).0
         if head.size > textLimit { file.truncated = true }
         return .success(file)
+    }
+
+    private static func failure(_ path: String) -> ControlResponse {
+        ControlResponse(ok: false, error: FileManager.default.fileExists(atPath: path) ? "file is not readable" : "file not found")
     }
 }
