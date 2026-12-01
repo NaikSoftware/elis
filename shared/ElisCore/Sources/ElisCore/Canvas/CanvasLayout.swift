@@ -61,11 +61,21 @@ public struct CanvasMetrics: Sendable {
         min(60, max(3, 14 * log10(Double(durationMs) / 100 + 1)))
     }
 
+    /// The lead lane fills what the agent lanes and the rails leave of `viewport`, never narrower than the level's
+    /// fixed width; the overview keeps the fixed width.
+    public func leadLaneWidth(_ level: CanvasLevel, viewport: Double, agentLanes: Int, railColumns: Int) -> Double {
+        let floor = level == .event ? eventWidth : leadWidth
+        guard level != .overview else { return floor }
+        let rails = railColumns > 0 ? gap + Double(railColumns) * (railWidth + railGap) - railGap : 0
+        return max(floor, viewport - Double(agentLanes) * (gap + agentWidth) - rails)
+    }
+
     /// A first guess until the view measures the block: wrapped text, chip rows and, expanded, one line per path.
-    public func estimatedHeight(_ block: CanvasBlock, level: CanvasLevel, expanded: Bool) -> Double {
+    /// `leadWidth` is the layout's lead lane width; nil takes the level's fixed width.
+    public func estimatedHeight(_ block: CanvasBlock, level: CanvasLevel, expanded: Bool, leadWidth: Double? = nil) -> Double {
         if level == .overview { return overviewRow }
         if block.kind == .compactBand { return bandHeight }
-        let width = block.lane == .lead ? (level == .event ? eventWidth : leadWidth) : agentWidth
+        let width = block.lane == .lead ? leadWidth ?? leadLaneWidth(level, viewport: 0, agentLanes: 0, railColumns: 0) : agentWidth
         let inner = width - 2 * blockPadding
         // about 7 pt per character at scale 1
         let perLine = max(1, Int(inner / (7 * scale)))
@@ -125,23 +135,30 @@ public struct CanvasLayout: Sendable {
     private var turnIDs: [Int] = []
     private var leadTurns: [Int] = []
     private var leadEntries: [Int] = []
+    /// The lead lane's width, which a hosted lead block is measured at.
+    public let leadWidth: Double
 
+    /// `width` is the viewport's; at turn and event levels the lead lane widens to fill it.
     public init(model: CanvasModel, level: CanvasLevel, width: Double, expanded: Set<String>, lanes: [String], metrics: CanvasMetrics = .init()) {
         self.level = level
         self.metrics = metrics
         turnIDs = model.turns.map(\.id)
-        let leadWidth = level == .event ? metrics.eventWidth : metrics.leadWidth
-        var lead = Lane(x: 0, width: leadWidth, gap: level == .overview ? 0 : metrics.gap)
-        let estimate = { (block: CanvasBlock) in metrics.estimatedHeight(block, level: level, expanded: level == .event || expanded.contains(block.id)) }
         let leadBlocks = model.blocks.indices.filter { model.blocks[$0].lane == .lead }
         leadTurns = leadBlocks.map { model.blocks[$0].turn }
+        rails = Self.spans(model, leadBlocks: leadBlocks)
+        let columns = (rails.map(\.column).max() ?? -1) + 1
+        let leadWidth = metrics.leadLaneWidth(level, viewport: width, agentLanes: lanes.count, railColumns: columns)
+        self.leadWidth = leadWidth
+        var lead = Lane(x: 0, width: leadWidth, gap: level == .overview ? 0 : metrics.gap)
+        let estimate = { (block: CanvasBlock) in
+            metrics.estimatedHeight(block, level: level, expanded: level == .event || expanded.contains(block.id), leadWidth: leadWidth)
+        }
         if level == .overview {
             Self.stackOverview(model, into: &lead, metrics: metrics)
         } else {
             leadEntries = Self.stackLead(model, leadBlocks: leadBlocks, into: &lead, metrics: metrics, estimate: estimate)
         }
         self.lanes = [lead]
-        rails = Self.spans(model, leadBlocks: leadBlocks)
         var right = leadWidth
         if level != .overview {
             for agent in lanes {
@@ -154,7 +171,6 @@ public struct CanvasLayout: Sendable {
             }
         }
         railsX = right + metrics.gap
-        let columns = (rails.map(\.column).max() ?? -1) + 1
         contentWidth = max(width, columns > 0 ? railsX + Double(columns) * (metrics.railWidth + metrics.railGap) - metrics.railGap : right)
         for laneIndex in self.lanes.indices {
             self.lanes[laneIndex].sums = CanvasPrefixSums(self.lanes[laneIndex].heights.map { $0 + self.lanes[laneIndex].gap })

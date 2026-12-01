@@ -82,6 +82,7 @@ final class CanvasDocumentView: NSView {
             for view in laneHeaders.values { view.removeFromSuperview() }
             (mounted, contents, stale, revision, pendingHeights, anchorBlock, laneHeaders) = ([:], [:], [], -1, [:], nil, [:])
             model.document = self
+            DispatchQueue.main.async { [weak self] in self?.reportWidth() }
         }
     }
     var style = CanvasStyle(foreground: .primary, scheme: .dark) {
@@ -128,6 +129,7 @@ final class CanvasDocumentView: NSView {
         clip.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(clipChanged), name: NSView.boundsDidChangeNotification, object: clip)
         NotificationCenter.default.addObserver(self, selector: #selector(clipResized), name: NSView.frameDidChangeNotification, object: clip)
+        DispatchQueue.main.async { [weak self] in self?.reportWidth() }
     }
 
     @objc private func clipChanged() { reconcile(visible: visibleRect) }
@@ -135,6 +137,14 @@ final class CanvasDocumentView: NSView {
     @objc private func clipResized() {
         resizeToContent()
         reconcile(visible: visibleRect)
+        // a relayout inside the resize's layout pass would move views mid-layout
+        DispatchQueue.main.async { [weak self] in self?.reportWidth() }
+    }
+
+    /// reportWidth gives the model the viewport width; `update` keeps the topmost lead element in view in place.
+    private func reportWidth() {
+        guard let clip = enclosingScrollView?.contentView, model.setViewportWidth(clip.bounds.width - 2 * Self.inset) else { return }
+        update()
     }
 
     /// pinched steps the level once per gesture: pinching in shows less detail, spreading more; the turn under the

@@ -160,6 +160,30 @@ struct CanvasLayoutTests {
         #expect(metrics.railWidth == CanvasMetrics().railWidth)
     }
 
+    @Test func theLeadLaneFillsTheViewportLessTheAgentLanesAndRails() throws {
+        var model = CanvasFixtures.model(blocks: 40, turns: 4)
+        model.rails = [CanvasRail(id: "x", name: "x", start: CanvasFixtures.base.addingTimeInterval(2), state: "running")]
+        model.blocks += (0..<3).map { CanvasBlock(id: "x/\($0)", kind: .reply, turn: 1, lane: .agent("x"), at: $0, text: "step") }
+        let metrics = CanvasMetrics()
+        let wide = CanvasLayout(model: model, level: .turn, width: 1200, expanded: [], lanes: ["x"])
+        #expect(wide.leadWidth == 1200 - (10 + 230) - (10 + 14))
+        #expect(try #require(wide.frame(of: .block("b0"))).width == wide.leadWidth)
+        #expect(wide.contentSize.width == 1200)
+        let narrow = CanvasLayout(model: model, level: .turn, width: 300, expanded: [], lanes: ["x"])
+        #expect(narrow.leadWidth == metrics.leadWidth)
+        #expect(CanvasLayout(model: model, level: .event, width: 1200, expanded: [], lanes: ["x"]).leadWidth == wide.leadWidth)
+        #expect(CanvasLayout(model: model, level: .event, width: 700, expanded: [], lanes: ["x"]).leadWidth == metrics.eventWidth)
+        #expect(CanvasLayout(model: model, level: .overview, width: 1200, expanded: [], lanes: ["x"]).leadWidth == metrics.leadWidth)
+    }
+
+    @Test func aWiderLeadLaneEstimatesFewerLines() {
+        let block = CanvasBlock(id: "b", kind: .reply, turn: 1, lane: .lead, at: 0, text: String(repeating: "word ", count: 60))
+        let metrics = CanvasMetrics()
+        let narrow = metrics.estimatedHeight(block, level: .turn, expanded: true)
+        #expect(narrow == metrics.estimatedHeight(block, level: .turn, expanded: true, leadWidth: 320))
+        #expect(metrics.estimatedHeight(block, level: .turn, expanded: true, leadWidth: 900) < narrow)
+    }
+
     @Test func anEmptyModelHasAZeroContentSize() {
         for level in CanvasLevel.allCases {
             let size = layout(CanvasModel(), level: level).contentSize

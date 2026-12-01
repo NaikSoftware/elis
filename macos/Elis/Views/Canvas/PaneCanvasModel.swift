@@ -81,6 +81,8 @@ enum CanvasPrompt: Equatable {
     @ObservationIgnored var markdown = CanvasMarkdownCache()
     /// Measured block heights by lane width and block id; a rebuild re-applies them over the estimates.
     @ObservationIgnored private var measured: [String: Double] = [:]
+    /// The scroller's width in layout points, rounded down to 20 so a live resize relayouts in steps.
+    @ObservationIgnored private var viewportWidth = 0.0
     @ObservationIgnored var previews = CanvasPreviewCache()
     @ObservationIgnored private var hosts = 0
     @ObservationIgnored weak var keySink: NSView?
@@ -171,14 +173,29 @@ enum CanvasPrompt: Equatable {
         index(state.items)
         invalidatePreviews()
         noteArrivals(animates: animates)
-        var layout = CanvasLayout(model: model, level: level, width: 0, expanded: expanded, lanes: lanes, metrics: metrics)
+        relayout()
+    }
+
+    private func relayout() {
+        var layout = CanvasLayout(model: model, level: level, width: viewportWidth, expanded: expanded, lanes: lanes, metrics: metrics)
         if level != .overview {
             for block in model.blocks {
-                if let height = measured[measureKey(block.id, width: laneWidth(block.lane))] { layout.setMeasuredHeight(height, of: block.id) }
+                let width = block.lane == .lead ? layout.leadWidth : metrics.agentWidth
+                if let height = measured[measureKey(block.id, width: width)] { layout.setMeasuredHeight(height, of: block.id) }
             }
         }
         self.layout = layout
         revision += 1
+    }
+
+    /// setViewportWidth lays the canvas out again for a new scroller width; true when it did.
+    func setViewportWidth(_ width: Double) -> Bool {
+        let quantized = max(0, (width / 20).rounded(.down) * 20)
+        guard quantized != viewportWidth else { return false }
+        viewportWidth = quantized
+        guard level != .overview else { return false }
+        relayout()
+        return true
     }
 
     /// setLevel asks the store for `level`, keeping the turn at layout y `anchor`, else the one at the viewport centre, in place.
@@ -394,11 +411,6 @@ enum CanvasPrompt: Equatable {
 
     /// A height holds for one lane width at one text scale.
     private func measureKey(_ id: String, width: Double) -> String { "\(Int(width))|\(metrics.scale)|\(id)" }
-
-    private func laneWidth(_ lane: CanvasLane) -> Double {
-        guard lane == .lead else { return metrics.agentWidth }
-        return level == .event ? metrics.eventWidth : metrics.leadWidth
-    }
 
     private func index(_ lead: [ControlTranscriptItem]) {
         var items: [String: ControlTranscriptItem] = [:]
