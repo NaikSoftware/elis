@@ -4,6 +4,7 @@ import Foundation
 public enum BashAction: String, Sendable, CaseIterable {
     case test, build, lint, gitWrite, gitRead, search, run, other
 
+    // shortcut: subshells `( )`, `$( )`, backticks and `then`/`do` are not parsed; their words join the segment, parse them if misclassified.
     /// A command's class is the highest-priority class any of its segments has.
     public static func classify(_ command: String) -> BashAction {
         let chars = Array(command)
@@ -71,6 +72,7 @@ public enum BashAction: String, Sendable, CaseIterable {
                 }
             case "&", "|":
                 if i > 0, chars[i - 1] == ch { break }
+                if ch == "&", i > 0, chars[i - 1] == ">" || chars[i - 1] == "<" { word.append(ch); break }
                 endSegment()
             default: word.append(ch); inWord = true
             }
@@ -159,7 +161,13 @@ public enum BashAction: String, Sendable, CaseIterable {
     private static func classify(segment words: [String]) -> BashAction {
         var i = 0
         while i < words.count {
-            if isAssignment(words[i]) || wrappers.contains(words[i]) {
+            if wrappers.contains(words[i]) {
+                let wrapper = words[i]
+                i += 1
+                while i < words.count, words[i].hasPrefix("-") {
+                    i += (wrapper == "sudo" && ["-u", "-g"].contains(words[i])) || (wrapper == "env" && words[i] == "-u") ? 2 : 1
+                }
+            } else if isAssignment(words[i]) {
                 i += 1
             } else if words[i] == "cd" {
                 i += 2
@@ -168,7 +176,8 @@ public enum BashAction: String, Sendable, CaseIterable {
             }
         }
         guard i < words.count else { return .other }
-        let program = words[i]
+        let isPath = words[i].contains("/")
+        let program = isPath ? String(words[i].split(separator: "/").last ?? "") : words[i]
         let args = words[(i + 1)...]
         let valueFlags: Set<String> = program == "git" ? ["-C", "-c", "--git-dir", "--work-tree"]
             : program == "gh" ? ["-R", "--repo"] : []
@@ -176,16 +185,11 @@ public enum BashAction: String, Sendable, CaseIterable {
         let sub = pos.first
         let next = pos.dropFirst().first
 
-        if program.contains("/") {
-            switch program.split(separator: "/").last {
-            case "test.sh", "test-app.sh": return .test
-            case "build.sh", "setup.sh": return .build
-            default: return .run
-            }
-        }
         switch program {
+        case "test.sh", "test-app.sh": return .test
+        case "build.sh", "setup.sh": return .build
         case "swift": return sub == "test" ? .test : sub == "build" ? .build : .other
-        case "xcodebuild": return args.contains("test") ? .test : .build
+        case "xcodebuild": return args.contains("test") || args.contains("test-without-building") ? .test : .build
         case "make": return makeAction(args)
         case "ctest", "pytest": return .test
         case "xcodegen", "cmake": return .build
@@ -200,8 +204,9 @@ public enum BashAction: String, Sendable, CaseIterable {
             }
         case "npm":
             switch (sub, next) {
-            case ("test", _), ("run", "test"): return .test
+            case ("test", _): return .test
             case ("run", "build"): return .build
+            case ("run", _) where next?.hasPrefix("test") == true: return .test
             case ("start", _): return .run
             default: return .other
             }
@@ -222,7 +227,7 @@ public enum BashAction: String, Sendable, CaseIterable {
         case "sed": return args.first == "-n" ? .search : .other
         default:
             if searchPrograms.contains(program) { return .search }
-            return runPrograms.contains(program) ? .run : .other
+            return isPath || runPrograms.contains(program) ? .run : .other
         }
     }
 }

@@ -49,7 +49,12 @@ struct TestOutcomeTests {
         #expect(TestOutcome.parse(output: nil, exitCode: nil) == nil)
     }
 
-    @Test func aHugeOutputStaysFast() {
+    @Test func xctestSkippedAndSingularForms() {
+        #expect(TestOutcome.parse(output: "Executed 5 tests, with 2 tests skipped and 1 failure (0 unexpected)", exitCode: 1)?.label == "1 fail")
+        #expect(TestOutcome.parse(output: "Executed 1 test, with 0 failures", exitCode: 0)?.label == "1 ok")
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aHugeOutputStaysFast() {
         let output = String(repeating: "line of build noise here\n", count: 200_000) + "Totals: 1 passed, 0 failed"
         #expect(TestOutcome.parse(output: output, exitCode: nil)?.label == "1 ok")
     }

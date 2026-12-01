@@ -17,7 +17,7 @@ public struct TestOutcome: Equatable, Sendable {
         return passed.map { "\($0) ok" } ?? "ok"
     }
 
-    nonisolated(unsafe) private static let xctest = try! Regex(#"Executed (\d+) tests?, with (\d+) failures?"#)
+    nonisolated(unsafe) private static let xctest = try! Regex(#"Executed (\d+) tests?, with (?:\d+ tests? skipped and )?(\d+) failures?"#)
     nonisolated(unsafe) private static let swiftTesting = try! Regex(
         #"Test run with (\d+) tests?(?: in \d+ suites?)? (passed|failed)(?:.*? with (\d+) issues?)?"#)
     nonisolated(unsafe) private static let flutter = try! Regex(
