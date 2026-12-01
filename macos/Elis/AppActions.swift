@@ -926,6 +926,7 @@ final class AppActions {
     /// `focusedSurface()` falls back to the hidden `activeSurface`; else the focused surface when searchable, else
     /// the active session's focused pane.
     private func searchTarget() -> GhosttySurfaceView? {
+        if store?.activeSession?.canvasOwnsKeys == true { return nil }
         if let session = store?.activeSession, session.scratchActive {
             return session.topmostSurface as? GhosttySurfaceView
         }

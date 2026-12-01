@@ -131,10 +131,14 @@ final class HtmlOverlayRegistry {
         pages.removeValue(forKey: id)?.close()
     }
 
-    /// focusCover gives first responder to the page covering `session` and returns true when a page
+    /// focusCover gives first responder to the page or agent canvas covering `session` and returns true when one
     /// covers it, mounted or not: the caller must then leave the hidden terminal beneath alone.
     @discardableResult func focusCover(of session: Session) -> Bool {
-        guard let overlay = session.topmostHtmlOverlay else { return false }
+        guard let overlay = session.topmostHtmlOverlay else {
+            guard session.canvasOwnsKeys else { return false }
+            CanvasRegistry.shared.focus(session)
+            return true
+        }
         if let view = pages[overlay.id]?.webView, let window = view.window, !view.holdsFocus,
            !view.deferFocusToAsk(in: session) {
             window.makeFirstResponder(view)

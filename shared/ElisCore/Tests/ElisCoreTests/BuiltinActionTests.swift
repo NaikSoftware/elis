@@ -46,7 +46,13 @@ struct BuiltinActionTests {
         #expect(BuiltinAction.editFocusedWorkspaces.rawValue == "edit_focused_workspaces")
         #expect(BuiltinAction.toggleFilePanel.rawValue == "toggle_file_panel")
         #expect(BuiltinAction(rawValue: "show_assistant") == .showAssistant)
-        #expect(BuiltinAction.allCases.count == 59)
+        #expect(BuiltinAction.allCases.count == 62)
+    }
+
+    @Test func theCanvasActionsParseFromTheirKeymapNames() {
+        #expect(BuiltinAction(rawValue: "toggle_canvas") == .toggleCanvas)
+        #expect(BuiltinAction(rawValue: "canvas_level_up") == .canvasLevelUp)
+        #expect(BuiltinAction(rawValue: "canvas_level_down") == .canvasLevelDown)
     }
 
     @Test func rejectsUnknownName() {
@@ -149,6 +155,9 @@ struct BuiltinActionTests {
             .detachedSessions: nil,
             .editFlaggedSessions: nil,
             .editFocusedWorkspaces: nil,
+            .toggleCanvas: Chord(mods: [.command, .control], key: "c"),
+            .canvasLevelUp: nil,
+            .canvasLevelDown: nil,
         ]
         #expect(expected.count == BuiltinAction.allCases.count)
         for action in BuiltinAction.allCases {
@@ -215,6 +224,7 @@ struct BuiltinActionTests {
             .clearStatus, .firstSession, .lastSession, .selectTheme, .toggleFlaggedView, .focusWorkspace,
             .toggleWorkspaceFilter, .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse,
             .previousWindow, .nextWindow, .editFlaggedSessions, .editFocusedWorkspaces, .openRemoteWindow, .detachedSessions, .showAssistant,
+            .canvasLevelUp, .canvasLevelDown,
         ]
         for action in keyless {
             #expect(action.defaultChord == nil, "expected nil default for \(action.rawValue)")

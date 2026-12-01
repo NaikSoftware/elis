@@ -15,6 +15,7 @@ extension ControlServer {
             switch store.applyView(options.mode, level: options.level, pane: addressed, forSession: id) {
             case .failure(let failure): return ControlResponse(ok: false, error: failure.message)
             case .success(let canvas):
+                actions.canvasViewChanged(session)
                 var result = ControlResult(id: id.uuidString, text: canvas == nil ? "terminal" : "canvas",
                                            pane: session.canvasPane?.rawValue ?? session.agentPane?.rawValue)
                 result.level = canvas?.level.rawValue

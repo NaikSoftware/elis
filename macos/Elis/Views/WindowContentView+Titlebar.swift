@@ -141,9 +141,9 @@ extension WindowContentView {
     }
 
     private var titlebarGroupCounts: (a: Int, b: Int, c: Int) {
-        let flags = [attentionButtonEnabled, shows(.scratch), shows(.split), shows(.overlayToggle),
+        let flags = [attentionButtonEnabled, shows(.scratch), shows(.split), shows(.overlayToggle), shows(.canvasToggle),
                      shows(.dashboard), shows(.quickTerminal), shows(.customCommands)].map { $0 ? 1 : 0 }
-        return (flags[0], flags[1] + flags[2] + flags[3], flags[4] + flags[5] + flags[6])
+        return (flags[0], flags[1] + flags[2] + flags[3] + flags[4], flags[5] + flags[6] + flags[7])
     }
 
     /// The title bar's trailing action cluster, each button gated by its Interface toggle: the attention
@@ -156,6 +156,7 @@ extension WindowContentView {
         let showScratch = shows(.scratch)
         let showSplit = shows(.split)
         let showOverlayToggle = shows(.overlayToggle)
+        let showCanvasToggle = shows(.canvasToggle)
         let showDashboard = shows(.dashboard)
         let showQuick = shows(.quickTerminal)
         let showCustom = shows(.customCommands)
@@ -168,6 +169,7 @@ extension WindowContentView {
             if showScratch { scratchButton }
             if showSplit { splitButton }
             if showOverlayToggle { overlayToggleButton }
+            if showCanvasToggle { canvasToggleButton }
             if dividers.afterB { titlebarDivider }
             if showDashboard { dashboardButton.buttonStyle(ChromeButtonStyle(foreground: chromeText, isOn: dashboard.isOpen)) }
             if showQuick { quickTerminalButton }
@@ -280,6 +282,25 @@ extension WindowContentView {
         .accessibilityLabel(anyShown ? "Hide Overlays" : "Show Overlays")
         .accessibilityValue(anyHidden ? "hidden" : (slots.isEmpty ? "none" : "shown"))
         .accessibilityIdentifier("overlay-toggle")
+    }
+
+    /// Shows the active session's agent canvas or its terminal again. Always present once enabled in Settings,
+    /// disabled while the session has no canvas to show or close.
+    private var canvasToggleButton: some View {
+        let session = store.activeSession
+        let isOn = session?.canvas != nil
+        return Button {
+            actions.toggleCanvas()
+        } label: {
+            Label("Agent Canvas", systemImage: InterfaceElement.canvasToggle.symbolName!)
+        }
+        .buttonStyle(ChromeButtonStyle(foreground: chromeText, isOn: isOn))
+        .toolTip(helpHint(isOn ? "Show terminal" : "Show agent canvas", .toggleCanvas), isShown: titlebarTipsShown)
+        // the palette row's terms, so a restored canvas awaiting its agent can still be closed
+        .disabled(!(session?.canvasAvailable == true || isOn) || pick.modalPending || terminalZoom.target != nil
+                  || dashboard.isOpen)
+        .accessibilityLabel(isOn ? "Show terminal" : "Show agent canvas")
+        .accessibilityIdentifier("titlebar-canvas-toggle")
     }
 
     /// Toggles the quick terminal: one scratch terminal overlaid at 90% of the window, above the sidebar and

@@ -532,6 +532,7 @@ extension ControlServer {
                 return ControlResponse(ok: false, error: "terminal zoom active")
             }
         }
+        if session.canvasOwnsKeys { return ControlResponse(ok: false, error: "the agent canvas covers this pane") }
 
         // the PINNED owner when a search is open, else the pane an open would land on: split focus can move
         // while a search stays bound to its pane. Close, above, stays available as cleanup.
