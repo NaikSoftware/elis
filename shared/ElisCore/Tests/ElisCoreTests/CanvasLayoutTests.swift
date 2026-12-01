@@ -1,0 +1,115 @@
+import Foundation
+import Testing
+@testable import ElisCore
+
+struct CanvasLayoutTests {
+    private func layout(_ model: CanvasModel, level: CanvasLevel = .turn, lanes: [String] = []) -> CanvasLayout {
+        CanvasLayout(model: model, level: level, width: 900, expanded: [], lanes: lanes)
+    }
+
+    @Test func prefixSumsFindTheIndexAtAnOffsetAndUpdateInPlace() {
+        var sums = CanvasPrefixSums([10, 20, 30])
+        #expect(sums.index(atOffset: 15) == 1)
+        #expect(sums.index(atOffset: 0) == 0)
+        #expect(sums.index(atOffset: 30) == 2)
+        #expect(sums.sum(upTo: 2) == 30)
+        sums.set(0, 40)
+        #expect(sums.sum(upTo: 3) == 90)
+        #expect(sums.total == 90)
+        #expect(sums.index(atOffset: 45) == 1)
+    }
+
+    @Test func blocksOfOneLaneNeverOverlap() {
+        let fixture = CanvasFixtures.synthetic(items: 1000)
+        let model = CanvasBuilder.build(items: fixture.items, pending: [], meta: nil, agentItems: fixture.agentItems)
+        let lanes = ["agent-0", "agent-3"]
+        let layout = layout(model, lanes: lanes)
+        for lane in [CanvasLane.lead] + lanes.map(CanvasLane.agent) {
+            let frames = model.blocks.filter { $0.lane == lane }.compactMap { layout.frame(of: .block($0.id)) }
+            #expect(frames.count > 3)
+            for (upper, lower) in zip(frames, frames.dropFirst()) { #expect(upper.y + upper.height <= lower.y) }
+        }
+    }
+
+    @Test func theChipWidthGrowsWithTheLogOfTheDuration() {
+        #expect(CanvasMetrics.chipWidth(durationMs: nil) == 14)
+        #expect(abs(CanvasMetrics.chipWidth(durationMs: 100) - 14.11) < 0.01)
+        #expect(abs(CanvasMetrics.chipWidth(durationMs: 60_000) - 31.45) < 0.01)
+        #expect(abs(CanvasMetrics.chipWidth(durationMs: 3_600_000) - 43.89) < 0.01)
+        #expect(CanvasMetrics.chipWidth(durationMs: Int.max) == 46)
+        #expect(CanvasMetrics.tickWidth(durationMs: 0) == 3)
+        #expect(CanvasMetrics.tickWidth(durationMs: Int.max) == 60)
+    }
+
+    @Test func onlyElementsInTheRectPlusMarginAreReturned() {
+        let layout = layout(CanvasFixtures.model(blocks: 1000, turns: 50, seamsAfter: [300]))
+        let rect = CanvasRect(x: 0, y: 20_000, width: 900, height: 800)
+        let margin = 100.0
+        let grown = CanvasRect(x: -margin, y: rect.y - margin, width: rect.width + 2 * margin, height: rect.height + 2 * margin)
+        let found = layout.elements(in: rect, margin: margin)
+        #expect(!found.isEmpty)
+        #expect(found.count < 60)
+        for element in found { #expect(layout.frame(of: element)?.intersects(grown) == true) }
+        #expect(found.contains(.block("b600")) == false)
+    }
+
+    @Test func aMeasuredHeightMovesEverythingBelowIt() throws {
+        var layout = layout(CanvasFixtures.model(blocks: 100, turns: 5))
+        let before = try #require(layout.frame(of: .block("b50")))
+        let above = try #require(layout.frame(of: .block("b49")))
+        let below = try #require(layout.frame(of: .block("b51")))
+        layout.setMeasuredHeight(before.height + 37, of: "b50")
+        #expect(layout.frame(of: .block("b50"))?.height == before.height + 37)
+        #expect(layout.frame(of: .block("b51"))?.y == below.y + 37)
+        #expect(layout.frame(of: .block("b49")) == above)
+    }
+
+    @Test func overviewHasOneRowPerTurnAndSeams() {
+        let layout = layout(CanvasFixtures.model(blocks: 380, turns: 38, seamsAfter: [195]), level: .overview)
+        #expect(layout.contentSize.height == 38 * 28 + 22)
+        #expect(layout.frame(of: .block("b0")) == nil)
+        #expect(layout.frame(of: .overviewRow(1))?.y == 0)
+        #expect(layout.frame(of: .seam(0))?.y == Double(20 * 28))
+    }
+
+    @Test func theTurnUnderAPointSurvivesALevelChange() throws {
+        let model = CanvasFixtures.model(blocks: 200, turns: 10, seamsAfter: [99])
+        let layouts = CanvasLevel.allCases.map { layout(model, level: $0) }
+        for from in layouts {
+            for point in stride(from: -50.0, through: from.contentSize.height + 50, by: 97) {
+                let turn = try #require(from.turn(atY: point))
+                for to in layouts {
+                    let y = try #require(to.y(ofTurn: turn))
+                    #expect(to.turn(atY: y) == turn)
+                }
+            }
+        }
+    }
+
+    @Test func aRailSpansItsAgentsLifetime() throws {
+        var model = CanvasFixtures.model(blocks: 40, turns: 4)
+        model.rails = [
+            CanvasRail(id: "a", name: "a", start: CanvasFixtures.base.addingTimeInterval(5.2), end: CanvasFixtures.base.addingTimeInterval(11.9), state: "done"),
+            CanvasRail(id: "b", name: "b", start: CanvasFixtures.base.addingTimeInterval(20), state: "running"),
+        ]
+        model.rails[1].column = 1
+        let layout = layout(model)
+        let first = try #require(layout.frame(of: .block("b5")))
+        let last = try #require(layout.frame(of: .block("b12")))
+        let rail = try #require(layout.frame(of: .rail("a")))
+        #expect(rail.y == first.y)
+        #expect(rail.y + rail.height == last.y + last.height)
+        #expect(rail.x >= 320)
+        let running = try #require(layout.frame(of: .rail("b")))
+        #expect(running.x == rail.x + 20)
+        #expect(running.y + running.height == layout.contentSize.height)
+    }
+
+    @Test func anEmptyModelHasAZeroContentSize() {
+        for level in CanvasLevel.allCases {
+            let size = layout(CanvasModel(), level: level).contentSize
+            #expect(size.width == 0 && size.height == 0)
+            #expect(layout(CanvasModel(), level: level).elements(in: CanvasRect(x: 0, y: 0, width: 500, height: 500), margin: 100).isEmpty)
+        }
+    }
+}
