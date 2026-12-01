@@ -62,6 +62,14 @@ struct ControlDispatcherFileTests {
         #expect(await dispatch(args(fixture.work + "/missing.txt"), fixture.lookup())?.error == "path is not in this session's transcript")
     }
 
+    @Test func anotherUnicodeFormOfAMentionIsRefused() async throws {
+        let fixture = try Fixture { ["\($0)/caf\u{E9}.txt"] }
+        try fixture.file("caf\u{E9}.txt", "nfc")
+
+        #expect(await dispatch(args(fixture.work + "/caf\u{E9}.txt"), fixture.lookup())?.result?.file?.text == "nfc")
+        #expect(await dispatch(args(fixture.work + "/cafe\u{301}.txt"), fixture.lookup())?.error == "path is not in this session's transcript")
+    }
+
     @Test func relativePathResolvesAgainstTheSourceCwd() async throws {
         let fixture = try Fixture { ["\($0)/a.txt"] }
         try fixture.file("a.txt", "rel")

@@ -38,6 +38,8 @@ extension Session {
 
 extension SocketClient {
     static func formatFile(_ file: ControlFileRead) -> String {
-        file.text ?? "\(file.mimeType) \(file.size) bytes" + (file.truncated == true ? " (truncated)" : "")
+        let truncated = file.truncated == true
+        guard let text = file.text else { return "\(file.mimeType) \(file.size) bytes" + (truncated ? " (truncated)" : "") }
+        return truncated ? text + "\n(truncated)" : text
     }
 }

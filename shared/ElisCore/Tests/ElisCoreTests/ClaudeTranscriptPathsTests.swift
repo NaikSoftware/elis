@@ -74,6 +74,51 @@ struct ClaudeTranscriptPathsTests {
         #expect(!fixture.reader.mentions("/w/second.swift", sessionID: "s1"))
     }
 
+    @Test func aPathMatchesOnlyInTheMentionedUnicodeForm() throws {
+        let nfc = "/w/caf\u{E9}.txt", nfd = "/w/cafe\u{301}.txt"
+        let fixture = try Fixture([call("a1", file: nfc)])
+
+        #expect(fixture.reader.mentions(nfc, sessionID: "s1"))
+        #expect(!fixture.reader.mentions(nfd, sessionID: "s1"))
+        for form in [nfc, nfd] {
+            #expect(try #require(ClaudeTranscriptPaths.normalized(form, cwd: nil, home: "/h")).utf8.elementsEqual(form.utf8))
+        }
+    }
+
+    @Test func aReplacedFileIsRescannedEvenWhenLarger() throws {
+        let fixture = try Fixture([call("a1", file: "/w/old.swift")])
+        #expect(fixture.reader.mentions("/w/old.swift", sessionID: "s1"))
+
+        let replacement = [call("b1", file: "/w/new.swift"), call("b2", file: "/w/newer.swift"), call("b3", file: "/w/newest.swift")]
+        try Data(replacement.map { $0 + "\n" }.joined().utf8).write(to: URL(fileURLWithPath: fixture.path), options: .atomic)
+
+        #expect(!fixture.reader.mentions("/w/old.swift", sessionID: "s1"))
+        #expect(fixture.reader.mentions("/w/newest.swift", sessionID: "s1"))
+    }
+
+    @Test func aHalfWrittenLineCountsOnceComplete() throws {
+        let fixture = try Fixture([call("a1", file: "/w/first.swift")])
+        let line = call("a2", file: "/w/later.swift")
+        let cut = line.index(line.startIndex, offsetBy: line.count / 2)
+        let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: fixture.path))
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+
+        try handle.write(contentsOf: Data(line[..<cut].utf8))
+        #expect(!fixture.reader.mentions("/w/later.swift", sessionID: "s1"))
+
+        try handle.write(contentsOf: Data((line[cut...] + "\n").utf8))
+        #expect(fixture.reader.mentions("/w/later.swift", sessionID: "s1"))
+    }
+
+    @Test func anotherSessionsMentionDoesNotCount() throws {
+        let fixture = try Fixture([call("a1", file: "/w/mine.swift")])
+        try fixture.write([call("b1", file: "/w/theirs.swift")], to: fixture.root.appendingPathComponent("projects/-proj/s2.jsonl").path)
+
+        #expect(fixture.reader.mentions("/w/theirs.swift", sessionID: "s2"))
+        #expect(!fixture.reader.mentions("/w/theirs.swift", sessionID: "s1"))
+    }
+
     @Test func fileScopeStandardizesBeforeMatching() {
         #expect(ClaudeTranscriptPaths.normalized("src/../a.swift", cwd: "/w", home: "/h") == "/w/a.swift")
         #expect(ClaudeTranscriptPaths.normalized("~/x", cwd: nil, home: "/h") == "/h/x")

@@ -37,6 +37,9 @@ struct SessionFileCommandTests {
         result.file = ControlFileRead(path: "/a.txt", size: 2, mimeType: "text/plain", text: "hi")
         #expect(SocketClient.formatResponse(ControlResponse(ok: true, result: result)) == "hi")
 
+        result.file?.truncated = true
+        #expect(SocketClient.formatResponse(ControlResponse(ok: true, result: result)) == "hi\n(truncated)")
+
         result.file = ControlFileRead(path: "/a.png", size: 12, mimeType: "image/png", truncated: true)
         #expect(SocketClient.formatResponse(ControlResponse(ok: true, result: result)) == "image/png 12 bytes (truncated)")
 

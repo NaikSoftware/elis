@@ -91,8 +91,8 @@ public final class ClaudeTranscript: @unchecked Sendable {
         var journals: [String: (modified: Date, size: Int?, entries: [ClaudeTranscriptWorkflows.JournalEntry])] = [:]
         var workflowAgents: [String: ClaudeTranscriptWorkflows.AgentSnapshot] = [:]
         var workflowPhases: [String: (modified: Date?, size: Int?, phases: [ControlTranscriptWorkflowPhase])] = [:]
-        // shortcut: never evicted, one set per transcript file ever checked; bound it if a host reads many sessions
-        var mentions: [String: MentionScan] = [:]
+        // least recently used first, as `indexes`
+        var mentions: [(path: String, scan: MentionScan)] = []
         // least recently used first, keyed by keepsSidechains so an Agent fan-out never evicts a main transcript;
         // each index has its own lock so one session's first scan never stalls another's poll
         var indexes: [Bool: [(path: String, index: Locked<ClaudeTranscriptIndex>)]] = [:]
@@ -105,12 +105,25 @@ public final class ClaudeTranscript: @unchecked Sendable {
     private let cache = Locked(Cache())
     private let scanCount = Locked(0)
 
-    /// The paths a transcript file mentions in its whole lines before `offset`.
-    typealias MentionScan = (offset: Int, paths: Set<String>)
+    /// How many transcript files keep their mention sets.
+    static let mentionCacheLimit = 256
 
-    func mentionScan(_ file: String) -> MentionScan? { cache.withLock { $0.mentions[file] } }
+    func mentionScan(_ file: String) -> MentionScan? {
+        cache.withLock { cache in
+            guard let at = cache.mentions.firstIndex(where: { $0.path == file }) else { return nil }
+            let entry = cache.mentions.remove(at: at)
+            cache.mentions.append(entry)
+            return entry.scan
+        }
+    }
 
-    func storeMentionScan(_ file: String, _ scan: MentionScan) { cache.withLock { $0.mentions[file] = scan } }
+    func storeMentionScan(_ file: String, _ scan: MentionScan) {
+        cache.withLock { cache in
+            cache.mentions.removeAll { $0.path == file }
+            cache.mentions.append((file, scan))
+            if cache.mentions.count > Self.mentionCacheLimit { cache.mentions.removeFirst() }
+        }
+    }
 
     /// How many indexes were built from scratch.
     var scans: Int { scanCount.withLock { $0 } }
