@@ -6,7 +6,7 @@ extension Session {
         static let configuration = CommandConfiguration(
             abstract: "Print a page of the Claude conversation running in a session's pane.",
             discussion: """
-            session transcript --target ID [--after N | --before N] [--transcript CLAUDE_ID]
+            session transcript --target ID [--after N | --before N] [--transcript CLAUDE_ID] [--agent ID] [--detail]
 
             Without --after or --before prints the newest items. Pass the printed `next` as --after to read \
             what was appended since, or a page's start as --before to read older items. --json prints the \
@@ -19,6 +19,8 @@ extension Session {
         @Option(name: .long, help: "Older items before this byte offset (a previous page's start).") var before: Int?
         @Option(name: .long, help: "The Claude session id the caller holds; a different one answers a reset tail page.") var transcript: String?
         @Option(name: .long, help: "Page budget in bytes, capped at 49152.") var maxBytes: Int?
+        @Option(name: .long, help: "A subagent's agentId (meta.agents); pages its transcript instead.") var agent: String?
+        @Flag(name: .long, help: "Include turn items (per-turn duration).") var detail = false
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions
 
@@ -39,6 +41,8 @@ extension Session {
             var args = ControlArgs(pane: pane, paneID: paneID, after: after.map(String.init), before: before.map(String.init))
             args.transcript = transcript
             args.maxBytes = maxBytes
+            args.agent = agent
+            args.detailed = detail ? true : nil
             return ControlRequest(cmd: .sessionTranscript, target: target.target, args: options.withWindow(args))
         }
     }

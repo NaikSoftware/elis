@@ -562,6 +562,9 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var transcript: String?
     /// maxBytes is `session.transcript`'s page budget, clamped to `ClaudeTranscript.pageBudget`.
     public var maxBytes: Int?
+    /// agent is the subagent id whose file `session.transcript` pages; detailed adds its turn items.
+    public var agent: String?
+    public var detailed: Bool?
     /// size is the byte count `session.upload` will write.
     public var size: Int?
     /// last is how many of the newest entries `assistant.read` returns; nil returns all.

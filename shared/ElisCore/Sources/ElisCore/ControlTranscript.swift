@@ -326,5 +326,6 @@ public enum TranscriptForward {
             + (paneID.map { ["--pane-id=" + $0] } ?? pane.map { ["--pane", $0.rawValue] } ?? [])
             + (arguments.after.map { ["--after=\($0)"] } ?? []) + (arguments.before.map { ["--before=\($0)"] } ?? [])
             + (arguments.held.map { ["--transcript=" + $0] } ?? []) + ["--max-bytes=\(arguments.maxBytes)"]
+            + (arguments.agent.map { ["--agent=" + $0] } ?? []) + (arguments.detail ? ["--detail"] : [])
     }
 }
