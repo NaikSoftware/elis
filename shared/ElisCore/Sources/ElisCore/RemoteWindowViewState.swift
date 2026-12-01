@@ -18,10 +18,13 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
         public var collapsed: Bool?
         /// context is this Mac's own context, never the one mirrored from the server.
         public var context: String?
+        /// canvas is keyed by pane identity, so it follows a swap or promotion on the server.
+        public var canvas: CanvasSnapshot?
 
         public init(focusedPane: UUID? = nil, fontSize: Double? = nil, splitRatio: Double? = nil,
                     background: BackgroundWatermark? = nil, paneBackgrounds: [UUID: BackgroundWatermark]? = nil, collapsed: Bool? = nil,
-                    context: String? = nil) {
+                    context: String? = nil, canvas: CanvasSnapshot? = nil) {
+            self.canvas = canvas
             self.focusedPane = focusedPane
             self.fontSize = fontSize
             self.splitRatio = splitRatio
@@ -39,12 +42,13 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
             if session.hasSplit, let split = session.splitPaneIdentity { overrides[split] = session.paneBackgrounds.right }
             self.init(focusedPane: focused, fontSize: session.fontSize, splitRatio: session.splitRatio,
                       background: session.backgroundWatermark, paneBackgrounds: overrides.isEmpty ? nil : overrides,
-                      collapsed: session.isExpanded ? nil : true, context: session.context)
+                      collapsed: session.isExpanded ? nil : true, context: session.context,
+                      canvas: session.canvas.map(CanvasSnapshot.init))
         }
 
         var isEmpty: Bool {
             focusedPane == nil && fontSize == nil && splitRatio == nil && background == nil && paneBackgrounds == nil
-                && collapsed == nil && context == nil
+                && collapsed == nil && context == nil && canvas == nil
         }
 
         /// apply restores this view on `session`; a focused pane or a pane override the row no longer has is ignored.
@@ -59,6 +63,7 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
                                                       scratch: session.paneBackgrounds.scratch)
             session.isExpanded = collapsed != true
             session.context = context
+            session.restoreCanvas(canvas)
         }
     }
 

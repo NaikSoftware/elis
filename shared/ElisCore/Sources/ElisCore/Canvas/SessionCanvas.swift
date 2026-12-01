@@ -20,6 +20,21 @@ public struct SessionCanvas: Equatable, Sendable {
     }
 }
 
+/// CanvasSnapshot is the saved part of a canvas; `awaitingAgent` is never saved, a restore always sets it.
+public struct CanvasSnapshot: Codable, Equatable, Sendable {
+    public var pane: UUID
+    public var level: CanvasLevel
+
+    public init(pane: UUID, level: CanvasLevel) {
+        self.pane = pane
+        self.level = level
+    }
+
+    public init(_ canvas: SessionCanvas) {
+        self.init(pane: canvas.pane, level: canvas.level)
+    }
+}
+
 /// CanvasViewRequest is what `session.view` asks for.
 public enum CanvasViewRequest: String, Sendable {
     case terminal, canvas, toggle
