@@ -62,5 +62,8 @@ struct PromptMatchTests {
         #expect(dartJSON(.number(-1.25e-7)) == "-1.25e-7")
         #expect(dartJSON(.number(0.000001)) == "0.000001")
         #expect(dartJSON(.number(123.456)) == "123.456")
+        #expect(dartJSON(.string("\u{1}")) == #""\u0001""#)
+        #expect(dartJSON(.object(["b": .object(["d": .number(1), "c": .array([.number(2)])]), "a": .string("\u{8}\u{C}")]))
+            == #"{"a":"\b\f","b":{"c":[2],"d":1}}"#)
     }
 }
