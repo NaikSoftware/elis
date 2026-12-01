@@ -1,5 +1,7 @@
 # Captured Claude Code grids
 
+`shared/fixtures/claude-screen-vectors.json` reads these captures: a changed capture needs a regenerated vector file (`claude_screen_vectors_test.dart`).
+
 `tmux capture-pane -p -e` captures of Claude Code 2.1.329 (`--model haiku --permission-mode default`), taken 2026-11-20
 in a private tmux server with the worktree as cwd and every inherited `ELIS_*`, `GHOSTTY_*` and `CLAUDE*` variable unset.
 `test/support/ansi.dart` replays them into a `Grid`. The name ends in the width; 45-column grids are 40 rows, 100-column grids 30.
