@@ -34,6 +34,23 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
             self.context = context
         }
 
+        private enum CodingKeys: String, CodingKey {
+            case focusedPane, fontSize, splitRatio, background, paneBackgrounds, collapsed, context, canvas
+        }
+
+        /// A canvas level this build does not know drops the canvas, not the whole window's view state.
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            focusedPane = try c.decodeIfPresent(UUID.self, forKey: .focusedPane)
+            fontSize = try c.decodeIfPresent(Double.self, forKey: .fontSize)
+            splitRatio = try c.decodeIfPresent(Double.self, forKey: .splitRatio)
+            background = try c.decodeIfPresent(BackgroundWatermark.self, forKey: .background)
+            paneBackgrounds = try c.decodeIfPresent([UUID: BackgroundWatermark].self, forKey: .paneBackgrounds)
+            collapsed = try c.decodeIfPresent(Bool.self, forKey: .collapsed)
+            context = try c.decodeIfPresent(String.self, forKey: .context)
+            canvas = (try? c.decodeIfPresent(CanvasSnapshot.self, forKey: .canvas)) ?? nil
+        }
+
         @MainActor
         init(of session: Session) {
             let focused = session.hasSplit && session.splitFocused ? session.splitPaneIdentity : nil

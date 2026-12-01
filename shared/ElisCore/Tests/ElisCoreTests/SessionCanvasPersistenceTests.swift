@@ -62,6 +62,32 @@ struct SessionCanvasPersistenceTests {
         #expect(RemoteWindowViewState.SessionView(of: terminal).canvas == nil)
     }
 
+    @Test func anAttachedRowKeepsItsCanvasAcrossARelaunch() throws {
+        let store = makeStore()
+        let work = store.addWorkspace(name: "work")
+        let row = try addAttachedRow(to: store, workspace: work.id)
+        store.setCanvas(SessionCanvas(pane: row.paneIdentity, level: .overview), of: row)
+
+        let restored = makeStore()
+        restored.restore(from: store.snapshot(), launchRestore: true)
+
+        let back = try #require(restored.session(withID: row.id))
+        #expect(back.canvas == SessionCanvas(pane: row.paneIdentity, level: .overview, awaitingAgent: true))
+    }
+
+    @Test func aMalformedCanvasDecodesAsTerminal() throws {
+        let json = #"{"id":"00000000-0000-0000-0000-000000000001","cwd":"/tmp","canvas":{"pane":"x","level":"bogus"}}"#
+        let snapshot = try JSONDecoder().decode(SessionSnapshot.self, from: Data(json.utf8))
+        #expect(snapshot.canvas == nil)
+    }
+
+    @Test func aMalformedRemoteCanvasKeepsTheRestOfTheViewState() throws {
+        let json = #"{"fontSize":14,"canvas":{"pane":"00000000-0000-0000-0000-000000000001","level":"bogus"}}"#
+        let view = try JSONDecoder().decode(RemoteWindowViewState.SessionView.self, from: Data(json.utf8))
+        #expect(view.canvas == nil)
+        #expect(view.fontSize == 14)
+    }
+
     @Test func aRestoredCanvasKeepsItsPaneOnceTheFirstSampleFindsClaude() {
         let id = UUID()
         let pane = UUID()
