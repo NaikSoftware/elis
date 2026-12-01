@@ -28,6 +28,18 @@ struct PromptKeysMessageTests {
         #expect(!PromptKeys.message("something else")[1].ready(try grid("idle-draft-45")))
     }
 
+    @Test func aTextGridSkipsOnlyTheEmptyCheck() throws {
+        let v = try ScreenVectors.load()
+        func text(_ name: String) throws -> ScreenGrid { try ScreenVectors.grid(try #require(v.grids.first { $0.name == name })) }
+        let steps = PromptKeys.message("hello there")
+        #expect(steps[0].ready(try text("idle-placeholder-45~text")))
+        #expect(!steps[0].ready(try text("paste-placeholder-45~text")))
+        #expect(!steps[0].ready(try text("card-bash-45~text")))
+        #expect(steps[1].ready(try text("idle-draft-45~text")))
+        #expect(steps[1].done(try text("idle-placeholder-45~text")))
+        #expect(!steps[1].done(try text("idle-draft-45~text")))
+    }
+
     @Test func enterIsDoneWhenTheInputBoxEmpties() throws {
         let enter = PromptKeys.message("hello there")[1]
         #expect(enter.done(try grid("idle-placeholder-45")))

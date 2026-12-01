@@ -95,7 +95,7 @@ public enum PromptKeys {
     /// Whether the cursor option shows `text`: its first line's first 40 characters, or Claude's "[Pasted text" stand-in.
     public static func fieldShows(_ dialog: PromptDialog, text: String) -> Bool { shows(dialog.cursorOption?.label, text) }
 
-    /// A message for Claude's input box: a paste into an empty box with no dialog up, then Enter once the box shows it.
+    /// A paste into Claude's empty input box with no dialog, then Enter; a text grid, whose placeholder reads as a draft, skips the empty check.
     public static func message(_ text: String) -> [PromptStep] {
         let pasted: GridCheck = { g in
             let s = ClaudeScreen.read(g)
@@ -104,11 +104,12 @@ public enum PromptKeys {
         return [
             PromptStep(write: .paste(text), why: "Claude's input box is not empty or a dialog is open", ready: { g in
                 let s = ClaudeScreen.read(g)
-                return s.bottomStack && s.input != nil && s.draft.isEmpty && !s.pastePlaceholder && PromptDialog.read(g) == nil
+                return s.bottomStack && s.input != nil && (s.draft.isEmpty || !g.colours) && !s.pastePlaceholder
+                    && PromptDialog.read(g) == nil
             }, done: pasted),
             PromptStep(write: .key(.enter), why: nil, ready: pasted, done: { g in
                 let s = ClaudeScreen.read(g)
-                return s.draft.isEmpty && !s.pastePlaceholder
+                return !s.pastePlaceholder && (s.draft.isEmpty || (!g.colours && !shows(s.draft, text)))
             }),
         ]
     }

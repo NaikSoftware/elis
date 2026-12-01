@@ -76,6 +76,22 @@ final class CanvasPromptModelTests: XCTestCase {
         XCTAssertEqual(pane.writes, [.paste("hello there"), .key(.enter)])
     }
 
+    func testATextGridShowingThePlaceholderStillSends() async throws {
+        let model = try model()
+        func text(_ name: String) throws -> ScreenGrid {
+            let g = try Self.capture(name)
+            return ScreenGrid(text: g.rows.indices.map(g.text).joined(separator: "\n"))
+        }
+        pane.grid = try text("idle-placeholder-45")
+        pane.script = [(.paste("hello there"), try text("idle-draft-45")), (.key(.enter), try text("idle-placeholder-45"))]
+
+        let sent = await model.send(prompt: "hello there")
+
+        XCTAssertTrue(sent, model.composerNote ?? "")
+        XCTAssertEqual(pane.writes, [.paste("hello there"), .key(.enter)])
+        XCTAssertNil(model.composerNote)
+    }
+
     func testAMessageIsNotSentOverADialog() async throws {
         let model = try model()
         pane.grid = try Self.capture("card-bash-45")
