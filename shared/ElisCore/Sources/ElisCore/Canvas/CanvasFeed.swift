@@ -13,13 +13,15 @@ public struct CanvasFeedState: Equatable, Sendable {
     public private(set) var revision = 0
     /// False once the host refused `--detail` as too old; the cursors restarted with it.
     public private(set) var detailed = true
-    public let agent: String?
+    let agent: String?
     private var offsets: [String: Int] = [:]
     private var tooOld: String?
 
     static let backfillCap = 20_000
 
-    public init(agent: String? = nil) { self.agent = agent }
+    public init() { agent = nil }
+
+    init(agent: String?) { self.agent = agent }
 
     var backfills: Bool { held != nil && (start ?? 0) > 0 && items.count < Self.backfillCap }
 
@@ -76,6 +78,7 @@ public struct CanvasFeedState: Equatable, Sendable {
         for item in incoming {
             if let slot = freshIndex[item.uuid] {
                 fresh[slot] = item
+                offsets[item.uuid] = item.at
                 continue
             }
             if let at = offsets[item.uuid], let index = position(of: item.uuid, at: at) {
@@ -144,6 +147,8 @@ public struct CanvasFeedState: Equatable, Sendable {
     @ObservationIgnored private var agents: [String: CanvasFeedState] = [:]
     @ObservationIgnored private var loadingAgents: Set<String> = []
     @ObservationIgnored private var unchangedPolls = 0
+    /// Bumped by `stop` and by a new lead transcript, so an agent load begun before either is dropped.
+    @ObservationIgnored private var generation = 0
 
     public init(session: UUID, paneID: UUID?, remote: Bool, perform: @escaping Perform,
                 sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
@@ -166,6 +171,7 @@ public struct CanvasFeedState: Equatable, Sendable {
     }
 
     public func stop() {
+        generation += 1
         loop?.cancel()
         loop = nil
     }
@@ -174,10 +180,12 @@ public struct CanvasFeedState: Equatable, Sendable {
     public func loadAgent(_ agentId: String) async {
         guard state.detailed, loadingAgents.insert(agentId).inserted else { return }
         defer { loadingAgents.remove(agentId) }
+        let generation = generation
         var agent = agents[agentId] ?? CanvasFeedState(agent: agentId)
         var earlier = false
         repeat {
             let response = await perform(agent.request(session: session, paneID: paneID, earlier: earlier))
+            guard !Task.isCancelled, generation == self.generation else { return }
             agent.apply(response, earlier: earlier)
             guard response.ok else { break }
             earlier = agent.backfills
@@ -198,6 +206,11 @@ public struct CanvasFeedState: Equatable, Sendable {
         updated.apply(response, earlier: earlier)
         let changed = updated.revision != state.revision
         let advanced = (updated.next ?? 0) > (state.next ?? 0) && !(response.result?.items ?? []).isEmpty
+        if updated.held != state.held || response.result?.reset == true {
+            generation += 1
+            agents = [:]
+            if !agentItems.isEmpty { agentItems = [:] }
+        }
         if updated != state { state = updated }
         if response.ok, state.backfills { return .zero }
         if response.ok, !earlier, advanced, let next = response.result?.next, let size = response.result?.size, next < size { return .zero }

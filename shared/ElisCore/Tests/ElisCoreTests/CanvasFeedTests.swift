@@ -128,6 +128,45 @@ struct CanvasFeedTests {
         #expect(feed.agentItems.isEmpty)
     }
 
+    @Test func aPageWithTheSameUuidTwiceKeepsTheLastCopy() {
+        var state = CanvasFeedState()
+        state.apply(page([item("a", at: 10)]))
+        state.apply(page([item("t", at: 20, output: "first"), item("t", at: 30, output: "last")]))
+        state.apply(page([item("t", at: 30, output: "later")]))
+        #expect(state.items.map(\.uuid) == ["a", "t"])
+        #expect(state.items.last?.output == "later")
+    }
+
+    @Test func aNewLeadTranscriptDropsTheAgentLanes() async {
+        let script = Script([page([item("a", at: 0)], transcript: "s1", start: 0, next: 10)])
+        let feed = await run(script)
+        script.responses = [page([item("y", at: 0)], transcript: "s1", start: 0, next: 10)]
+        await feed.loadAgent("abc")
+        #expect(feed.agentItems["abc"]?.map(\.uuid) == ["y"])
+        script.responses = [page([item("a", at: 0)], transcript: "s1", start: 0, next: 10),
+                            page([item("b", at: 0)], transcript: "s2", start: 0, next: 20, reset: true)]
+        feed.start()
+        await feed.loop?.value
+        #expect(feed.agentItems.isEmpty)
+        #expect(feed.state.items.map(\.uuid) == ["b"])
+        script.responses = [page([item("x", at: 5)], transcript: "s2", start: 0, next: 10)]
+        await feed.loadAgent("abc")
+        #expect(script.requests.last?.args?.after == nil)
+        #expect(feed.agentItems["abc"]?.map(\.uuid) == ["x"])
+    }
+
+    @Test func loadAgentDropsAPageThatArrivesAfterStop() async {
+        let script = Script([page([item("x", at: 0)], start: 0, next: 10)])
+        let feed = CanvasFeed(session: UUID(), paneID: nil, remote: false, perform: { request in
+            script.feed?.stop()
+            return script.perform(request)
+        }, sleep: { _ in })
+        script.feed = feed
+        await feed.loadAgent("abc")
+        #expect(script.requests.count == 1)
+        #expect(feed.agentItems.isEmpty)
+    }
+
     @Test func aReadErrorKeepsTheItems() {
         var state = CanvasFeedState()
         state.apply(page([item("a", at: 10)]))
