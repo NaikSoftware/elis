@@ -21,6 +21,8 @@ struct ServerCommandPolicyTests {
         #expect(ServerCommandPolicy.refusal(.sessionTranscript) == nil)
     }
 
+    @Test func fileIsServed() { #expect(ServerCommandPolicy.refusal(.sessionFile) == nil) }
+
     @Test func uploadIsServed() {
         #expect(ServerCommandPolicy.refusal(.sessionUpload) == nil)
     }

@@ -2337,7 +2337,7 @@ private Q_SLOTS:
         FakeTerminals t;
         const QString id = call(s, t, "session.new")["result"]["id"].toString();
         QStringList absent{"zmx.list", "quick.type", "session.scratch", "session.background", "surface.cursor", "config.reload",
-                           "session.restart"};
+                           "session.restart", "session.file"};
 #ifndef ELIS_HAS_WEBENGINE
         absent << "session.page" << "session.companion.page";
         absent << "session.overlay.follow" << "session.overlay.search" << "session.overlay.changes" << "session.overlay.files" << "session.overlay.wrap";
