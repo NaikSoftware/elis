@@ -26,6 +26,25 @@ struct AppStoreTreeProjectionTests {
         #expect(paneIDs() == ["left": nil, "right": "one"])
     }
 
+    @Test func aCanvasSessionProjectsItsPaneAndLevel() throws {
+        let store = makeStore()
+        let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/a"))
+        session.hasSplit = true
+        session.splitPaneIdentity = UUID()
+        session.canvas = SessionCanvas(pane: try #require(session.splitPaneIdentity))
+
+        #expect(store.controlTree().workspaces[0].sessions[0].canvas == ControlCanvasNode(pane: "right", level: "turn", zoom: nil))
+        #expect(store.canvasNode(session, zoom: 1.25)?.zoom == 1.25)
+        #expect(store.canvasNode(session, zoom: 1)?.zoom == nil)
+    }
+
+    @Test func aTerminalSessionOmitsTheCanvasKey() throws {
+        let store = makeStore()
+        _ = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/a"))
+        let json = String(decoding: try JSONEncoder().encode(store.controlTree().workspaces[0].sessions[0]), as: UTF8.self)
+        #expect(!json.contains(#""canvas""#))
+    }
+
     @Test func controlTreeReportsProgress() throws {
         let store = makeStore()
         let ws = store.addWorkspace(name: "work")

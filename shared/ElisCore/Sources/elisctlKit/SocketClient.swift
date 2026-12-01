@@ -602,7 +602,8 @@ struct SocketClient {
                 let overlayTag = session.overlay ? (overlayHidden ? " (overlay hidden)" : " (overlay)") : ""
                 let pendingTag = session.pending.map { $0 == "unknown" ? " (outcome unknown)" : " (pending)" } ?? ""
                 let interactionTag = session.interactions.map { " (\($0.count) interaction\($0.count == 1 ? "" : "s"))" } ?? ""
-                let tags = splitTag + realizedTag + overlayTag
+                let canvasTag = session.canvas.map { " (canvas \($0.pane))" } ?? ""
+                let tags = splitTag + canvasTag + realizedTag + overlayTag
                     + (session.scratch ? " (scratch)" : "") + pendingTag + interactionTag
                 let splitCwdSuffix = session.splitCwd.map { $0 == session.cwd ? "" : "  split cwd: \($0)" } ?? ""
                 let scratchCwdSuffix = session.scratchCwd.map { $0 == session.cwd ? "" : "  scratch cwd: \($0)" } ?? ""

@@ -728,7 +728,7 @@ final class ControlServer {
                 .sessionCollapse, .sessionExpand, .sessionCompanionNew, .sessionCompanionPage, .sessionPage, .sessionCompanionDuplicate,
                 .sessionCompanionConvert, .sessionCompanionMove, .sessionCompanionPageAttach,
                 .sessionSplit, .sessionSplitClose, .sessionSwap, .sessionLead, .sessionRestart, .sessionScratch, .sessionFocus,
-                .sessionResize, .surfaceZoom,
+                .sessionResize, .surfaceZoom, .sessionView,
                 .surfaceCursor,
                 .sessionStatus, .sessionProgress, .sessionFlag, .sessionContext, .sessionTint, .workspaceTint, .workspaceFolder, .sessionSeen, .sessionRestore, .notify,
                 .fontInc, .fontDec, .fontReset, .keymapReload, .keymapList, .keymapRun, .hooksReload, .hooksList, .browserClear,

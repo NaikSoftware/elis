@@ -68,6 +68,12 @@ extension AppStore {
         if session.canvas != nil, session.canvasPane == nil { setCanvas(nil, of: session) }
     }
 
+    /// canvasNode is the tree's `canvas`, nil while the session shows its terminals; `zoom` is omitted at 1.
+    func canvasNode(_ session: Session, zoom: Double? = nil) -> ControlCanvasNode? {
+        guard let canvas = session.canvas, let pane = session.canvasPane else { return nil }
+        return ControlCanvasNode(pane: pane.rawValue, level: canvas.level.rawValue, zoom: zoom == 1 ? nil : zoom)
+    }
+
     func setCanvas(_ canvas: SessionCanvas?, of session: Session) {
         guard session.canvas != canvas else { return }
         session.canvas = canvas

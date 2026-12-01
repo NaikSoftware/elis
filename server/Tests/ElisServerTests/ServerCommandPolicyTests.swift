@@ -35,7 +35,7 @@ struct ServerCommandPolicyTests {
         "Mac view state of a server window": [
             .sessionBackground, .sessionCollapse, .sessionExpand, .workspaceFocus, .workspaceFilter,
             .sessionDetach, .sessionReattach, .workspaceDetach, .workspaceReattach, .workspaceCollapse, .workspaceExpand,
-            .windowRemoteDismiss, .filePanel, .filePanelWidth,
+            .windowRemoteDismiss, .filePanel, .filePanelWidth, .sessionView,
         ],
         "Mac selection and clipboard": [.sessionCopy, .sessionPaste, .sessionSelectAll, .sessionSearch, .sessionOverlayCopy, .sessionOverlayText],
         "moves what a Mac shows": [.sessionFocus, .sessionSelect, .sessionGo, .sessionLead, .sessionResize, .workspaceSelect, .workspaceGo],

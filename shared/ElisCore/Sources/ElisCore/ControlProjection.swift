@@ -447,6 +447,8 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
     public var handle: String?
     /// assistantMark is the assistant's delivery mark here (`waiting`, `replied`, `not-delivered`), omitted when none.
     public var assistantMark: String?
+    /// canvas is the agent canvas shown in place of a pane's terminal, omitted while the session shows its terminals.
+    public let canvas: ControlCanvasNode?
 
     public init(id: String, name: String, cwd: String, title: String? = nil, active: Bool, split: Bool,
                 hasSplit: Bool? = nil, backedByZmx: Bool?, splitAxis: String? = nil,
@@ -473,7 +475,8 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
                 hiddenOverlays: [String]? = nil, lastSelectedAt: Double? = nil,
                 tint: String? = nil, tintOn: [String]? = nil, parent: String? = nil, collapsed: Bool? = nil,
                 content: String? = nil, ci: CIStatus? = nil, remoteSessionID: String? = nil,
-                paneGrids: ControlPaneGrids? = nil) {
+                paneGrids: ControlPaneGrids? = nil, canvas: ControlCanvasNode? = nil) {
+        self.canvas = canvas
         self.paneGrids = paneGrids
         self.remoteSessionID = remoteSessionID
         self.content = content
@@ -550,6 +553,20 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
         self.remoteOverlays = remoteOverlays
         self.htmlOverlays = htmlOverlays
         self.hiddenOverlays = hiddenOverlays
+    }
+}
+
+/// ControlCanvasNode is a session's shown agent canvas: its pane (`left|right`), its level, and the app-wide page zoom
+/// it renders at, omitted at 1.
+public struct ControlCanvasNode: Codable, Equatable, Sendable {
+    public let pane: String
+    public let level: String
+    public let zoom: Double?
+
+    public init(pane: String, level: String, zoom: Double? = nil) {
+        self.pane = pane
+        self.level = level
+        self.zoom = zoom
     }
 }
 

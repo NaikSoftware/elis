@@ -38,7 +38,8 @@ struct HtmlBridgeTests {
     }
 
     @Test func anUntargetedSessionCommandActsOnThePagesOwnSession() throws {
-        for json in [#"{"cmd":"session.rename","args":{"name":"build"}}"#, #"{"cmd":"session.status","args":{"status":"completed"}}"#] {
+        for json in [#"{"cmd":"session.rename","args":{"name":"build"}}"#, #"{"cmd":"session.status","args":{"status":"completed"}}"#,
+                     #"{"cmd":"session.view","args":{"mode":"canvas"}}"#] {
             let built = try request(json)
             #expect(built.target == session.uuidString)
             #expect(built.args?.window == nil)

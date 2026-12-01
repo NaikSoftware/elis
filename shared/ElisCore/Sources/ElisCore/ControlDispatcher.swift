@@ -46,6 +46,8 @@ public struct ControlDispatcher {
             return await dispatchSessionTranscript(request)
         case .sessionFile:
             return await dispatchSessionFile(request)
+        case .sessionView:
+            return dispatchSessionView(request)
         case .sessionUpload:
             return dispatchSessionUpload(request)
         case .sessionOverlayJobRun, .sessionOverlayPageServe:
