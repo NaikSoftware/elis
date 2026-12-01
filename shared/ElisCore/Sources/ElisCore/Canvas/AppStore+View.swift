@@ -42,13 +42,17 @@ extension AppStore {
         setCanvasLevel(levels[min(levels.count - 1, max(0, index + step))], forSession: id)
     }
 
-    /// settleCanvas follows a sampled agent: a canvas-capable one takes the canvas to its pane, any other clears it.
-    func settleCanvas(_ session: Session, agent: SessionLauncher?, pane: StatusPane?) {
+    /// settleCanvas follows a sample: the canvas stays while its own pane `keeps` a canvas-capable agent, a restored
+    /// one moves to the picked agent's pane, and anything else returns to the terminal.
+    /// A focus change never moves a shown canvas, so keys stay where the user put them.
+    func settleCanvas(_ session: Session, keeps: Bool, agent: SessionLauncher?, pane: StatusPane?) {
         guard var canvas = session.canvas else { return }
-        guard agent?.hasCanvas == true, let identity = pane.flatMap(session.identity(of:)) else {
-            return setCanvas(nil, of: session)
+        if !keeps {
+            guard canvas.awaitingAgent, agent?.hasCanvas == true, let identity = pane.flatMap(session.identity(of:)) else {
+                return setCanvas(nil, of: session)
+            }
+            canvas.pane = identity
         }
-        canvas.pane = identity
         canvas.awaitingAgent = false
         setCanvas(canvas, of: session)
     }
@@ -58,7 +62,7 @@ extension AppStore {
         if session.canvas != nil, session.canvasPane == nil { setCanvas(nil, of: session) }
     }
 
-    private func setCanvas(_ canvas: SessionCanvas?, of session: Session) {
+    func setCanvas(_ canvas: SessionCanvas?, of session: Session) {
         guard session.canvas != canvas else { return }
         session.canvas = canvas
         save()

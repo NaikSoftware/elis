@@ -23,8 +23,8 @@ extension AppStore {
         for sample in samples where sample.agent == nil && session.paneAgentCwd[sample.pane] != nil { session.paneAgentCwd[sample.pane] = nil }
         let pick = samples.first { $0.pane == focused && $0.agent != nil } ?? samples.first { $0.agent != nil }
         // a pane whose surface is not realized yet is missing from the samples, which is no sample of it
-        if let canvasPane = session.canvasPane, samples.contains(where: { $0.pane.rawValue == canvasPane.rawValue }) {
-            settleCanvas(session, agent: pick?.agent, pane: pick?.pane)
+        if let canvasPane = session.canvasPane, let own = samples.first(where: { $0.pane.rawValue == canvasPane.rawValue }) {
+            settleCanvas(session, keeps: own.agent?.hasCanvas == true, agent: pick?.agent, pane: pick?.pane)
         }
         setRunningAgent(pick?.agent, pane: pick?.pane, forSession: id)
         guard let pick, let agent = pick.agent else { return }
@@ -54,10 +54,28 @@ extension AppStore {
         let pane = agent.flatMap { StatusPane(rawValue: $0.pane) }.flatMap { $0 == .scratch ? nil : $0 }
         let known = launcher != nil && pane != nil
         let (newAgent, newPane) = known ? (launcher, pane) : (nil, nil)
-        settleCanvas(session, agent: newAgent, pane: newPane)
-        guard session.runningAgent != newAgent || session.agentPane != newPane else { return }
-        if session.runningAgent != newAgent { session.runningAgent = newAgent }
-        session.agentPane = newPane
+        // the origin reports one pane's agent, so a capable one elsewhere is a focus change unless the canvas awaits it
+        let ownPane = session.canvasPane.map { newPane?.rawValue == $0.rawValue } ?? false
+        let keeps = newAgent?.hasCanvas == true && (ownPane || session.canvas?.awaitingAgent == false)
+        settleCanvas(session, keeps: keeps, agent: newAgent, pane: newPane)
+        setRemoteAgent(newAgent, pane: newPane, of: session)
+    }
+
+    /// applyRemoteAgentLost forgets the origin's agent when its report stops, not because the agent exited: the link
+    /// dropped or the row stopped presenting. The canvas waits for the next snapshot as a restored one does.
+    public func applyRemoteAgentLost(forSession id: UUID) {
+        guard let session = session(withID: id), session.remotePresentation != nil else { return }
+        if var canvas = session.canvas {
+            canvas.awaitingAgent = true
+            setCanvas(canvas, of: session)
+        }
+        setRemoteAgent(nil, pane: nil, of: session)
+    }
+
+    private func setRemoteAgent(_ agent: SessionLauncher?, pane: StatusPane?, of session: Session) {
+        guard session.runningAgent != agent || session.agentPane != pane else { return }
+        if session.runningAgent != agent { session.runningAgent = agent }
+        session.agentPane = pane
         scheduleTreeChanged()
     }
 

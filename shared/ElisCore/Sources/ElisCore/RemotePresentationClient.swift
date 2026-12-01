@@ -27,8 +27,10 @@ public struct RemotePresentationEffects {
     public var connection: @MainActor (RemotePresentationConnection) -> Void
     public var context: @MainActor (String?) -> Void
     public var agentSession: @MainActor (String?) -> Void
-    /// agent carries the origin's running agent; nil also when the stream ends, since the origin no longer reports it.
+    /// agent carries the origin's running agent; nil when the origin reports none.
     public var agent: @MainActor (PresentationAgent?) -> Void
+    /// agentLost says the stream ended, so the origin no longer reports its agent, which may still run.
+    public var agentLost: @MainActor () -> Void
     /// ci carries the origin's CI status, nil for none; a snapshot sends it too.
     public var ci: @MainActor (CIStatus?) -> Void
     /// progress carries the origin's control progress, nil for none; a snapshot sends it too.
@@ -69,6 +71,7 @@ public struct RemotePresentationEffects {
                 context: @escaping @MainActor (String?) -> Void = { _ in },
                 agentSession: @escaping @MainActor (String?) -> Void = { _ in },
                 agent: @escaping @MainActor (PresentationAgent?) -> Void = { _ in },
+                agentLost: @escaping @MainActor () -> Void = {},
                 ci: @escaping @MainActor (CIStatus?) -> Void = { _ in },
                 progress: @escaping @MainActor (SessionProgress?) -> Void = { _ in },
                 mode: @escaping @MainActor (PresentationMode) -> Void = { _ in },
@@ -99,6 +102,7 @@ public struct RemotePresentationEffects {
         self.context = context
         self.agentSession = agentSession
         self.agent = agent
+        self.agentLost = agentLost
         self.ci = ci
         self.progress = progress
         self.layout = layout
@@ -375,7 +379,7 @@ public final class RemotePresentationClient {
             effects.warn(reason)
         }
         report(.failed(reason))
-        effects.agent(nil)
+        effects.agentLost()
         // the role goes with the link it was granted to
         report(.mirror)
         retryAt = now().addingTimeInterval(RemoteRetryBackoff.delay(afterFailures: failures))

@@ -141,8 +141,37 @@ struct AppStoreViewTests {
         let restored = SessionCanvas(pane: fixture.right, level: .event, awaitingAgent: true)
         fixture.session.canvas = restored
 
+        fixture.sample([:])
+
         #expect(fixture.session.canvas == restored)
+        #expect(!fixture.session.canvasAvailable)
+        #expect(fixture.session.canvasOwnsKeys)
+    }
+
+    @Test func aFocusChangeBetweenTwoClaudesKeepsTheCanvas() throws {
+        let fixture = try makeFixture()
+        fixture.sample([.left: .claude, .right: .claude])
+        fixture.view(.canvas)
         #expect(fixture.session.canvasPane == .right)
+
+        fixture.sample([.left: .claude, .right: .claude], focused: .left)
+
+        #expect(fixture.session.canvasPane == .right)
+        #expect(fixture.session.agentPane == .left)
+    }
+
+    @Test func aParentRespawnDropsACanvasOnItsSplit() throws {
+        let store = makeStore()
+        let parent = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/tmp"))
+        _ = try store.addCompanion(to: parent.id).get()
+        parent.surface = SpySurface()
+        parent.splitPaneIdentity = UUID()
+        parent.hasSplit = true
+        parent.canvas = SessionCanvas(pane: try #require(parent.splitPaneIdentity))
+
+        #expect(store.closePrimaryPane(parent.id) == .respawned)
+
+        #expect(parent.canvas == nil)
     }
 
     @Test func aRestoredCanvasClearsWhenTheFirstSampleFindsNoAgent() throws {
@@ -245,19 +274,45 @@ struct AppStoreViewTests {
         #expect(session.focusTarget(wantSplit: true) === session.rightOverlaySurface)
     }
 
-    @Test func aRemoteAgentFrameSettlesARestoredCanvas() throws {
+    private func attached() throws -> (AppStore, Session) {
         let store = makeStore()
         let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/tmp",
                                                     remoteHost: "buildbox"))
         store.toggleSplit(session.id)
-        let right = try #require(session.splitPaneIdentity)
         store.bindRemote(RemoteBinding(remoteSessionID: "s1", daemonsByLocalPane: [:], presentationVersion: 1),
                          forSession: session.id)
+        return (store, session)
+    }
+
+    @Test func aRemoteAgentFrameSettlesARestoredCanvas() throws {
+        let (store, session) = try attached()
+        let right = try #require(session.splitPaneIdentity)
         session.canvas = SessionCanvas(pane: session.paneIdentity, awaitingAgent: true)
 
         store.applyRemoteAgent(PresentationAgent(name: "claude", pane: "right"), forSession: session.id)
         #expect(session.canvas == SessionCanvas(pane: right))
 
+        store.applyRemoteAgent(PresentationAgent(name: "claude", pane: "left"), forSession: session.id)
+        #expect(session.canvas == SessionCanvas(pane: right))
+
+        store.applyRemoteAgent(nil, forSession: session.id)
+        #expect(session.canvas == nil)
+    }
+
+    @Test func aLostRemoteLinkKeepsTheCanvasWaiting() throws {
+        let (store, session) = try attached()
+        let claude = PresentationAgent(name: "claude", pane: "right")
+        store.applyRemoteAgent(claude, forSession: session.id)
+        let shown = try #require(try store.applyView(.canvas, level: .event, pane: nil, forSession: session.id).get())
+
+        store.applyRemoteAgentLost(forSession: session.id)
+        #expect(session.canvas == SessionCanvas(pane: shown.pane, level: .event, awaitingAgent: true))
+        #expect(session.runningAgent == nil)
+
+        store.applyRemoteAgent(claude, forSession: session.id)
+        #expect(session.canvas == shown)
+
+        store.applyRemoteAgentLost(forSession: session.id)
         store.applyRemoteAgent(nil, forSession: session.id)
         #expect(session.canvas == nil)
     }

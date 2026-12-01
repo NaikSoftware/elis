@@ -277,6 +277,7 @@ extension AppStore {
         // the exited daemons are gone; a headless origin re-adds the respawned one once it runs
         session.daemonBackedPanes.removeAll()
         session.splitPaneIdentity = nil
+        dropCanvasIfPaneGone(session)
         session.isSplit = false
         session.hasSplit = false
         session.splitFocused = false

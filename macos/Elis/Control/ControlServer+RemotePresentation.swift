@@ -51,7 +51,7 @@ extension ControlServer {
     func stopRemotePresentation(_ id: UUID) {
         remoteClients.removeValue(forKey: id)?.stop()
         // an ended row must not keep the agent logo; a shown-again row gets it back from the next snapshot
-        library.store(forSession: id)?.applyRemoteAgent(nil, forSession: id)
+        library.store(forSession: id)?.applyRemoteAgentLost(forSession: id)
         linkForwards.release(row: id)
         catalogPool(forSession: id)?.release("present:\(id)")
     }
@@ -100,6 +100,7 @@ extension ControlServer {
                 self?.library.store(forSession: id)?.applyRemoteAgentSessionID(agentID, forSession: id)
             },
             agent: { [weak self] agent in self?.library.store(forSession: id)?.applyRemoteAgent(agent, forSession: id) },
+            agentLost: { [weak self] in self?.library.store(forSession: id)?.applyRemoteAgentLost(forSession: id) },
             ci: { [weak self] ci in self?.library.store(forSession: id)?.applyRemoteCI(ci, forSession: id) },
             progress: { [weak self] progress in self?.library.store(forSession: id)?.applyRemoteProgress(progress, forSession: id) },
             mode: { [weak self] mode in self?.library.store(forSession: id)?.setRemoteMode(mode, forSession: id) },

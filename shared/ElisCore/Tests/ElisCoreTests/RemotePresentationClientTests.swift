@@ -40,6 +40,7 @@ struct RemotePresentationClientTests {
         var progresses: [SessionProgress?] = []
         var agentSessions: [String?] = []
         var agents: [PresentationAgent?] = []
+        var agentLosses = 0
         var notifies: [PresentationNotify] = []
         var messages: [PresentationMessage] = []
         var mails: [PresentationMail?] = []
@@ -86,6 +87,7 @@ struct RemotePresentationClientTests {
             context: { recorder.contexts.append($0) },
             agentSession: { recorder.agentSessions.append($0) },
             agent: { recorder.agents.append($0) },
+            agentLost: { recorder.agentLosses += 1 },
             progress: { recorder.progresses.append($0) },
             mode: { recorder.modes.append($0) },
             askRequest: {
@@ -260,7 +262,7 @@ struct RemotePresentationClientTests {
         #expect(recorder.agentSessions == ["c1", "c2"])
     }
 
-    @Test func viewerAppliesAgentAndClearsAtStreamEnd() {
+    @Test func viewerAppliesAgentAndReportsItLostAtStreamEnd() {
         let client = makeClient()
         client.start()
         let claude = PresentationAgent(name: "claude", pane: "left")
@@ -270,7 +272,8 @@ struct RemotePresentationClientTests {
         transport.deliver(line(.agent(PresentationAgent(name: "claude", pane: "right")), rev: 2))
         transport.close("ssh exited")
 
-        #expect(recorder.agents == [claude, PresentationAgent(name: "claude", pane: "right"), nil])
+        #expect(recorder.agents == [claude, PresentationAgent(name: "claude", pane: "right")])
+        #expect(recorder.agentLosses == 1)
     }
 
     @Test func originWithoutAgentKindLeavesAgentUnset() {
