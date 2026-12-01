@@ -270,8 +270,8 @@ final class ControlServerTranscriptTests: XCTestCase {
         _ = await server.dispatch(ControlRequest(cmd: .sessionTranscript, target: try attachedRow().id.uuidString, args: args))
 
         let line = Runner.line(try XCTUnwrap(runner.reads.first))
-        XCTAssertTrue(line.contains("--agent=x1"), line)
-        XCTAssertTrue(line.contains("--detail"), line)
+        XCTAssertTrue(line.hasSuffix("session transcript --target origin-1 --max-bytes=\(ClaudeTranscript.pageBudget) --agent=x1 --detail --json"),
+                      line)
     }
 
     func testLocalRowFileAnswersNoAdapterWithoutClaude() async throws {
