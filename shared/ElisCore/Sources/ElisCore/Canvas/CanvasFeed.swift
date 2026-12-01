@@ -45,7 +45,8 @@ public struct CanvasFeedState: Equatable, Sendable {
             (held, next, start) = (page.transcript, page.next, page.start)
         } else {
             changed = merge(page.items ?? [])
-            if earlier { start = page.start } else { next = page.next ?? next }
+            // an exhausted `before` answers no items with `start` unchanged, since a file can open with item-less records
+            if earlier { start = (page.items ?? []).isEmpty ? 0 : page.start } else { next = page.next ?? next }
         }
         if replaces || !earlier {
             let pending = page.pending ?? []
@@ -196,8 +197,10 @@ public struct CanvasFeedState: Equatable, Sendable {
         var updated = state
         updated.apply(response, earlier: earlier)
         let changed = updated.revision != state.revision
+        let advanced = (updated.next ?? 0) > (state.next ?? 0) && !(response.result?.items ?? []).isEmpty
         if updated != state { state = updated }
         if response.ok, state.backfills { return .zero }
+        if response.ok, !earlier, advanced, let next = response.result?.next, let size = response.result?.size, next < size { return .zero }
         unchangedPolls = changed ? 0 : unchangedPolls + 1
         return Self.interval(remote: remote, unchangedPolls: unchangedPolls)
     }

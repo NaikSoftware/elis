@@ -178,6 +178,28 @@ struct CanvasFeedTests {
         #expect(feed.state.items.map(\.uuid) == ["a", "b", "c", "d"])
     }
 
+    @Test func anEmptyEarlierPageEndsTheBackfill() async {
+        let script = Script([page([item("b", at: 600)], start: 500, next: 700), page([], start: 500, next: 700)])
+        let sleeps = Sleeps()
+        _ = await run(script, sleeps: sleeps)
+        #expect(sleeps.all == [.zero, .milliseconds(700)])
+        #expect(script.requests[1].args?.before == "500")
+        #expect(script.requests[2].args?.after == "700")
+        #expect(script.requests[2].args?.before == nil)
+    }
+
+    @Test func aFollowPageShortOfTheSizeReadsAgainAtOnce() async {
+        var short = page([item("b", at: 700)], start: 0, next: 900)
+        short.result?.size = 2000
+        var caughtUp = page([item("c", at: 900)], start: 0, next: 2000)
+        caughtUp.result?.size = 2000
+        let script = Script([page([item("a", at: 0)], start: 0, next: 700), short, caughtUp])
+        let sleeps = Sleeps()
+        _ = await run(script, sleeps: sleeps)
+        #expect(sleeps.all == [.milliseconds(700), .zero, .milliseconds(700)])
+        #expect(script.requests[2].args?.after == "900")
+    }
+
     @Test func stopEndsTheLoop() async {
         let script = Script([page([], start: 0), page([], start: 0)])
         let feed = await run(script)
