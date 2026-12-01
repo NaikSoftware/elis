@@ -55,5 +55,12 @@ struct PromptMatchTests {
     @Test func dartJSONMatchesJsonEncode() {
         #expect(dartJSON(.object(["b": .number(1), "a": .string("x\"y")])) == #"{"a":"x\"y","b":1}"#)
         #expect(dartJSON(.array([.number(1.5), .bool(true), .null, .string("Київ")])) == #"[1.5,true,null,"Київ"]"#)
+        #expect(dartJSON(.number(1_700_000_000_000_000)) == "1700000000000000")
+        #expect(dartJSON(.number(1e20)) == "100000000000000000000.0")
+        #expect(dartJSON(.number(1e21)) == "1e+21")
+        #expect(dartJSON(.number(1e-7)) == "1e-7")
+        #expect(dartJSON(.number(-1.25e-7)) == "-1.25e-7")
+        #expect(dartJSON(.number(0.000001)) == "0.000001")
+        #expect(dartJSON(.number(123.456)) == "123.456")
     }
 }

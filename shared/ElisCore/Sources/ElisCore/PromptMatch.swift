@@ -169,11 +169,31 @@ func dartJSON(_ value: JSONValue) -> String {
     switch value {
     case .null: "null"
     case let .bool(b): b ? "true" : "false"
-    case let .number(n): n.rounded() == n && abs(n) < 1e15 ? String(Int64(n)) : "\(n)"
+    case let .number(n): dartNumber(n)
     case let .string(s): dartJSONString(s)
     case let .array(items): "[\(items.map(dartJSON).joined(separator: ","))]"
     case let .object(m): "{\(m.keys.sorted().map { "\(dartJSONString($0)):\(dartJSON(m[$0]!))" }.joined(separator: ","))}"
     }
+}
+
+// Dart decodes an integral JSON number in int64 range as an int; any other is a double, printed as Dart's double.toString.
+private func dartNumber(_ n: Double) -> String {
+    if n.rounded() == n && abs(n) < 9.223372036854775807e18 { return String(Int64(n)) }
+    guard n.isFinite else { return "\(n)" }
+    // Swift's description holds the same shortest round-trip digits; only the layout differs
+    let parts = "\(abs(n))".split(separator: "e")
+    let mantissa = parts[0]
+    var digits = Array(mantissa.filter { $0 != "." })
+    var point = (mantissa.firstIndex(of: ".").map { mantissa.distance(from: mantissa.startIndex, to: $0) } ?? mantissa.count)
+        + (parts.count > 1 ? Int(parts[1]) ?? 0 : 0)
+    while digits.count > 1 && digits[0] == "0" { digits.removeFirst(); point -= 1 }
+    while digits.count > 1 && digits.last == "0" { digits.removeLast() }
+    let k = digits.count, s = String(digits), sign = n < 0 ? "-" : ""
+    if k <= point && point <= 21 { return sign + s + String(repeating: "0", count: point - k) + ".0" }
+    if point > 0 && point <= 21 { return sign + s.prefix(point) + "." + s.dropFirst(point) }
+    if point > -6 && point <= 0 { return sign + "0." + String(repeating: "0", count: -point) + s }
+    let e = point - 1
+    return sign + s.prefix(1) + (k > 1 ? "." + s.dropFirst() : "") + "e" + (e < 0 ? "-" : "+") + String(abs(e))
 }
 
 private func dartJSONString(_ s: String) -> String {
