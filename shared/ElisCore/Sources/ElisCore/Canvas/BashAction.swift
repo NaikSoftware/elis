@@ -118,12 +118,16 @@ public enum BashAction: String, Sendable, CaseIterable {
     /// The words that are not flags, with the values of `valueFlags` dropped.
     private static func positional(_ args: ArraySlice<String>, valueFlags: Set<String> = []) -> [String] {
         var result: [String] = []
-        var skip = false
+        var pending: String?
         for arg in args {
-            if skip {
-                skip = false
-            } else if valueFlags.contains(arg) {
-                skip = true
+            // `-j` takes a value only when it is a number.
+            if let flag = pending, flag != "-j" || arg.allSatisfy(\.isNumber) {
+                pending = nil
+                continue
+            }
+            pending = nil
+            if valueFlags.contains(arg) {
+                pending = arg
             } else if !arg.hasPrefix("-") {
                 result.append(arg)
             }

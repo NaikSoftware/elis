@@ -12,7 +12,7 @@ struct BashActionTests {
         ("gh pr create --title t", .gitWrite), ("gh pr view 3", .gitRead), ("sed -n 1,5p f", .search),
         ("npm run test", .test), ("a=1\nswift build", .build), ("make", .build),
         ("git -C dir commit -m x", .gitWrite), ("git -c k=v push", .gitWrite), ("make -C macos lint", .lint),
-        ("make -C macos test-app", .test), ("make -j 8 test", .test), ("make lint test", .test),
+        ("make -C macos test-app", .test), ("make -j 8 test", .test), ("make -j test", .test), ("make lint test", .test),
         ("gh -R o/r pr create", .gitWrite), ("echo \"a \\\"x\\\" ; swift test\"", .other),
         ("cat > f <<'EOF'\ngit push\nEOF", .search), ("cat > f <<'EOF'\nit's\nEOF\nswift test", .test),
         ("cat <<-EOF | grep x\n\tgit push\n\tEOF\nls", .search), ("cd x && \\\n  make test", .test),
