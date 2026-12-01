@@ -2541,7 +2541,7 @@ elisctl session transcript --after 18234 --json --target &quot;$ID&quot;</code><
 <p>A script can also read a file the conversation mentions, such as a screenshot Claude took or a log it wrote:</p>
 <pre class="bash"><code>elisctl session file ~/shots/login.png --json --target &quot;$ID&quot;</code></pre>
 <ul>
-<li>Elis reads only a file that the session's Claude Code transcript, its subagents' included, names as an absolute or <code>~/</code> path with an image, text, source, config or log extension, in any text or tool output. Any other path answers <code>path is not in this session's transcript</code>. A relative path starts at the agent's folder.</li>
+<li>Elis reads only a file that the session's Claude Code transcript, its subagents' included, names as an absolute or <code>~/</code> path with an image, text, source, config or log extension, anywhere in the transcript, tool calls and their output included. Any other path answers <code>path is not in this session's transcript</code>. A relative path starts at the agent's folder.</li>
 <li>Text prints up to 2 MiB. With <code>--json</code> an image comes back in base64 up to 8 MiB. A larger file is marked <code>truncated</code>, and any other kind of file reports only its type and size.</li>
 <li>It works on a session attached from another Mac and on an elis-server session, reading there. The phone and pages cannot use it.</li>
 </ul>

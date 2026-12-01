@@ -1692,7 +1692,8 @@ the spec `docs/superpowers/specs/2026-11-20-phone-chat-mode-design.md` owns the 
 - `session.file` (`ControlDispatcher+File`) checks scope before it touches the path.
   `ClaudeTranscriptPaths.normalized` resolves it lexically against the agent's cwd, never the filesystem, so a
   mentioned symlink reads its target. `ClaudeTranscript.mentions` compares its UTF-8 bytes with the paths
-  `PathFinder` finds in the lead, subagent and workflow-agent files: absolute or `~/` with a previewable extension.
+  `PathFinder` finds in every string of every record of the lead, subagent and workflow-agent files, tool inputs
+  included: absolute or `~/` with a previewable extension.
   Each file's mention set is cached by device/inode and scanned offset, LRU over `mentionCacheLimit` (256) files,
   so a poll scans only appended whole lines; the first request, and one after a replaced or shrunk file, scans
   the whole transcript. `SessionFile.read` then caps text at 2 MiB and images at 8 MiB.

@@ -846,8 +846,8 @@ error keeps those names for compatibility.
   it answers `the Elis on HOST is too old for session.transcript`. A page session refuses it.
 - `session file PATH [--max-bytes N] [--pane left|right] [--pane-id TOKEN] [--target] [--window W]`: a file the
   session's Claude Code transcript mentions, read on the host running it. Only a path the lead's or a subagent's
-  transcript names (absolute or `~/`, with an image, text, source, config or log extension, in any text or tool
-  output) is read; a relative PATH joins the agent's cwd, symlinks are followed. `--json` prints `file`: `path` (the
+  transcript names (absolute or `~/`, with an image, text, source, config or log extension, anywhere in the
+  transcript, tool calls and their output included) is read; a relative PATH joins the agent's cwd, symlinks are followed. `--json` prints `file`: `path` (the
   host's absolute path), `size`, `mimeType`, `text` (head, up to 2 MiB) or `data` (image base64, up to 8 MiB),
   `truncated`; other files are `application/octet-stream` with neither. `--max-bytes` lowers both caps. Human output
   prints the text, else `TYPE SIZE bytes`. Errors: `session.file needs a path`, `max-bytes must be greater than 0`,
