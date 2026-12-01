@@ -66,7 +66,8 @@ public enum CanvasBuilder {
     /// `TestOutcome.parse` is costly on megabytes of output, so it reads only a bounded tail and only for classes a summary can upgrade.
     static func bash(_ item: ControlTranscriptItem) -> (CanvasChipClass, TestOutcome?) {
         let cls = CanvasChipClass(rawValue: BashAction.classify(item.command ?? "").rawValue) ?? .other
-        if item.running == true { return (cls, nil) }
+        // a background launch acknowledgement and a denied call carry no run to judge
+        if item.running == true || item.background == true || item.denial != nil { return (cls, nil) }
         let output = item.output.map(tail)
         if cls == .test { return (cls, TestOutcome.parse(output: output, exitCode: item.exitCode ?? (item.isError == true ? 1 : 0))) }
         guard [.run, .build, .other].contains(cls), let found = TestOutcome.parse(output: output, exitCode: nil) else { return (cls, nil) }
@@ -84,12 +85,13 @@ public enum CanvasBuilder {
 
     static func blockKind(tool name: String, pending: Bool) -> CanvasBlockKind? {
         switch name {
+        case "AskUserQuestion": return .question
+        case _ where pending: return .permission
         case "Agent", "Task": return .agent
         case "Workflow": return .workflow
-        case "AskUserQuestion": return .question
         case _ where badgeTools.contains(name): return .badge
         case _ where editTools.contains(name): return .edit
-        default: return pending ? .permission : nil
+        default: return nil
         }
     }
 
@@ -153,6 +155,7 @@ struct CanvasBuild {
     var railByName: [String: Int] = [:]
     var railTurn: [String: Int] = [:]
     var railBackground = Set<String>()
+    var foregroundAgents: [Int: Int] = [:]
     var servers: [String: Server] = [:]
     var serverOrder: [String] = []
 
@@ -288,11 +291,10 @@ struct CanvasBuild {
         model.blocks[index].chips.append(chip)
         addPaths(index, [item.arg, item.args, item.file, item.command])
         noteChip(chip, item, block: index, time: time)
-        if lane == .lead {
-            if name == "Agent" || name == "Task" { agentRail(item, time: time) }
-            if name == "Workflow" { workflowRails(item, time: time) }
-            if CanvasBuilder.stopTools.contains(name) { stop(item) }
-        }
+        if CanvasBuilder.stopTools.contains(name) { stop(item) }
+        guard lane == .lead else { return }
+        if name == "Agent" || name == "Task" { agentRail(item, time: time) }
+        if name == "Workflow" { workflowRails(item, time: time) }
     }
 
     mutating func noteChip(_ chip: CanvasChip, _ item: ControlTranscriptItem, block: Int, time: Date?) {
@@ -335,12 +337,16 @@ struct CanvasBuild {
         if item.channel == "task" {
             let index = newBlock(.taskEnd, item, time: time, text: item.summary ?? item.text)
             addPaths(index, [item.text])
-            guard lane == .lead, let id = item.id ?? item.taskId else { return }
+            guard let id = item.id ?? item.taskId else { return }
             endBackground(id, failed: item.status == "failed")
-            endRail(tool: id, status: item.status, time: time)
+            if lane == .lead { endRail(tool: id, status: item.status, time: time) }
             return
         }
-        let index = newBlock(.message, item, time: time, text: item.text)
+        guard let text = item.text, !text.allSatisfy(\.isWhitespace) else {
+            pile = nil
+            return
+        }
+        let index = newBlock(.message, item, time: time, text: text)
         model.blocks[index].sender = item.from
         model.blocks[index].color = item.agentColor
         addPaths(index, [item.text])

@@ -90,10 +90,15 @@ struct CanvasBuilderTests {
             bash(at: 3, "ls"),
             bash(at: 4, "echo hi"),
             bash(at: 5, "./ci.sh", output: String(repeating: "log line\n", count: 20_000) + "Executed 7 tests, with 2 failures"),
+            item(kind: "tool", at: 6, name: "Bash") {
+                $0.command = "swift test"
+                $0.background = true
+            },
         ])
         let chips = model.blocks[1].chips
-        #expect(chips.map(\.cls) == [.test, .test, .search, .other, .test])
+        #expect(chips.map(\.cls) == [.test, .test, .search, .other, .test, .test])
         #expect(chips[4].outcome?.label == "2 fail")
+        #expect(chips[5].outcome == nil)
         #expect(chips[0].outcome?.label == "412 ok")
         #expect(chips[1].outcome?.label == "30 ok")
         #expect(chips[2].outcome == nil)
@@ -209,6 +214,11 @@ struct CanvasBuilderTests {
         #expect(waiting.blocks.map(\.kind) == [.prompt, .permission])
         #expect(build(items, screenPrompt: true).turns[0].end == .waiting)
         #expect(build(items).turns[0].end == .running)
+        let edit = item(kind: "tool", at: 1, name: "Edit") {
+            $0.file = "/tmp/a.swift"
+            $0.running = true
+        }
+        #expect(build([items[0], edit], pending: pending).blocks.map(\.kind) == [.prompt, .permission])
         #expect(build(items).turns[0].durationMs == nil)
         #expect(build([items[0], item(kind: "error", at: 1, text: "overloaded")]).turns[0].end == .failed)
     }
@@ -256,19 +266,30 @@ struct CanvasBuilderTests {
             item(kind: "user", at: 0, time: 0, text: "go"),
             item(kind: "tool", at: 1, time: 1, name: "Agent") {
                 $0.agentId = "a"
-                $0.running = true
+                $0.background = true
             },
+            item(kind: "tool", at: 2, time: 1, name: "Agent") { $0.running = true },
         ], agentItems: ["a": [
             item(kind: "text", at: 0, time: 2, text: "on it"),
             bash(at: 1, time: 3, "swift test", output: "Executed 4 tests, with 1 failure", isError: true),
+            item(kind: "tool", at: 2, time: 4, name: "Bash") {
+                $0.command = "./serve.sh"
+                $0.background = true
+            },
+            item(kind: "message", at: 3, time: 5, text: "exited") {
+                $0.channel = "task"
+                $0.id = "toolu_2"
+            },
         ]])
-        #expect(model.blocks.map(\.lane) == [.lead, .lead, .agent("a"), .agent("a")])
-        #expect(model.blocks.map(\.turn) == [1, 1, 1, 1])
-        #expect(model.blocks[2].id == "a/u0")
-        #expect(model.turns[0].blocks == 0..<2)
+        #expect(model.blocks.map(\.lane) == [.lead, .lead, .lead, .agent("a"), .agent("a"), .agent("a")])
+        #expect(model.blocks.map(\.turn) == [1, 1, 1, 1, 1, 1])
+        #expect(model.blocks[3].id == "a/u0")
+        #expect(model.turns[0].blocks == 0..<3)
+        #expect(model.rails.map(\.id) == ["a"])
         #expect(model.rails[0].state == "running")
         #expect(model.rails[0].marks.map(\.kind) == [.testFail])
-        #expect(model.now.agents == 1)
+        #expect(model.now.agents == 2)
+        #expect(model.now.background.isEmpty)
         #expect(model.turns[0].end == .running)
     }
 

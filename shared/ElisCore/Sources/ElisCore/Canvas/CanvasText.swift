@@ -18,8 +18,9 @@ public enum CanvasText {
             rest = end == rest.endIndex ? "" : rest[rest.index(after: end)...]
         }
         if kept.isEmpty {
-            let raw = text.prefix(shortLimit).split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).prefix(lines)
-            return (raw.joined(separator: "\n"), true)
+            let raw = text.split(whereSeparator: \.isNewline).lazy
+                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(lines)
+            return (String(raw.joined(separator: "\n").prefix(shortLimit)), true)
         }
         return (kept.joined(separator: "\n"), true)
     }

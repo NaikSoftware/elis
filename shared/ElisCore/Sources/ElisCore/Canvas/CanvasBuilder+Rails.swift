@@ -5,6 +5,8 @@ extension CanvasBuild {
 
     /// A background agent's `doneTime` is its launch acknowledgement, so its rail ends at the task notification instead.
     mutating func agentRail(_ item: ControlTranscriptItem, time: Date?) {
+        // a foreground agent's id arrives with its result, so while it runs it is counted, not railed
+        if item.agentId == nil, item.running == true { foregroundAgents[turnID, default: 0] += 1 }
         guard let id = item.agentId, railByID[id] == nil else { return }
         let background = item.background == true
         let state = item.running == true || background ? "running" : item.isError == true ? "failed" : "done"
@@ -87,7 +89,7 @@ extension CanvasBuild {
         let runningAgents = model.rails.filter { $0.state == "running" }.count
         for index in model.turns.indices { settle(turn: index, waiting: waiting, runningAgents: runningAgents) }
         model.now.waiting = waiting
-        model.now.agents = runningAgents
+        model.now.agents = runningAgents + (model.turns.last.map { foregroundAgents[$0.id] ?? 0 } ?? 0)
         if let last = model.turns.last {
             model.now.turn = last.id
             model.now.turnStart = last.start
@@ -97,6 +99,7 @@ extension CanvasBuild {
         model.now.background = backgrounds
             .filter { model.blocks[$0.block].chips[$0.chip].running || (lastBlocks.contains($0.block) && model.blocks[$0.block].chips[$0.chip].failed) }
             .map { model.blocks[$0.block].chips[$0.chip] }
+            .filter { $0.cls != .agent }
         return model
     }
 

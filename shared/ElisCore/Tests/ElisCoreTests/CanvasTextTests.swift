@@ -19,6 +19,7 @@ struct CanvasTextTests {
     @Test func aPreviewIsNeverEmptyAndNeverOverThreeLines() {
         let inputs = [
             "```\n```\n***",
+            "\n\n\n```\n```",
             "*\n*\n*\n*\n*\n*",
             String(repeating: "x", count: 200_000),
             String(repeating: "👨‍👩‍👧‍👦", count: 500),
@@ -26,7 +27,7 @@ struct CanvasTextTests {
         ]
         for input in inputs {
             let preview = CanvasText.preview(input)
-            #expect(!preview.text.isEmpty)
+            #expect(preview.text.contains { !$0.isWhitespace })
             #expect(preview.text.split(separator: "\n", omittingEmptySubsequences: false).count <= 3)
             #expect(preview.text.count <= 3 * 240 + 2)
         }
