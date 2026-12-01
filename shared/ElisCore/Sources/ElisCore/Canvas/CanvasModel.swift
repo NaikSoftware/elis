@@ -52,6 +52,8 @@ public struct CanvasBlock: Equatable, Sendable, Identifiable {
     public var thinkingMs: Int?
     public var paths: [String] = []
     public var morePaths = 0
+    /// The byte sizes of the images pasted with a prompt.
+    public var images: [Int] = []
     public var itemIDs: [String] = []
     public var sender: String?
     public var color: String?

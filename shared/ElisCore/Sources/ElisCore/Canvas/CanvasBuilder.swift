@@ -139,6 +139,8 @@ struct CanvasBuild {
     var lanePrefix = ""
     var turnID = 0
     var pile: Int?
+    /// The prompt block a following image, or the text of an image-only prompt, joins.
+    var openPrompt: Int?
     var thinking: Int?
     var seen = Set<String>()
 
@@ -191,7 +193,7 @@ struct CanvasBuild {
         if let end = date(item.doneTime) ?? time { lastEnd = max(lastEnd ?? end, end) }
         // thinking durations predate the canvas fields, so they do not mark a host that writes them
         if item.kind == "turn" || item.doneTime != nil || (item.kind == "tool" && item.durationMs != nil) { timed = true }
-        if item.kind == "user" { startTurn(item, time) }
+        if item.kind == "user" || item.kind == "image", !joinsPrompt(item) { startTurn(item, time) }
         if item.kind == "turn" {
             if turnID > 0, let ms = item.durationMs { model.turns[turnID - 1].durationMs = ms }
             return
@@ -228,11 +230,20 @@ struct CanvasBuild {
 
     // MARK: - Blocks
 
+    func joinsPrompt(_ item: ControlTranscriptItem) -> Bool {
+        guard let open = openPrompt else { return false }
+        return item.kind == "image" || model.blocks[open].text == nil
+    }
+
     mutating func place(_ item: ControlTranscriptItem, time: Date?) {
+        let joins = joinsPrompt(item)
+        let open = openPrompt
+        openPrompt = nil
         switch item.kind {
         case "thinking": thinking = (thinking ?? 0) + (item.durationMs ?? 0)
         case "tool": tool(item, time: time)
-        case "user": textBlock(.prompt, item, time: time)
+        case "user", "image":
+            if joins, let open { join(open, item) } else { prompt(item, time: time) }
         case "text": textBlock(.reply, item, time: time)
         case "notice", "compactSummary": textBlock(.recap, item, time: time)
         case "error":
@@ -244,6 +255,32 @@ struct CanvasBuild {
         case "message": message(item, time: time)
         default: pile = nil
         }
+    }
+
+    /// An image opens an image-only prompt block; a prompt's text and images arrive as neighbouring items of one record.
+    mutating func prompt(_ item: ControlTranscriptItem, time: Date?) {
+        if item.kind == "image" {
+            let index = newBlock(.prompt, item, time: time)
+            model.blocks[index].images = [item.bytes ?? 0]
+            openPrompt = index
+            return
+        }
+        let count = model.blocks.count
+        textBlock(.prompt, item, time: time)
+        if model.blocks.count > count { openPrompt = count }
+    }
+
+    mutating func join(_ index: Int, _ item: ControlTranscriptItem) {
+        openPrompt = index
+        model.blocks[index].itemIDs.append(item.uuid)
+        if item.kind == "image" {
+            model.blocks[index].images.append(item.bytes ?? 0)
+            return
+        }
+        guard let text = item.text, !text.allSatisfy(\.isWhitespace) else { return }
+        model.blocks[index].text = text
+        addPaths(index, [text])
+        if lane == .lead, turnID > 0 { model.turns[turnID - 1].prompt = text }
     }
 
     mutating func textBlock(_ kind: CanvasBlockKind, _ item: ControlTranscriptItem, time: Date?) {

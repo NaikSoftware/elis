@@ -467,4 +467,37 @@ struct CanvasBuilderTests {
         meta.workflows?[0].state = "done"
         #expect(build(launched, meta: meta).rails.map(\.end) == [Self.date(1), Self.date(1)])
     }
+
+    @Test func anImageOnlyPromptStartsATurn() {
+        let model = build([
+            item(kind: "user", at: 0, text: "first"),
+            item(kind: "text", at: 1, text: "ok"),
+            item(kind: "image", at: 2) { $0.bytes = 1200 },
+            item(kind: "image", at: 3) { $0.bytes = 800 },
+            item(kind: "text", at: 4, text: "I see two pictures"),
+            item(kind: "user", at: 5, text: "third"),
+        ])
+        #expect(model.blocks.map(\.kind) == [.prompt, .reply, .prompt, .reply, .prompt])
+        #expect(model.blocks.map(\.turn) == [1, 1, 2, 2, 3])
+        #expect(model.blocks[2].images == [1200, 800])
+        #expect(model.blocks[2].text == nil)
+        #expect(model.turns.map(\.id) == [1, 2, 3])
+        #expect(model.turns[1].blocks == 2..<4)
+    }
+
+    @Test func aPromptWithTextAndImagesKeepsOneBlock() {
+        let model = build([
+            item(kind: "image", at: 0) { $0.bytes = 500 },
+            item(kind: "user", at: 1, text: "look at this"),
+            item(kind: "image", at: 2) { $0.bytes = 700 },
+            item(kind: "text", at: 3, text: "seen"),
+            item(kind: "user", at: 4, text: "next"),
+            item(kind: "image", at: 5) { $0.bytes = 900 },
+        ])
+        #expect(model.blocks.map(\.kind) == [.prompt, .reply, .prompt])
+        #expect(model.blocks[0].text == "look at this")
+        #expect(model.blocks[0].images == [500, 700])
+        #expect(model.blocks[2].images == [900])
+        #expect(model.turns.map(\.prompt) == ["look at this", "next"])
+    }
 }
