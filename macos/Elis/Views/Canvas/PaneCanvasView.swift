@@ -40,6 +40,8 @@ struct PaneCanvasView: View {
             }
         }
         .environment(\.canvasScale, zoom)
+        // the terminal theme, not the macOS appearance, as AssistantView does: the header and composer are system controls
+        .environment(\.colorScheme, GhosttyApp.shared.terminalThemeIsDark ? .dark : .light)
         .foregroundStyle(foreground)
         // opaque and hit-testable, so no click reaches the hidden terminal beneath
         .background { ZStack { background; CanvasKeySink(model: model, session: session, onClick: onClick) } }
