@@ -189,8 +189,7 @@ extension GhosttySurfaceView {
         return pid > 0 ? pid_t(pid) : nil
     }
 
-    /// One press and release of `key` on the keyboard's own path, for a canvas prompt answer; `inject(text:)`
-    /// cannot carry Escape or an arrow. False when the surface is not created yet.
+    /// One press and release of `key`, which `inject(text:)` cannot carry; false before the surface exists.
     @discardableResult
     func sendKey(_ key: PromptKey) -> Bool {
         guard let surface else { return false }

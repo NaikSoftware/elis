@@ -108,11 +108,14 @@ enum CanvasPrompt: Equatable {
     @ObservationIgnored private var lastDialog = false
     @ObservationIgnored private var switches = 0
     @ObservationIgnored private var screenLoop: Task<Void, Never>?
+    @ObservationIgnored private var answerTask: Task<Void, Never>?
+    /// The call `promptReason` is about.
+    @ObservationIgnored private var reasonCall: String?
     private(set) var prompt = CanvasPrompt.none
     /// The agent's own limit banner and status rows, from the last screen read.
     private(set) var limit: String?
     private(set) var statusLine: String?
-    /// Why the last answer stopped, under the prompt block until the prompt changes.
+    /// Why the last answer stopped; it gives way to another call's card or the next send.
     private(set) var promptReason: String?
     /// Why the last composer send was refused, under the composer until the next send.
     private(set) var composerNote: String?
@@ -143,6 +146,7 @@ enum CanvasPrompt: Equatable {
         hosts = max(0, hosts - 1)
         if hosts == 0 {
             feed.stop()
+            cancelAnswer()
             screenLoop?.cancel()
             screenLoop = nil
         }
@@ -431,38 +435,53 @@ extension PaneCanvasModel {
     /// The `Closed on the computer` line for a call whose dialog left the screen unanswered.
     func mark(_ callID: String) -> String? { ledger.mark(callID, blocked: blocked) }
 
-    /// Types `text` and Return into the canvas pane; false keeps the text in the field.
+    /// Pastes `text` into Claude's empty input box and sends it, through `PromptGate`; false keeps it in the field.
     func send(prompt text: String) async -> Bool {
-        composerNote = nil
-        guard !answering, !sending, let store, let session = store.session(withID: sessionID), let pane = role(in: session),
-              let typing else { return false }
-        if prompt != .none {
-            composerNote = "answer the prompt first"
-            return false
-        }
-        if let refusal = inputRefusal {
-            composerNote = refusal
-            return false
-        }
+        (composerNote, promptReason) = (nil, nil)
+        guard !answering, !sending, let identity = paneIdentity else { return false }
+        if prompt != .none { return refuse("answer the prompt first") }
+        if let refusal = inputRefusal { return refuse(refusal) }
+        if blocked { return refuse("Claude is not running in this pane") }
         sending = true
         defer { sending = false }
         // pending lags the screen, and a message's first digit would pick a dialog's row
-        if let screen, let grid = await screen.grid(session: session, pane: pane), PromptDialog.read(grid) != nil {
-            apply(grid)
-            composerNote = "answer the prompt first"
-            return false
-        }
-        return await typing.write(.text(text + "\n"), into: sessionID, pane: pane, store: store)
+        guard let grid = await gateRead(identity, coloured: false) else { return refuse("Claude's screen could not be read") }
+        apply(grid)
+        guard ClaudeScreen.read(grid).bottomStack, PromptDialog.read(grid) == nil else { return refuse("answer the prompt first") }
+        let read: @Sendable () async -> ScreenGrid? = { [weak self] in await self?.gateRead(identity, coloured: false) }
+        let write: @Sendable (PromptWrite) async -> Bool = { [weak self] in await self?.gateWrite($0, identity) ?? false }
+        let result = await PromptGate(timeout: remote ? .seconds(5) : .seconds(2))
+            .run(PromptKeys.message(text), read: read, write: write, pasteSafe: { _ in true })
+        apply(await gateRead(identity, coloured: false))
+        if result.ok { return true }
+        // the paste landed, so the field must not offer the text a second time
+        guard result.step == 2 else { return refuse(result.reason) }
+        composerNote = "the message is in Claude's input box but was not sent"
+        return true
     }
 
-    /// Runs `answer`'s keys through `PromptGate`, which reads the screen before every write, so a prompt answered
-    /// elsewhere since it was drawn sends nothing.
-    func answer(_ answer: PromptAnswer) async -> PromptGateResult {
-        guard case .card(let match) = prompt, !answering, !sending, let identity = paneIdentity else {
+    private func refuse(_ note: String) -> Bool {
+        composerNote = note
+        return false
+    }
+
+    /// Answers the card for `callID` on a run the model owns, so the canvas leaving the screen cancels it.
+    func startAnswer(_ answer: PromptAnswer, for callID: String) {
+        answerTask = Task { [weak self] in _ = await self?.answer(answer, for: callID) }
+    }
+
+    func cancelAnswer() {
+        answerTask?.cancel()
+        answerTask = nil
+    }
+
+    /// Sends nothing unless `callID` is the shown card; `PromptGate` re-reads the screen before every write.
+    func answer(_ answer: PromptAnswer, for callID: String) async -> PromptGateResult {
+        guard case .card(let match) = prompt, match.call.id == callID, !answering, !sending, let identity = paneIdentity else {
             return PromptGateResult(outcome: .mismatch, step: 0, total: 0, reason: "The prompt is no longer open")
         }
         if let refusal = inputRefusal {
-            promptReason = refusal
+            (promptReason, reasonCall) = (refusal, callID)
             return PromptGateResult(outcome: .mismatch, step: 0, total: 0, reason: refusal)
         }
         let steps: [PromptStep]
@@ -473,22 +492,23 @@ extension PaneCanvasModel {
             return PromptGateResult(outcome: .mismatch, step: 0, total: 0, reason: error.reason)
         }
         (answering, promptReason) = (true, nil)
-        let read: @Sendable () async -> ScreenGrid? = { [weak self] in await self?.gateRead(identity) }
+        let read: @Sendable () async -> ScreenGrid? = { [weak self] in await self?.gateRead(identity, coloured: true) }
         let write: @Sendable (PromptWrite) async -> Bool = { [weak self] in await self?.gateWrite($0, identity) ?? false }
         let gate = PromptGate(timeout: remote ? .seconds(5) : .seconds(2))
-        let result = await gate.run(steps, read: read, write: write, pasteSafe: { !$0.contains("\n") })
+        let result = await gate.run(steps, read: read, write: write, pasteSafe: { !$0.contains { $0.isNewline } })
         answering = false
         switch result.outcome {
         case .done: ledger.answered(match.call.id)
         case .cancelled: break
         case .mismatch, .timeout, .writeFailed: stop(match.call.id, reason: result.reason)
         }
+        if !Task.isCancelled { apply(await gateRead(identity, coloured: false)) }
         refreshPrompt()
         return result
     }
 
     private func stop(_ callID: String, reason: String) {
-        promptReason = reason
+        (promptReason, reasonCall) = (reason, callID)
         ledger.stopped(callID)
         refreshPrompt()
     }
@@ -500,13 +520,15 @@ extension PaneCanvasModel {
         return identity == session.splitPaneIdentity ? .right : nil
     }
 
-    private func gateRead(_ identity: UUID) async -> ScreenGrid? {
-        guard let session = store?.session(withID: sessionID), let pane = role(in: session, identity: identity) else { return nil }
-        return await screen?.grid(session: session, pane: pane)
+    /// `coloured` answers nil for a text grid, so a button acts only where the dialog's styles were read.
+    private func gateRead(_ identity: UUID, coloured: Bool) async -> ScreenGrid? {
+        guard let session = store?.session(withID: sessionID), let pane = role(in: session, identity: identity),
+              let grid = await screen?.grid(session: session, pane: pane) else { return nil }
+        return !coloured || grid.colours ? grid : nil
     }
 
     private func gateWrite(_ write: PromptWrite, _ identity: UUID) async -> Bool {
-        guard let store, let session = store.session(withID: sessionID), let pane = role(in: session, identity: identity)
+        guard onScreen, let store, let session = store.session(withID: sessionID), let pane = role(in: session, identity: identity)
         else { return false }
         return await typing?.write(write, into: sessionID, pane: pane, store: store) ?? false
     }
@@ -527,26 +549,27 @@ extension PaneCanvasModel {
     /// One read while a call is pending or the last grid held a dialog; the gate reads for itself while it runs.
     private func pollScreen() async -> Duration {
         let wait: Duration = remote ? .seconds(2) : .milliseconds(700)
-        guard replay == nil, !answering, !feed.state.pending.isEmpty || lastDialog,
+        guard replay == nil, !answering, !sending, !feed.state.pending.isEmpty || lastDialog,
               let screen, let session = store?.session(withID: sessionID), let pane = role(in: session) else { return wait }
         let grid = await screen.grid(session: session, pane: pane)
-        if !Task.isCancelled, !answering { apply(grid) }
+        if !Task.isCancelled, !answering, !sending { apply(grid) }
         return wait
     }
 
     func apply(_ grid: ScreenGrid?) {
         lastGrid = grid
+        var limit: String?, status: String?
         if let grid {
             ledger.read(grid, pending: feed.state.pending, blocked: blocked)
             let screen = ClaudeScreen.read(grid)
             lastDialog = PromptDialog.read(grid) != nil
             let rows = screen.statusRows.map { grid.text($0).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            if limit != screen.limit { limit = screen.limit }
-            let status = rows.isEmpty ? nil : rows.joined(separator: " · ")
-            if statusLine != status { statusLine = status }
+            (limit, status) = (screen.limit, rows.isEmpty ? nil : rows.joined(separator: " · "))
         } else {
             lastDialog = false
         }
+        if self.limit != limit { self.limit = limit }
+        if statusLine != status { statusLine = status }
         refreshPrompt()
     }
 
@@ -554,14 +577,12 @@ extension PaneCanvasModel {
     private func feedChanged() {
         let switched = feed.switches != switches
         switches = feed.switches
-        if switched { (lastGrid, lastDialog) = (nil, false) }
+        if switched { (lastGrid, lastDialog, limit, statusLine) = (nil, false, nil, nil) }
         ledger.feed(pending: feed.state.pending, switched: switched, blocked: blocked)
         refreshPrompt(rebuilds: false)
     }
 
-    /// `promptCardBuilder`: a card for the one unspent pending call a coloured dialog anchors, unless stopped;
-    /// read-only for any other dialog on screen, for a call marked closed, and, with no screen read at all, for a
-    /// question or plan that always waits for the user. Frozen while an answer runs.
+    /// `promptCardBuilder`, read-only for other dialogs, closed marks and an unread Ask/Plan; frozen while answering.
     private func refreshPrompt(rebuilds: Bool = true) {
         guard !answering else { return }
         var next = CanvasPrompt.none
@@ -580,21 +601,11 @@ extension PaneCanvasModel {
             }
         }
         guard next != prompt else { return }
-        if !Self.sameCall(next, prompt) { promptReason = nil }
+        // a stop reason outlives its prompt and gives way to the next call's card or the next send
+        if case .card(let match) = next, match.call.id != reasonCall { promptReason = nil }
         let waiting = (next != .none) != (prompt != .none)
         prompt = next
         if rebuilds, waiting { rebuild(level: level) }
-    }
-
-    private static func sameCall(_ a: CanvasPrompt, _ b: CanvasPrompt) -> Bool {
-        func id(_ p: CanvasPrompt) -> String? {
-            switch p {
-            case .none: nil
-            case .readOnly(let call, _): call?.id
-            case .card(let match): match.call.id
-            }
-        }
-        return id(a) != nil && id(a) == id(b)
     }
 }
 
@@ -612,6 +623,7 @@ extension PaneCanvasModel {
         let pane = session.canvas?.pane
         if let model = models[session.id], model.paneIdentity == pane { return model }
         models[session.id]?.feed.stop()
+        models[session.id]?.cancelAnswer()
         let model = PaneCanvasModel(sessionID: session.id, paneIdentity: pane,
                                     remote: session.remoteHost != nil || session.remoteSessionID != nil,
                                     remoteHost: session.remoteHost != nil,
@@ -629,7 +641,9 @@ extension PaneCanvasModel {
     var viewChanged: (Session) -> Void = { _ in }
 
     func release(session: UUID) {
-        models.removeValue(forKey: session)?.feed.stop()
+        guard let model = models.removeValue(forKey: session) else { return }
+        model.feed.stop()
+        model.cancelAnswer()
     }
 
     /// focus gives the keyboard to `session`'s canvas; false when no canvas host is in a window yet.

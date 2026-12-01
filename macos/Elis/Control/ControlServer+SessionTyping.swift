@@ -44,6 +44,7 @@ extension ControlServer: SessionTyping {
         case .daemon(let name, let client):
             let bytes = switch write {
             case .key(let key): Array(key.xterm.utf8)
+            // shortcut: these markers rely on mode 2004, which Claude Code always enables; check the mode before reuse
             case .paste(let text): Array("\u{1B}[200~\(text)\u{1B}[201~".utf8)
             case .text: [UInt8]()
             }
@@ -63,8 +64,7 @@ extension ControlServer: SessionTyping {
         }
     }
 
-    /// The pane's daemon screen with its styles, read off the main actor; nil without a Live daemon, from a zmx
-    /// that predates `--vt`, or on a failed read. Read only through `.grid`: its `text` holds raw SGR.
+    /// The pane's daemon screen with styles, read off the main actor; nil without one or `--vt`. Use only `.grid`.
     func styledScreen(_ session: Session, pane: StatusPane) async -> ZmxScreen? {
         let split = pane == .right
         guard pane != .scratch, let identity = split ? session.splitPaneIdentity : session.paneIdentity,

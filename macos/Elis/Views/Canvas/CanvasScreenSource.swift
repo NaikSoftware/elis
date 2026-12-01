@@ -6,8 +6,7 @@ import Foundation
     func grid(session: Session, pane: StatusPane) async -> ScreenGrid?
 }
 
-/// PaneScreenSource gives a coloured grid from the pane's zmx daemon, here or on the row's origin, else a text grid
-/// of the viewport, the read `session.text --pane` makes, whose `colours` is false.
+/// PaneScreenSource reads the pane's daemon with styles, here or on its origin, else a colourless viewport grid.
 @MainActor struct PaneScreenSource: CanvasScreenSource {
     weak var server: ControlServer?
 

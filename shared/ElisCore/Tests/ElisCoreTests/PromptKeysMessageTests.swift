@@ -1,0 +1,37 @@
+@testable import ElisCore
+import Testing
+
+struct PromptKeysMessageTests {
+    private func grid(_ name: String) throws -> ScreenGrid { try ScreenVectors.capture(name) }
+
+    @Test func aMessageIsAPasteThenEnter() {
+        #expect(PromptKeys.message("hello there").map(\.write) == [.paste("hello there"), .key(.enter)])
+    }
+
+    @Test func thePasteWaitsForAnEmptyInputBoxWithNoDialog() throws {
+        let paste = PromptKeys.message("hello there")[0]
+        #expect(paste.ready(try grid("idle-placeholder-45")))
+        #expect(paste.ready(try grid("working-45")))
+        #expect(!paste.ready(try grid("idle-draft-45")))
+        #expect(!paste.ready(try grid("paste-placeholder-45")))
+        #expect(!paste.ready(try grid("card-bash-45")))
+    }
+
+    @Test func enterWaitsForThePastedText() throws {
+        let steps = PromptKeys.message("hello there")
+        #expect(steps[0].done(try grid("idle-draft-45")))
+        #expect(steps[1].ready(try grid("idle-draft-45")))
+        #expect(!steps[1].ready(try grid("idle-placeholder-45")))
+        #expect(!steps[1].ready(try grid("card-bash-45")))
+        #expect(PromptKeys.message("alpha line one\nbeta line two\ngamma line three")[1].ready(try grid("paste-inline-45")))
+        #expect(PromptKeys.message("any long paste")[1].ready(try grid("paste-placeholder-45")))
+        #expect(!PromptKeys.message("something else")[1].ready(try grid("idle-draft-45")))
+    }
+
+    @Test func enterIsDoneWhenTheInputBoxEmpties() throws {
+        let enter = PromptKeys.message("hello there")[1]
+        #expect(enter.done(try grid("idle-placeholder-45")))
+        #expect(!enter.done(try grid("idle-draft-45")))
+        #expect(!enter.done(try grid("paste-placeholder-45")))
+    }
+}

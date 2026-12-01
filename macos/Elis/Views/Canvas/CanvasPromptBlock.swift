@@ -2,9 +2,7 @@ import AppKit
 import ElisCore
 import SwiftUI
 
-/// CanvasPromptBlock is the open prompt under the canvas: buttons that answer it through `PromptGate` when the dialog
-/// is matched on a coloured grid, else its text with `answer in the terminal` and `Show terminal`.
-/// The buttons follow `prompt_cards.dart` read with `PromptCardChecks.proven`.
+/// CanvasPromptBlock is the open prompt: `prompt_cards.dart`'s buttons on a matched card, else its text and `Show terminal`.
 struct CanvasPromptBlock: View {
     let model: PaneCanvasModel
     let session: Session
@@ -35,7 +33,9 @@ struct CanvasPromptBlock: View {
                     .foregroundStyle(foreground.opacity(0.6))
                     .accessibilityIdentifier("canvas-prompt-terminal")
                 Spacer(minLength: 8)
-                Button("Show terminal", action: showTerminal).accessibilityIdentifier("canvas-prompt-show-terminal")
+                Button("Show terminal", action: showTerminal)
+                    .disabled(model.answering || model.sending)
+                    .accessibilityIdentifier("canvas-prompt-show-terminal")
             }
             reason
         }
@@ -95,15 +95,14 @@ enum CanvasPromptText {
 }
 
 /// One button of a card; a field row opens its text box instead of answering.
-private struct CanvasPromptRow: Identifiable {
+private struct CanvasPromptRow {
     var label: String
     var answer: ((String) -> PromptAnswer)?
     var field = false
     var primary = false
-    var id: String { label }
 }
 
-/// A matched prompt's buttons. Rows are frozen while an answer runs: a paste or Tab relabels the dialog under it.
+/// A matched prompt's buttons; the model freezes `prompt` while an answer runs, so the rows hold still.
 private struct CanvasPromptCard: View {
     let model: PaneCanvasModel
     let match: PromptMatch
@@ -112,7 +111,6 @@ private struct CanvasPromptCard: View {
     @State private var open: String?
     @State private var text = ""
     @State private var sender: String?
-    @State private var frozen: [CanvasPromptRow]?
     // AskUserQuestion: one step per question, then a review step with two or more
     @State private var step = 0
     @State private var answers: [PromptQuestionAnswer] = []
@@ -120,7 +118,7 @@ private struct CanvasPromptCard: View {
     @State private var other = ""
 
     private static let terminal = "answer in the terminal"
-    private var locked: Bool { model.answering || model.inputRefusal != nil }
+    private var locked: Bool { model.answering || model.sending || model.inputRefusal != nil }
 
     var body: some View {
         CanvasPromptFrame(title: title, foreground: foreground) {
@@ -139,7 +137,9 @@ private struct CanvasPromptCard: View {
         Text(verbatim: text).canvasFont(11).foregroundStyle(color).accessibilityIdentifier("canvas-prompt-reason")
     }
 
-    private func button(_ label: String, primary: Bool = false, checked: Bool? = nil, action: @escaping () -> Void) -> some View {
+    /// `terminal` marks a button that only shows the terminal, which a refused pane still allows.
+    private func button(_ label: String, primary: Bool = false, checked: Bool? = nil, terminal: Bool = false,
+                        action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {
                 if let checked { Image(systemName: checked ? "checkmark.square" : "square") }
@@ -149,25 +149,25 @@ private struct CanvasPromptCard: View {
         }
         .buttonStyle(.bordered)
         .tint(primary ? .accentColor : nil)
-        .disabled(locked)
+        .disabled(terminal ? model.answering || model.sending : locked)
         .accessibilityIdentifier("canvas-prompt-\(label)")
     }
 
     private func send(_ label: String, _ answer: PromptAnswer) {
         sender = label
-        Task { await model.answer(answer) }
+        model.startAnswer(answer, for: match.call.id)
     }
 
     // MARK: - Permission and plan
 
     private var rows: some View {
-        let rows = model.answering ? frozen ?? Self.rows(match) : Self.rows(match)
+        let rows = Self.rows(match)
         return VStack(alignment: .leading, spacing: 4) {
             if let input = CanvasPromptText.lines(match.call, nil).first {
                 Text(verbatim: input).canvasFont(12, design: .monospaced).lineLimit(4).foregroundStyle(foreground.opacity(0.8))
             }
             if let rows {
-                ForEach(rows.filter { !$0.primary } + rows.filter(\.primary)) { row in
+                ForEach(Array((rows.filter { !$0.primary } + rows.filter(\.primary)).enumerated()), id: \.offset) { _, row in
                     if let answer = row.answer {
                         button(row.label, primary: row.primary) {
                             guard row.field else { return send(row.label, answer("")) }
@@ -175,14 +175,13 @@ private struct CanvasPromptCard: View {
                         }
                         if row.field, open == row.label { field(placeholder: row.label) { send(row.label, answer($0)) } }
                     } else {
-                        button(row.label, action: showTerminal)
+                        button(row.label, terminal: true, action: showTerminal)
                     }
                 }
             } else {
-                button(Self.terminal, action: showTerminal)
+                button(Self.terminal, terminal: true, action: showTerminal)
             }
         }
-        .onChange(of: model.answering) { _, running in frozen = running ? Self.rows(match) : nil }
     }
 
     private func field(placeholder: String, send: @escaping (String) -> Void) -> some View {
@@ -268,7 +267,7 @@ private struct CanvasPromptCard: View {
                         button(label) { next(PromptQuestionAnswer(labels: [label]), label, qs.count) }
                     }
                     // a single-choice Other and preview notes stay in the terminal until proven
-                    button(Self.terminal, action: showTerminal)
+                    button(Self.terminal, terminal: true, action: showTerminal)
                 }
             } else {
                 ForEach(Array(qs.enumerated()), id: \.offset) { i, q in

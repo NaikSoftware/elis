@@ -788,7 +788,8 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
 - `inject` emits Ghostty key events and Return keycode 36 for newline/CR/CRLF. Never replace it with
   `ghostty_surface_text`, whose bracketed paste suppresses Return and can expose `\e[200~`/`\e[201~`
   markers under rapid use.
-  The agent canvas uses it only for a prompt answer's `.paste` step, the one write that must not submit; its Enter is a separate `sendKey` after `PromptGate` sees the paste on screen.
+  The agent canvas calls `ghostty_surface_text` only for `.paste` writes (answers, composer messages).
+  Each paste's Enter is a separate `sendKey`, sent once `PromptGate` sees the pasted text on screen.
 - The final Return of a payload that ends in a line ending and has text before it is held back
   `KeystrokeSegments.submitGap` (10 ms), on both routes: `inject`, which `session.type` and
   `quick.type` share, blocks the main thread for it, and
