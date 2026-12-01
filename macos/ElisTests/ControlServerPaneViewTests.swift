@@ -84,6 +84,17 @@ final class ControlServerPaneViewTests: XCTestCase {
         XCTAssertNil(session.canvas)
     }
 
+    func testAScratchPaneIDIsRefusedLikeScratch() throws {
+        let (_, session) = try session()
+        let token = UUID().uuidString
+        session.scratchSurface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), env: ["ELIS_PANE_ID": token], backedByZmx: false)
+        XCTAssertEqual(session.paneRole(forToken: token), .scratch)
+
+        XCTAssertEqual(view(makeServer(), session, .canvas, paneID: token),
+                       ControlResponse(ok: false, error: "session.view takes --pane left or right"))
+        XCTAssertNil(session.canvas)
+    }
+
     func testAToggleEmitsOneTreeChanged() async throws {
         let server = makeServer()
         let setup = expectation(description: "setup tree change delivered")

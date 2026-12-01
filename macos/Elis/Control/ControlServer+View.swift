@@ -9,6 +9,7 @@ extension ControlServer {
             let addressed: StatusPane?
             switch session.paneAddress(token: options.paneID, pane: options.pane) {
             case .unknownToken(let token): return Self.unknownPaneID(token)
+            case .pane(.scratch): return ControlResponse(ok: false, error: "session.view takes --pane left or right")
             case .pane(let resolved): addressed = resolved
             }
             switch store.applyView(options.mode, level: options.level, pane: addressed, forSession: id) {
