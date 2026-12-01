@@ -85,15 +85,15 @@ final class ClaudeTranscriptIndex {
 
     func resultIndex(forToolUse id: String) -> Int? { results[id] }
 
-    /// The record indices from the root to the leaf, the last non-sidechain record with a uuid.
+    /// The record indices from the root to the leaf, the last kept record with a uuid.
     func activeChain() -> [Int] {
         if let cache = chainCache, cache.count == records.count { return cache.chain }
         var chain: [Int] = []
         var visited = Set<Int>()
-        var next = records.lastIndex { $0.uuid != nil && !$0.sidechain }
+        var next = records.lastIndex { $0.uuid != nil && (!$0.sidechain || keepsSidechains) }
         while let index = next, visited.insert(index).inserted {
             let record = records[index]
-            if !record.sidechain { chain.append(index) }
+            if !record.sidechain || keepsSidechains { chain.append(index) }
             next = (record.parent ?? record.logicalParent).flatMap { byUUID[$0] }
         }
         chain.reverse()
@@ -108,7 +108,7 @@ final class ClaudeTranscriptIndex {
         let chain = activeChain()
         let messages = Set(chain.compactMap { records[$0].messageID })
         var active = Set(chain)
-        for (index, record) in records.enumerated() where !record.sidechain && record.messageID.map(messages.contains) == true {
+        for (index, record) in records.enumerated() where (!record.sidechain || keepsSidechains) && record.messageID.map(messages.contains) == true {
             active.insert(index)
         }
         for (id, call) in toolUses where active.contains(call) {
