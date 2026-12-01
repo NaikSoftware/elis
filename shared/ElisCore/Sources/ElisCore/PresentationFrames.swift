@@ -728,10 +728,13 @@ extension PresentationSnapshot {
 public struct PresentationAgent: Codable, Sendable, Equatable {
     public var name: String
     public var pane: String
+    /// panes maps `left`/`right` to the agent each runs, a pane without one left out; absent from an older origin.
+    public var panes: [String: String]?
 
-    public init(name: String, pane: String) {
+    public init(name: String, pane: String, panes: [String: String]? = nil) {
         self.name = name
         self.pane = pane
+        self.panes = panes
     }
 }
 

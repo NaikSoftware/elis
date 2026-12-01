@@ -136,18 +136,6 @@ struct AppStoreViewTests {
         #expect(fixture.session.canvas == nil)
     }
 
-    @Test func aRestoredCanvasWaitsForTheFirstSample() throws {
-        let fixture = try makeFixture()
-        let restored = SessionCanvas(pane: fixture.right, level: .event, awaitingAgent: true)
-        fixture.session.canvas = restored
-
-        fixture.sample([:])
-
-        #expect(fixture.session.canvas == restored)
-        #expect(!fixture.session.canvasAvailable)
-        #expect(fixture.session.canvasOwnsKeys)
-    }
-
     @Test func aFocusChangeBetweenTwoClaudesKeepsTheCanvas() throws {
         let fixture = try makeFixture()
         fixture.sample([.left: .claude, .right: .claude])
@@ -158,6 +146,18 @@ struct AppStoreViewTests {
 
         #expect(fixture.session.canvasPane == .right)
         #expect(fixture.session.agentPane == .left)
+        #expect(fixture.view(.canvas, level: .event, pane: .right) == .success(SessionCanvas(pane: fixture.right, level: .event)))
+        #expect(fixture.view(.toggle, pane: .right) == .success(nil))
+    }
+
+    @Test func anEndedAttachedRowDropsItsCanvas() throws {
+        let store = makeStore()
+        let row = try addAttachedRow(to: store, workspace: store.addWorkspace(name: "work").id)
+        row.canvas = SessionCanvas(pane: row.paneIdentity, awaitingAgent: true)
+
+        store.endAttachedRow(row.id)
+
+        #expect(row.canvas == nil)
     }
 
     @Test func aParentRespawnDropsACanvasOnItsSplit() throws {
@@ -315,6 +315,45 @@ struct AppStoreViewTests {
         store.applyRemoteAgentLost(forSession: session.id)
         store.applyRemoteAgent(nil, forSession: session.id)
         #expect(session.canvas == nil)
+    }
+
+    @Test func anOriginsPaneReportDecidesTheRemoteCanvas() throws {
+        let (store, session) = try attached()
+        let both = ["left": "claude", "right": "claude"]
+        store.applyRemoteAgent(PresentationAgent(name: "claude", pane: "right", panes: both), forSession: session.id)
+        store.applyView(.canvas, level: nil, pane: nil, forSession: session.id)
+
+        store.applyRemoteAgent(PresentationAgent(name: "codex", pane: "left", panes: ["left": "codex", "right": "claude"]),
+                               forSession: session.id)
+        #expect(session.canvasPane == .right)
+
+        store.applyRemoteAgent(PresentationAgent(name: "claude", pane: "left", panes: ["left": "claude"]), forSession: session.id)
+        #expect(session.canvas == nil)
+    }
+
+    @Test func theOriginReportsEveryPanesAgentWhenOneChanges() throws {
+        let fixture = try makeFixture()
+        let hub = PresentationHub(staleTimeout: 30)
+        fixture.store.presentationHub = hub
+        let sink = AgentSink()
+        try hub.subscribe(session: fixture.session.id, hello: PresentationHello(version: 1, kinds: [], mode: .mirror),
+                          sink: sink) { fixture.store.presentationSnapshot(forSession: fixture.session.id) }
+        fixture.sample([.left: .claude, .right: .claude], focused: .left)
+
+        fixture.sample([.left: .claude, .right: nil], focused: .left)
+
+        let leftOnly = PresentationAgent(name: "claude", pane: "left", panes: ["left": "claude"])
+        #expect(sink.agents == [PresentationAgent(name: "claude", pane: "left", panes: ["left": "claude", "right": "claude"]), leftOnly])
+        #expect(fixture.store.presentationSnapshot(forSession: fixture.session.id).agent == leftOnly)
+    }
+
+    private final class AgentSink: PresentationSink {
+        var agents: [PresentationAgent?] = []
+        func offer(_ frame: PresentationFrame) -> Bool {
+            if case .agent(let agent) = frame.body { agents.append(agent) }
+            return true
+        }
+        func close(_ reason: PresentationHub.CloseReason) {}
     }
 
     @Test func aSampleWithoutTheCanvasPaneSettlesNothing() throws {

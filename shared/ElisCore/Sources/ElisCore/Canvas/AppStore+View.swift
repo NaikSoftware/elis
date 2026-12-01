@@ -19,10 +19,16 @@ extension AppStore {
             setCanvas(nil, of: session)
             return .success(nil)
         }
+        // a shown canvas stays on its pane, whose own agent keeps it alive whatever pane has focus
+        if var canvas = session.canvas, pane == nil || pane?.rawValue == session.canvasPane?.rawValue {
+            canvas.level = level ?? canvas.level
+            setCanvas(canvas, of: session)
+            return .success(canvas)
+        }
         guard session.canvasAvailable, let agentPane = session.agentPane, let identity = session.identity(of: agentPane)
         else { return .failure(.noAdapter) }
         if let pane, pane != agentPane { return .failure(.notAgentPane(agentPane)) }
-        let canvas = SessionCanvas(pane: identity, level: level ?? session.canvas?.level ?? .turn)
+        let canvas = SessionCanvas(pane: identity, level: level ?? .turn)
         setCanvas(canvas, of: session)
         return .success(canvas)
     }

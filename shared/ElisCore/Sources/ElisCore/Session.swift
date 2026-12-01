@@ -58,6 +58,8 @@ public final class Session: Identifiable {
     @ObservationIgnored public var agentPane: StatusPane?
     /// The agent canvas shown in place of one pane's terminal; nil shows the terminals. See `Session+View.swift`.
     public var canvas: SessionCanvas?
+    /// The agent each sampled pane runs, `left`/`right` only, which a viewer's canvas reads; never persisted.
+    @ObservationIgnored var paneAgents: [StatusPane: SessionLauncher] = [:]
     /// The line resuming the last Claude Code conversation seen in the agent's pane. Kept after claude exits so a
     /// later close still records it; never persisted.
     @ObservationIgnored public var resumeLine: String?

@@ -26,7 +26,12 @@ extension AppStore {
         if let canvasPane = session.canvasPane, let own = samples.first(where: { $0.pane.rawValue == canvasPane.rawValue }) {
             settleCanvas(session, keeps: own.agent?.hasCanvas == true, agent: pick?.agent, pane: pick?.pane)
         }
+        let panesChanged = recordPaneAgents(samples, of: session)
+        let reported = (session.runningAgent, session.agentPane)
         setRunningAgent(pick?.agent, pane: pick?.pane, forSession: id)
+        if panesChanged, reported == (session.runningAgent, session.agentPane) {
+            presentationHub?.publish(.agent(presentationAgent(of: session)), session: id)
+        }
         guard let pick, let agent = pick.agent else { return }
         // only a new value replaces the old, so a session closed after claude exits still resumes it;
         // another agent puts its own id (agy's conversation) or none, since Claude's no longer names what the session runs
@@ -54,9 +59,14 @@ extension AppStore {
         let pane = agent.flatMap { StatusPane(rawValue: $0.pane) }.flatMap { $0 == .scratch ? nil : $0 }
         let known = launcher != nil && pane != nil
         let (newAgent, newPane) = known ? (launcher, pane) : (nil, nil)
-        // the origin reports one pane's agent, so a capable one elsewhere is a focus change unless the canvas awaits it
-        let ownPane = session.canvasPane.map { newPane?.rawValue == $0.rawValue } ?? false
-        let keeps = newAgent?.hasCanvas == true && (ownPane || session.canvas?.awaitingAgent == false)
+        let keeps: Bool
+        if let panes = agent?.panes {
+            keeps = session.canvasPane.flatMap { panes[$0.rawValue] }.flatMap(SessionLauncher.init(rawValue:))?.hasCanvas == true
+        } else {
+            // an older origin reports one pane's agent, so a capable one elsewhere reads as a focus change
+            let ownPane = session.canvasPane.map { newPane?.rawValue == $0.rawValue } ?? false
+            keeps = newAgent?.hasCanvas == true && (ownPane || session.canvas?.awaitingAgent == false)
+        }
         settleCanvas(session, keeps: keeps, agent: newAgent, pane: newPane)
         setRemoteAgent(newAgent, pane: newPane, of: session)
     }
@@ -81,7 +91,17 @@ extension AppStore {
 
     func presentationAgent(of session: Session) -> PresentationAgent? {
         guard let agent = session.runningAgent, let pane = session.agentPane else { return nil }
-        return PresentationAgent(name: agent.rawValue, pane: pane.rawValue)
+        let panes = Dictionary(uniqueKeysWithValues: session.paneAgents.map { ($0.key.rawValue, $0.value.rawValue) })
+        return PresentationAgent(name: agent.rawValue, pane: pane.rawValue, panes: panes.isEmpty ? nil : panes)
+    }
+
+    // a pane missing from the samples keeps its last agent, as the canvas settle does; true when one changed
+    private func recordPaneAgents(_ samples: [AgentPaneSample], of session: Session) -> Bool {
+        var agents = session.paneAgents
+        for sample in samples where sample.pane != .scratch { agents[sample.pane] = sample.agent }
+        guard agents != session.paneAgents else { return false }
+        session.paneAgents = agents
+        return true
     }
 }
 

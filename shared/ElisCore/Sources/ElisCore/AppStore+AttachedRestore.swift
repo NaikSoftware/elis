@@ -88,6 +88,7 @@ extension AppStore {
         guard let row = session(withID: id), row.attachedOrigin != nil, let host = row.remoteHost, !row.ended else { return }
         row.ended = true
         row.awaitsOriginCheck = false
+        setCanvas(nil, of: row)
         if row.content == .terminal, row.surface == nil { row.initialCommand = RemoteSession.endedCommand(host: host) }
         if row.content == .terminal, row.hasSplit, row.splitSurface == nil {
             row.splitInitialCommand = RemoteSession.endedCommand(host: host)

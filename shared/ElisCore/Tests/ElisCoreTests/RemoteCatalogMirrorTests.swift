@@ -278,6 +278,20 @@ final class RemoteCatalogMirrorTests {
         #expect(store.session(withID: terminal.id)?.overlayActive == false)
     }
 
+    @Test func anEndedRowDropsItsCanvas() throws {
+        let entry = session(panes: [pane()])
+        _ = open([entry])
+        let row = try #require(store.session(withID: entry.id))
+        row.canvas = SessionCanvas(pane: row.paneIdentity, awaitingAgent: true)
+        var ended = entry.fields
+        ended.lifecycle = .ended
+
+        delta(1, .sessionChanged(ended))
+
+        #expect(row.ended)
+        #expect(row.canvas == nil)
+    }
+
     @Test func aLostDaemonKeepsTheRowAndItsScreenAndMarksItEnded() throws {
         let only = pane()
         let entry = session(panes: [only])

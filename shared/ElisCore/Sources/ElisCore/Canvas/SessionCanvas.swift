@@ -10,7 +10,7 @@ public struct SessionCanvas: Equatable, Sendable {
     /// The pane's identity, so the canvas follows a swap or promotion as `hudPaneIdentity` does.
     public var pane: UUID
     public var level: CanvasLevel
-    /// True only on a restored value, until the first agent sample settles it.
+    /// True on a restored value or after a lost remote link, until the next agent sample or report settles it.
     public var awaitingAgent: Bool
 
     public init(pane: UUID, level: CanvasLevel = .turn, awaitingAgent: Bool = false) {

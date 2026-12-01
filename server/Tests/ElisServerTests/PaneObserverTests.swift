@@ -109,7 +109,7 @@ struct PaneObserverTests {
 
         try runClaude(in: session)
 
-        #expect(sink.bodies.contains(.agent(PresentationAgent(name: "claude", pane: "left"))))
+        #expect(sink.bodies.contains(.agent(PresentationAgent(name: "claude", pane: "left", panes: ["left": "claude"]))))
         #expect(sink.bodies.contains(.agentSession("s1")))
     }
 
