@@ -60,7 +60,7 @@ public enum LogTail {
 
     // the count of trailing bytes that are a valid prefix of a character the read cut short; a complete or
     // malformed ending counts 0, leaving the decode to judge it
-    private static func unfinishedTail(_ bytes: [UInt8]) -> Int {
+    static func unfinishedTail(_ bytes: [UInt8]) -> Int {
         let tail = bytes.suffix(3)
         guard let lead = tail.lastIndex(where: { !isContinuation($0) }) else { return 0 }
         let present = bytes.count - lead
