@@ -295,11 +295,11 @@ extension WindowContentView {
             Label("Agent Canvas", systemImage: InterfaceElement.canvasToggle.symbolName!)
         }
         .buttonStyle(ChromeButtonStyle(foreground: chromeText, isOn: isOn))
-        .toolTip(helpHint(isOn ? "Show terminal" : "Show agent canvas", .toggleCanvas), isShown: titlebarTipsShown)
+        .toolTip(helpHint(isOn ? "Show Terminal" : "Show Agent Canvas", .toggleCanvas), isShown: titlebarTipsShown)
         // the palette row's terms, so a restored canvas awaiting its agent can still be closed
         .disabled(!(session?.canvasAvailable == true || isOn) || pick.modalPending || terminalZoom.target != nil
                   || dashboard.isOpen)
-        .accessibilityLabel(isOn ? "Show terminal" : "Show agent canvas")
+        .accessibilityLabel(isOn ? "Show Terminal" : "Show Agent Canvas")
         .accessibilityIdentifier("titlebar-canvas-toggle")
     }
 

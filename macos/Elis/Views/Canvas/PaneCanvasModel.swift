@@ -55,6 +55,7 @@ extension Notification.Name {
     }
     private var models: [UUID: PaneCanvasModel] = [:]
 
+    /// model returns the session's model, replacing one for another pane; never call it from a view body.
     func model(for session: Session) -> PaneCanvasModel {
         let pane = session.canvas?.pane
         if let model = models[session.id], model.paneIdentity == pane { return model }

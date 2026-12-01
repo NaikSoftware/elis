@@ -10,6 +10,7 @@ struct PaneCanvasView: View {
     let store: AppStore
     let background: Color
     let foreground: Color
+    var onClick: (() -> Void)?
 
     private var level: CanvasLevel { session.canvas?.level ?? .turn }
 
@@ -28,7 +29,7 @@ struct PaneCanvasView: View {
         }
         .foregroundStyle(foreground)
         // opaque and hit-testable, so no click reaches the hidden terminal beneath
-        .background { ZStack { background; CanvasKeySink(model: model) } }
+        .background { ZStack { background; CanvasKeySink(model: model, session: session, onClick: onClick) } }
         .onChange(of: CanvasRebuildKey(revision: model.feed.state.revision, level: level), initial: true) {
             model.rebuild(level: level)
         }
@@ -75,32 +76,40 @@ private struct CanvasRebuildKey: Equatable {
 /// CanvasKeySink is the canvas's first responder until the composer exists, so the hidden terminal never keeps it.
 private struct CanvasKeySink: NSViewRepresentable {
     let model: PaneCanvasModel
+    let session: Session
+    let onClick: (() -> Void)?
 
     func makeNSView(context _: Context) -> SinkView {
         let view = SinkView()
-        view.model = model
-        model.keySink = view
+        configure(view)
         return view
     }
 
-    func updateNSView(_ view: SinkView, context _: Context) {
+    func updateNSView(_ view: SinkView, context _: Context) { configure(view) }
+
+    private func configure(_ view: SinkView) {
         view.model = model
+        view.session = session
+        view.onClick = onClick
         model.keySink = view
     }
 
     final class SinkView: NSView {
         weak var model: PaneCanvasModel?
+        weak var session: Session?
+        var onClick: (() -> Void)?
 
         override var acceptsFirstResponder: Bool { true }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard let window, model?.focusPending == true else { return }
+            guard let window, model?.focusPending == true, session?.canvasOwnsKeys == true else { return }
             model?.focusPending = false
             window.makeFirstResponder(self)
         }
 
         override func mouseDown(with event: NSEvent) {
+            onClick?()
             window?.makeFirstResponder(self)
         }
     }
