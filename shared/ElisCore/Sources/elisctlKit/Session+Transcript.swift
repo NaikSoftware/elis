@@ -20,7 +20,7 @@ extension Session {
         @Option(name: .long, help: "The Claude session id the caller holds; a different one answers a reset tail page.") var transcript: String?
         @Option(name: .long, help: "Page budget in bytes, capped at 49152.") var maxBytes: Int?
         @Option(name: .long, help: "A subagent's agentId (meta.agents); pages its transcript instead.") var agent: String?
-        @Flag(name: .long, help: "Include turn items (per-turn duration).") var detail = false
+        @Flag(name: .long, help: "Include turn items: each turn's duration and message count.") var detail = false
         @OptionGroup var target: TargetOptions
         @OptionGroup var options: ClientOptions
 
@@ -64,7 +64,12 @@ extension SocketClient {
             lines.append("workflow: " + [workflow.state, workflow.name, count].compactMap { $0 }.joined(separator: " "))
         }
         for item in items {
-            let detail = item.kind == "tool" ? [item.name, item.arg, item.mark].compactMap { $0 }.joined(separator: " ") : item.text ?? ""
+            let detail = switch item.kind {
+            case "tool": [item.name, item.arg, item.mark].compactMap { $0 }.joined(separator: " ")
+            case "turn": [item.durationMs.map { String(format: "%.1fs", Double($0) / 1000) }, item.messageCount.map { "\($0) messages" }]
+                .compactMap { $0 }.joined(separator: " ")
+            default: item.text ?? ""
+            }
             lines.append(detail.isEmpty ? item.kind : "\(item.kind)  \(detail)")
         }
         if let next = result.next { lines.append("next \(next)") }

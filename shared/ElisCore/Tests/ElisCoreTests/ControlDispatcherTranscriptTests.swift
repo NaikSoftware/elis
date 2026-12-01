@@ -188,6 +188,17 @@ struct ControlDispatcherTranscriptTests {
         #expect(await dispatch(request, actions: actions) == ControlResponse(ok: false, error: "antigravity has no subagent transcripts"))
     }
 
+    @Test func antigravityIgnoresDetail() async throws {
+        let fixture = try Fixture()
+        let actions = MockControlActions()
+        actions.nextTranscriptLookup = .source(ControlTranscriptSource(claudeSessionID: "c1", pane: .left, claudeDirectory: fixture.root.path,
+                                                                       agent: .antigravity))
+        var detailed = args()
+        detailed.detailed = true
+
+        #expect(await dispatch(detailed, actions: actions) == (await dispatch(args(), actions: actions)))
+    }
+
     @Test func detailAndAgentReachTheReader() async throws {
         let fixture = try Fixture()
         try fixture.appendTurn()

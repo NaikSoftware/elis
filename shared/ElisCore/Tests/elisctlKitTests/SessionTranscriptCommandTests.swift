@@ -55,6 +55,15 @@ struct SessionTranscriptCommandTests {
         #expect(try request(words) == ControlRequest(cmd: .sessionTranscript, target: "s", args: args))
     }
 
+    @Test func turnLineShowsDurationAndMessages() {
+        var turn = ControlTranscriptItem(kind: "turn", uuid: "d1", at: 0)
+        turn.durationMs = 5250
+        turn.messageCount = 12
+        var result = ControlResult()
+        result.items = [turn, ControlTranscriptItem(kind: "turn", uuid: "d2", at: 9)]
+        #expect(SocketClient.formatResponse(ControlResponse(ok: true, result: result)) == "turn  5.2s 12 messages\nturn")
+    }
+
     @Test func afterAndBeforeAreExclusiveAtParse() {
         #expect(validationMessage(["session", "transcript", "--after", "1", "--before", "2"]) == "use either --after or --before, not both")
     }
