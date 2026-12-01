@@ -81,7 +81,7 @@ public struct ScreenGrid: Sendable, Equatable {
         return String(String.UnicodeScalarView(trimmed))
     }
 
-    private static func dartSpace(_ c: Unicode.Scalar) -> Bool { c.properties.isWhitespace || c == "\u{FEFF}" }
+    static func dartSpace(_ c: Unicode.Scalar) -> Bool { c.properties.isWhitespace || c == "\u{FEFF}" }
 }
 
 private nonisolated(unsafe) let whitespace = ScreenGrid.regex(#"\s"#)

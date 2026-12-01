@@ -23,7 +23,7 @@ struct Vectors: Decodable {
         var state: State
     }
 
-    struct Screen: Decodable {
+    struct Screen: Decodable, Equatable {
         var bottomStack: Bool, dialog: Bool, idle: Bool, agy: Bool, busy: Bool
         var input: String?
         var inputRows: [Int]?
@@ -39,12 +39,22 @@ struct Vectors: Decodable {
         var workflows: [Workflow]
     }
 
-    struct Workflow: Decodable {
+    struct Workflow: Decodable, Equatable {
         var name: String
         var progress: Double?
         var count: String?, elapsed: String?
         var detail: String
         var running: Bool
+
+        static func == (a: Self, b: Self) -> Bool {
+            let close = switch (a.progress, b.progress) {
+            case (nil, nil): true
+            case let (x?, y?): abs(x - y) < 1e-9
+            default: false
+            }
+            return close && a.name == b.name && a.count == b.count && a.elapsed == b.elapsed && a.detail == b.detail
+                && a.running == b.running
+        }
     }
 
     struct Dialog: Decodable {
