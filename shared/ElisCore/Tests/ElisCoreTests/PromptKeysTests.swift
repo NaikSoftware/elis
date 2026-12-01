@@ -2,22 +2,24 @@
 import Testing
 
 struct PromptKeysTests {
-    @Test func stepsMatchThePhone() throws {
-        let v = try ScreenVectors.load()
-        let grids = try Dictionary(uniqueKeysWithValues: v.grids.map { ($0.name, try ScreenVectors.grid($0)) })
-        for a in v.answers {
-            let start = try #require(grids[a.grid])
-            let call = try ScreenVectors.pending(a.call, in: v)
-            let m = try #require(PromptMatch.match(PromptDialog.read(start), pending: [call]), "\(a.grid)")
-            let label = "\(a.grid) \(a.answer)"
-            guard let steps = try? PromptKeys.steps(m, answer: a.answer.value) else { #expect(a.error, "\(label)"); continue }
-            #expect(!a.error, "\(label)")
-            #expect(steps.map(\.write) == a.writes.map(\.value), "\(label)")
-            let probes = v.probes(for: a.grid).map { grids[$0]! }
-            for (i, step) in steps.enumerated() {
-                #expect(String(probes.map { step.ready($0) ? "1" : "0" }) == a.ready[i], "\(label) ready \(i)")
-                #expect(String(probes.map { step.done($0) ? "1" : "0" }) == a.done[i], "\(label) done \(i)")
-            }
+    // swiftlint:disable:next force_try
+    static let v = try! ScreenVectors.load()
+    // swiftlint:disable:next force_try
+    static let grids = try! Dictionary(uniqueKeysWithValues: v.grids.map { ($0.name, try ScreenVectors.grid($0)) })
+
+    @Test(arguments: Self.v.answers.indices) func stepsMatchThePhone(_ n: Int) throws {
+        let v = Self.v, grids = Self.grids, a = v.answers[n]
+        let start = try #require(grids[a.grid])
+        let call = try ScreenVectors.pending(a.call, in: v)
+        let m = try #require(PromptMatch.match(PromptDialog.read(start), pending: [call]), "\(a.grid)")
+        let label = "\(a.grid) \(a.answer)"
+        guard let steps = try? PromptKeys.steps(m, answer: a.answer.value) else { #expect(a.error, "\(label)"); return }
+        #expect(!a.error, "\(label)")
+        #expect(steps.map(\.write) == a.writes.map(\.value), "\(label)")
+        let probes = v.probes(for: a.grid).map { grids[$0]! }
+        for (i, step) in steps.enumerated() {
+            #expect(String(probes.map { step.ready($0) ? "1" : "0" }) == a.ready[i], "\(label) ready \(i)")
+            #expect(String(probes.map { step.done($0) ? "1" : "0" }) == a.done[i], "\(label) done \(i)")
         }
     }
 
