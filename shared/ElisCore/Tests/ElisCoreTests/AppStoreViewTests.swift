@@ -347,6 +347,16 @@ struct AppStoreViewTests {
         #expect(fixture.store.presentationSnapshot(forSession: fixture.session.id).agent == leftOnly)
     }
 
+    @Test func aSwapMovesEachPanesReportedAgent() throws {
+        let fixture = try makeFixture()
+        fixture.sample([.left: .claude, .right: .codex], focused: .left)
+
+        #expect(fixture.store.swapPanes(fixture.session.id) == nil)
+
+        let panes = fixture.store.presentationSnapshot(forSession: fixture.session.id).agent?.panes
+        #expect(panes == ["left": "codex", "right": "claude"])
+    }
+
     private final class AgentSink: PresentationSink {
         var agents: [PresentationAgent?] = []
         func offer(_ frame: PresentationFrame) -> Bool {
