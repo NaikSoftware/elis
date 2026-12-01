@@ -238,6 +238,25 @@ struct ClaudeTranscriptItemsTests {
         #expect(item.agentId == "a9f")
     }
 
+    @Test func launchedAgentsAndWorkflowsAreBackgroundCalls() {
+        for status in ["async_launched", "teammate_spawned"] {
+            let item = tool("Agent", input: #"{"description":"d"}"#,
+                            result: toolResult(#""launched""#, extra: #","toolUseResult":{"status":"\#(status)","agentId":"a9f"}"#))
+            #expect(item.background == true)
+        }
+        let workflow = tool("Workflow", input: #"{"scriptPath":"/w/flow.js"}"#,
+                            result: toolResult(#""launched""#, extra: #","toolUseResult":{"status":"async_launched","runId":"r1"}"#))
+        #expect(workflow.background == true)
+        let finished = tool("Agent", input: #"{"description":"d"}"#,
+                            result: toolResult(#""done""#, extra: #","toolUseResult":{"status":"completed","agentId":"a9f"}"#))
+        #expect(finished.background == nil)
+    }
+
+    @Test func taskStopCarriesTheTaskItStops() {
+        #expect(tool("TaskStop", input: #"{"task_id":"bg1"}"#, result: toolResult(#""stopped""#)).taskId == "bg1")
+        #expect(tool("KillShell", input: #"{"shell_id":"bg2"}"#, result: toolResult(#""killed""#)).taskId == "bg2")
+    }
+
     @Test func workflowResultCarriesRunId() {
         let item = tool("Workflow", input: #"{"scriptPath":"/w/flow.js"}"#,
                         result: toolResult(#""launched""#, extra: #","toolUseResult":{"status":"async_launched","runId":"r1"}"#))

@@ -101,6 +101,16 @@ struct ClaudeTranscriptAgentsTests {
         #expect(try fixture.agents.compactMap(\.agentId).sorted() == ["b1", "f1"])
     }
 
+    @Test func runningForegroundAgentTakesItsIdFromItsMetaFile() throws {
+        let fixture = try Fixture([
+            user("u1", parent: nil),
+            agentCall("a1", parent: "u1", id: "t1", input: #"{"description":"d"}"#),
+        ])
+        try fixture.agentFile("f1", [Self.working, Self.request])
+        try Data(#"{"toolUseId":"t1"}"#.utf8).write(to: fixture.subagents.appendingPathComponent("agent-f1.meta.json"))
+        #expect(try fixture.agents.map(\.agentId) == ["f1"])
+    }
+
     @Test func failedForegroundCallReadsFailed() throws {
         let fixture = try Fixture([
             user("u1", parent: nil),

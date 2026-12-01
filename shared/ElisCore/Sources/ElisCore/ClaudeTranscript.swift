@@ -150,8 +150,18 @@ public final class ClaudeTranscript: @unchecked Sendable {
             return .failure(.notFound)
         }
         var page = built.page
-        if !built.openAgents.isEmpty { page.pending += subagentPending(built.openAgents, sessionDirectory: sessionDirectory) }
-        page.meta.agents = listed(built.agents, sessionDirectory: sessionDirectory)
+        var running: [String: String] = [:]
+        if !built.openAgents.isEmpty {
+            let open = subagentPending(built.openAgents, sessionDirectory: sessionDirectory)
+            page.pending += open.pending
+            running = open.agentIds
+        }
+        // a foreground agent's result carries its id only when it ends; its `.meta.json` names it while it runs
+        page.meta.agents = listed(built.agents, sessionDirectory: sessionDirectory)?.map { agent in
+            var agent = agent
+            if agent.agentId == nil { agent.agentId = running[agent.id] }
+            return agent
+        }
         page.meta.workflows = listedWorkflows(built.workflows, sessionDirectory: sessionDirectory)
         return .success(page)
     }
@@ -413,15 +423,19 @@ public final class ClaudeTranscript: @unchecked Sendable {
         return meta
     }
 
-    /// Open calls in `subagents/agent-<id>.jsonl` whose `.meta.json` names an open Agent call; `agents` maps its id to its `name`.
-    private func subagentPending(_ agents: [String: String?], sessionDirectory: String) -> [ControlTranscriptPending] {
+    /// Open calls in `subagents/agent-<id>.jsonl` whose `.meta.json` names an open Agent call, and each such call's agent id;
+    /// `agents` maps its id to its `name`.
+    private func subagentPending(_ agents: [String: String?],
+                                 sessionDirectory: String) -> (pending: [ControlTranscriptPending], agentIds: [String: String]) {
         let directory = sessionDirectory + "/subagents"
         let files = ((try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []).sorted()
-        return files.flatMap { file -> [ControlTranscriptPending] in
+        var agentIds: [String: String] = [:]
+        let pending = files.flatMap { file -> [ControlTranscriptPending] in
             guard file.hasPrefix("agent-"), file.hasSuffix(".meta.json"),
                   let agent = SessionLauncher.plainSessionID(String(file.dropFirst("agent-".count).dropLast(".meta.json".count))),
                   let meta = meta("\(directory)/\(file)"), let agentName = agents[meta.call]
             else { return [] }
+            agentIds[meta.call] = agent
             return index("\(directory)/agent-\(agent).jsonl", keepsSidechains: true).withLock { index in
                 guard refresh(&index), let reader = RecordReader(index: index, sessionDirectory: sessionDirectory) else { return [] }
                 return reader.openCalls { _ in true }.compactMap { call in
@@ -429,6 +443,7 @@ public final class ClaudeTranscript: @unchecked Sendable {
                 }
             }
         }
+        return (pending, agentIds)
     }
 }
 

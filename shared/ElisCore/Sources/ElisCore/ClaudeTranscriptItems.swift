@@ -11,6 +11,8 @@ enum ClaudeTranscriptItems {
     static let rejectionPrefix = "The user doesn't want to proceed with this tool use."
 
     private static let fileTools: Set<String> = ["Read", "Edit", "Write", "MultiEdit"]
+    /// Tools that stop a background task named by their `task_id` (`shell_id` in older versions).
+    static let stopTools: Set<String> = ["TaskStop", "KillShell", "KillBash"]
 
     /// `result` is the record holding this record's `tool_result`; `spilled` reads `tool-results/<tool_use id>.txt`.
     static func items(record: [String: Any], at offset: Int, result: [String: Any]?,
@@ -204,6 +206,7 @@ enum ClaudeTranscriptItems {
             (tool.command, commandCut) = clip(command, clipBytes)
         }
         if input["run_in_background"] as? Bool == true { tool.background = true }
+        if stopTools.contains(name) { tool.taskId = input["task_id"] as? String ?? input["shell_id"] as? String }
         let resultBlocks = (result?["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []
         guard let answer = resultBlocks.first(where: { $0["type"] as? String == "tool_result" && $0["tool_use_id"] as? String == id })
         else {
@@ -237,9 +240,11 @@ enum ClaudeTranscriptItems {
         tool.denial = result?["toolDenialKind"] as? String
         tool.decisionSource = (result?["permissionDecision"] as? [String: Any])?["source"] as? String
         let change = result?["toolUseResult"] as? [String: Any]
-        tool.taskId = change?["backgroundTaskId"] as? String
+        if let task = change?["backgroundTaskId"] as? String { tool.taskId = task }
         if name == "Agent" || name == "Task" { tool.agentId = change?["agentId"] as? String }
         if name == "Workflow" { tool.runId = change?["runId"] as? String }
+        // a launched agent or workflow keeps running after its call returns
+        if ["async_launched", "teammate_spawned"].contains(change?["status"] as? String) { tool.background = true }
         applyChange(change, to: &tool)
         if tool.mark == nil || isError { tool.mark = mark(name: name, isError: isError, exitCode: tool.exitCode) }
         return tool
