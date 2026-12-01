@@ -60,6 +60,7 @@ public struct ScreenGrid: Sendable, Equatable {
     static func regex(_ pattern: String, multiline: Bool = false) -> Regex<AnyRegexOutput> {
         do {
             let r = try Regex(pattern).matchingSemantics(.unicodeScalar).asciiOnlyWordCharacters().asciiOnlyDigits()
+                .wordBoundaryKind(.simple)
             return multiline ? r.anchorsMatchLineEndings() : r
         } catch {
             preconditionFailure("bad pattern \(pattern): \(error)")

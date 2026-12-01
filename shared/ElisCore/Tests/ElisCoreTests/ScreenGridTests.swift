@@ -1,4 +1,4 @@
-import ElisCore
+@testable import ElisCore
 import Testing
 
 struct ScreenGridTests {
@@ -16,6 +16,13 @@ struct ScreenGridTests {
     }
 
     @Test func normDropsAllWhitespace() { #expect(ScreenGrid.norm(" a b\n c \u{00A0}") == "abc") }
+
+    @Test func wordBoundaryIsDartsAsciiOne() {
+        let b = ScreenGrid.regex(#"a\b"#)
+        #expect("aé".contains(b))
+        #expect("a'b".contains(b))
+        #expect(!"ab".contains(b))
+    }
 
     @Test func nbspReadsAsSpace() { #expect(ScreenGrid(text: "❯\u{00A0}hi").text(0) == "❯ hi") }
 

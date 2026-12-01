@@ -230,10 +230,10 @@ public struct ClaudeScreen: Sendable, Equatable {
             let name: String
             let rawAfter: String
             if let bar {
-                name = String(body[..<bar.range.lowerBound]).trimmed
-                rawAfter = String(body[bar.range.upperBound...]).trimmed
+                name = String(body.unicodeScalars[..<bar.range.lowerBound]).trimmed
+                rawAfter = String(body.unicodeScalars[bar.range.upperBound...]).trimmed
             } else if let firstDot = body.unicodeScalars.firstIndex(of: "·") {
-                name = String(body[..<firstDot]).trimmed
+                name = String(body.unicodeScalars[..<firstDot]).trimmed
                 rawAfter = String(body.unicodeScalars[body.unicodeScalars.index(after: firstDot)...]).trimmed
             } else {
                 name = body.trimmed
@@ -242,7 +242,7 @@ public struct ClaudeScreen: Sendable, Equatable {
             if name.isEmpty { continue }
             let truncated = rawAfter.begins("…")
             let after = truncated ? String(rawAfter.unicodeScalars.dropFirst()).trimmed : rawAfter
-            var parts = after.components(separatedBy: "·").map(\.trimmed).filter {
+            var parts = after.unicodeScalars.split(separator: "·", omittingEmptySubsequences: false).map { String($0).trimmed }.filter {
                 !$0.isEmpty && $0 != "…" && !$0.begins("/workflows")
             }
             var count: String?, elapsed: String?
@@ -279,8 +279,6 @@ public struct ClaudeScreen: Sendable, Equatable {
         return promptOptions(((b + 1)..<max(end, b + 1)).map(g.text).joined(separator: "\n")).isEmpty
     }
 
-    /// Port of prompt.dart's `promptOptions`, keeping only the option keys: numbered choices running 1, 2, 3…
-    /// in the last 16 rows, else y/n when the screen ends in a [y/N] question.
     private static func promptOptions(_ screen: String) -> [String] {
         let lines = ScreenGrid.lines(screen).suffix(16).map { String(String.UnicodeScalarView($0)).replacing(frame, with: "") }
         var found: [String] = []
@@ -297,7 +295,6 @@ public struct ClaudeScreen: Sendable, Equatable {
     private static func group(_ m: Regex<AnyRegexOutput>.Match, _ i: Int) -> String? { m.output[i].substring.map(String.init) }
 }
 
-/// Dart's `String` operations: code-unit comparisons, not Character equivalence, and Dart's whitespace for trims.
 private extension String {
     var trimmed: String { trimmedLeft.trimmedRight }
     var trimmedLeft: String { String(String.UnicodeScalarView(unicodeScalars.drop { ScreenGrid.dartSpace($0) })) }
