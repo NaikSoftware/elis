@@ -4,7 +4,7 @@ import Testing
 
 struct CanvasLayoutTests {
     private func layout(_ model: CanvasModel, level: CanvasLevel = .detail, lanes: [String] = []) -> CanvasLayout {
-        CanvasLayout(model: model, level: level, width: 900, lanes: lanes)
+        CanvasLayout(model: model, level: level, width: 900, expanded: [], lanes: lanes)
     }
 
     @Test func prefixSumsFindTheIndexAtAnOffsetAndUpdateInPlace() {
@@ -66,6 +66,31 @@ struct CanvasLayoutTests {
             let frame = try #require(layout.frame(of: element))
             #expect(!agentFrames.contains { $0.intersects(frame) })
         }
+    }
+
+    @Test func aCollapsedBlockIsAtMostThreeLinesAndAChipRow() {
+        var block = CanvasBlock(id: "b", kind: .reply, turn: 1, lane: .lead, at: 0, text: String(repeating: "word ", count: 2000))
+        block.chips = (0..<200).map { CanvasChip(id: "c\($0)", cls: .read, name: "Read") }
+        var metrics = CanvasMetrics()
+        #expect(metrics.estimatedHeight(block, level: .detail, expanded: false) <= 2 * 14 + 16 * 4)
+        #expect(metrics.estimatedHeight(block, level: .detail, expanded: true) > 2 * 14 + 16 * 4)
+        metrics.scale = 2
+        #expect(metrics.estimatedHeight(block, level: .detail, expanded: false) == 2 * 14 + 32 * 4)
+    }
+
+    @Test func aPileIsLaidOutOpenAndATextOnlyWhenExpanded() throws {
+        var model = CanvasModel()
+        var pile = CanvasBlock(id: "p", kind: .pile, turn: 1, lane: .lead, at: 0)
+        pile.chips = (0..<200).map { CanvasChip(id: "c\($0)", cls: .read, name: "Read") }
+        model.blocks = [pile, CanvasBlock(id: "t", kind: .reply, turn: 1, lane: .lead, at: 1, text: String(repeating: "word ", count: 2000))]
+        let metrics = CanvasMetrics()
+        let collapsed = CanvasLayout(model: model, level: .detail, width: 900, expanded: [], lanes: [])
+        let open = CanvasLayout(model: model, level: .detail, width: 900, expanded: ["t"], lanes: [])
+        let width = collapsed.leadWidth
+        #expect(try #require(collapsed.frame(of: .block("p"))).height
+                == metrics.estimatedHeight(pile, level: .detail, expanded: true, leadWidth: width))
+        #expect(try #require(collapsed.frame(of: .block("t"))).height <= 2 * 14 + 16 * 4)
+        #expect(try #require(open.frame(of: .block("t"))).height > 2 * 14 + 16 * 4)
     }
 
     @Test func aMeasuredHeightMovesEverythingBelowIt() throws {
@@ -155,20 +180,20 @@ struct CanvasLayoutTests {
         model.rails = [CanvasRail(id: "x", name: "x", start: CanvasFixtures.base.addingTimeInterval(2), state: "running")]
         model.blocks += (0..<3).map { CanvasBlock(id: "x/\($0)", kind: .reply, turn: 1, lane: .agent("x"), at: $0, text: "step") }
         let metrics = CanvasMetrics()
-        let wide = CanvasLayout(model: model, level: .detail, width: 1200, lanes: ["x"])
+        let wide = CanvasLayout(model: model, level: .detail, width: 1200, expanded: [], lanes: ["x"])
         #expect(wide.leadWidth == 1200 - (10 + 230) - (10 + 14))
         #expect(try #require(wide.frame(of: .block("b0"))).width == wide.leadWidth)
         #expect(wide.contentSize.width == 1200)
-        #expect(CanvasLayout(model: model, level: .detail, width: 700, lanes: ["x"]).leadWidth == metrics.detailWidth)
-        #expect(CanvasLayout(model: model, level: .overview, width: 1200, lanes: ["x"]).leadWidth == metrics.leadWidth)
+        #expect(CanvasLayout(model: model, level: .detail, width: 700, expanded: [], lanes: ["x"]).leadWidth == metrics.detailWidth)
+        #expect(CanvasLayout(model: model, level: .overview, width: 1200, expanded: [], lanes: ["x"]).leadWidth == metrics.leadWidth)
     }
 
     @Test func aWiderLeadLaneEstimatesFewerLines() {
         let block = CanvasBlock(id: "b", kind: .reply, turn: 1, lane: .lead, at: 0, text: String(repeating: "word ", count: 60))
         let metrics = CanvasMetrics()
-        let narrow = metrics.estimatedHeight(block, level: .detail)
-        #expect(narrow == metrics.estimatedHeight(block, level: .detail, leadWidth: metrics.detailWidth))
-        #expect(metrics.estimatedHeight(block, level: .detail, leadWidth: 900) < narrow)
+        let narrow = metrics.estimatedHeight(block, level: .detail, expanded: true)
+        #expect(narrow == metrics.estimatedHeight(block, level: .detail, expanded: true, leadWidth: metrics.detailWidth))
+        #expect(metrics.estimatedHeight(block, level: .detail, expanded: true, leadWidth: 900) < narrow)
     }
 
     @Test func anEmptyModelHasAZeroContentSize() {

@@ -1,19 +1,22 @@
 import ElisCore
 import SwiftUI
 
-/// CanvasTextBlock is a block's text: a short text as its `CanvasText.preview`, a longer one as the full markdown,
-/// parsed off the main actor while the preview stays.
+/// CanvasTextBlock is a block's text: its `CanvasText.preview` clamped to three lines, or, expanded, the full markdown,
+/// parsed off the main actor while the preview stays. Only the clamped text takes the click, so selecting inside the
+/// expanded markdown never collapses it.
 struct CanvasTextBlock: View {
     let blockID: String
     let text: String
     let preview: String
     let clamped: Bool
+    let expanded: Bool
     let model: PaneCanvasModel
+    let toggle: () -> Void
     @State private var parsed: [AssistantMarkdown.Block]?
     @Environment(\.canvasScale) private var scale
 
     var body: some View {
-        if clamped {
+        if expanded, clamped {
             Group {
                 if let blocks = parsed ?? model.markdown.blocks(blockID, text) {
                     AssistantMarkdown(text: text, parsed: blocks, scale: scale).textSelection(.enabled)
@@ -22,6 +25,12 @@ struct CanvasTextBlock: View {
                 }
             }
             .task(id: text) { parsed = await model.markdownBlocks(blockID, text) }
+        } else if clamped {
+            line(preview.hasSuffix("…") ? preview : preview + " …")
+                .contentShape(Rectangle())
+                .onTapGesture(perform: toggle)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint("Shows the whole text")
         } else {
             line(preview).textSelection(.enabled)
         }
