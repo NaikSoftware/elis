@@ -260,6 +260,7 @@ extension AppStore {
         session.initialSplitCwd = nil
         dropPaneBackground(.right, of: session)
         session.splitPaneIdentity = nil
+        dropCanvasIfPaneGone(session)
         // the right pane is gone: drop its persisted pin, captured/creation commands, and armed payloads so a
         // fresh split is a plain shell. `restore.capture` can fill the capture slot mid-run, so it matters too.
         session.splitRestoreCommand = nil
@@ -328,6 +329,7 @@ extension AppStore {
         (session.paneBackgrounds.left, session.paneBackgrounds.right) = (session.paneBackgrounds.right, nil)
         session.paneIdentity = session.splitPaneIdentity ?? UUID()
         session.splitPaneIdentity = nil
+        dropCanvasIfPaneGone(session)
         let wasShown = session.isSplit
         session.isSplit = false
         session.hasSplit = false

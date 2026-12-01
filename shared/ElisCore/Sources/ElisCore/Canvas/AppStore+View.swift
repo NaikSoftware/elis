@@ -1,0 +1,67 @@
+import Foundation
+
+extension AppStore {
+    /// applyView shows the agent canvas on the agent pane or the terminal again; the result is the canvas now shown.
+    /// `toggle` with a `level` shows the canvas at that level. A canvas already shown keeps its level when none is given.
+    @discardableResult
+    public func applyView(_ request: CanvasViewRequest, level: CanvasLevel?, pane: StatusPane?,
+                          forSession id: UUID) -> Result<SessionCanvas?, CanvasViewFailure> {
+        guard let session = session(withID: id) else { return .failure(.unknownSession) }
+        let shows: Bool
+        switch request {
+        case .terminal:
+            guard level == nil else { return .failure(.levelOnTerminal) }
+            shows = false
+        case .canvas: shows = true
+        case .toggle: shows = level != nil || session.canvas == nil
+        }
+        guard shows else {
+            setCanvas(nil, of: session)
+            return .success(nil)
+        }
+        guard session.canvasAvailable, let agentPane = session.agentPane, let identity = session.identity(of: agentPane)
+        else { return .failure(.noAdapter) }
+        if let pane, pane != agentPane { return .failure(.notAgentPane(agentPane)) }
+        let canvas = SessionCanvas(pane: identity, level: level ?? session.canvas?.level ?? .turn)
+        setCanvas(canvas, of: session)
+        return .success(canvas)
+    }
+
+    /// setCanvasLevel changes the shown canvas's level; nothing without a canvas.
+    public func setCanvasLevel(_ level: CanvasLevel, forSession id: UUID) {
+        guard let session = session(withID: id), var canvas = session.canvas else { return }
+        canvas.level = level
+        setCanvas(canvas, of: session)
+    }
+
+    /// stepCanvasLevel moves the level `step` places toward `event`, a negative step toward `overview`, clamped.
+    public func stepCanvasLevel(_ step: Int, forSession id: UUID) {
+        guard let level = session(withID: id)?.canvas?.level, let index = CanvasLevel.allCases.firstIndex(of: level)
+        else { return }
+        let levels = CanvasLevel.allCases
+        setCanvasLevel(levels[min(levels.count - 1, max(0, index + step))], forSession: id)
+    }
+
+    /// settleCanvas follows a sampled agent: a canvas-capable one takes the canvas to its pane, any other clears it.
+    func settleCanvas(_ session: Session, agent: SessionLauncher?, pane: StatusPane?) {
+        guard var canvas = session.canvas else { return }
+        guard agent?.hasCanvas == true, let identity = pane.flatMap(session.identity(of:)) else {
+            return setCanvas(nil, of: session)
+        }
+        canvas.pane = identity
+        canvas.awaitingAgent = false
+        setCanvas(canvas, of: session)
+    }
+
+    /// dropCanvasIfPaneGone clears a canvas whose pane left the session.
+    func dropCanvasIfPaneGone(_ session: Session) {
+        if session.canvas != nil, session.canvasPane == nil { setCanvas(nil, of: session) }
+    }
+
+    private func setCanvas(_ canvas: SessionCanvas?, of session: Session) {
+        guard session.canvas != canvas else { return }
+        session.canvas = canvas
+        save()
+        scheduleTreeChanged()
+    }
+}

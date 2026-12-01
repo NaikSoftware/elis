@@ -1,0 +1,275 @@
+import Foundation
+import Testing
+@testable import ElisCore
+
+@MainActor
+struct AppStoreViewTests {
+    private final class Events {
+        var kinds: [ControlEventKind] = []
+        var treeChanges: Int { kinds.filter { $0 == .treeChanged }.count }
+    }
+
+    @MainActor private struct Fixture {
+        let store: AppStore
+        let session: Session
+        let events: Events
+        var left: UUID { session.paneIdentity }
+        var right: UUID { session.splitPaneIdentity! }
+
+        func sample(_ agents: [StatusPane: SessionLauncher?], focused: StatusPane = .right) {
+            let samples = agents.map { AgentPaneSample(pane: $0.key, agent: $0.value, claudeSessionJSON: nil) }
+            store.applyAgentSamples(samples, focused: focused, forSession: session.id)
+        }
+
+        func view(_ request: CanvasViewRequest, level: CanvasLevel? = nil, pane: StatusPane? = nil)
+            -> Result<SessionCanvas?, CanvasViewFailure> {
+            store.applyView(request, level: level, pane: pane, forSession: session.id)
+        }
+    }
+
+    private func makeFixture() throws -> Fixture {
+        let events = Events()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("elis-tests-\(UUID().uuidString)")
+        let store = AppStore(persistence: PersistenceStore(directory: dir),
+                             controlEventSink: { events.kinds.append($0.kind) }, paneFinalizer: nil)
+        let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/tmp"))
+        session.surface = SpySurface(paneToken: "primary")
+        session.splitSurface = SpySurface(paneToken: "split")
+        session.splitPaneIdentity = UUID()
+        session.isSplit = true
+        session.hasSplit = true
+        session.splitFocused = true
+        return Fixture(store: store, session: session, events: events)
+    }
+
+    @Test func togglingOnStoresTheAgentPaneIdentityAtTurnLevel() throws {
+        let fixture = try makeFixture()
+        fixture.sample([.right: .claude])
+
+        let result = fixture.view(.toggle)
+
+        let expected = SessionCanvas(pane: fixture.right, level: .turn, awaitingAgent: false)
+        #expect(fixture.session.canvas == expected)
+        #expect(result == .success(expected))
+        #expect(fixture.session.canvasPane == .right)
+    }
+
+    @Test func aSessionWithoutClaudeAnswersNoAdapter() throws {
+        let fixture = try makeFixture()
+        #expect(fixture.view(.canvas) == .failure(.noAdapter))
+
+        fixture.sample([.right: .antigravity])
+
+        #expect(fixture.view(.toggle) == .failure(.noAdapter))
+        #expect(fixture.session.canvas == nil)
+        #expect(CanvasViewFailure.noAdapter.message == "no adapter")
+    }
+
+    @Test func aPaneOtherThanTheAgentPaneIsRefusedByName() throws {
+        let fixture = try makeFixture()
+        fixture.sample([.right: .claude])
+
+        let refusal = fixture.view(.canvas, pane: .left)
+
+        #expect(refusal == .failure(.notAgentPane(.right)))
+        #expect(CanvasViewFailure.notAgentPane(.right).message == "the agent canvas shows on the agent pane: right")
+        #expect(fixture.view(.toggle, pane: .scratch) == .failure(.notAgentPane(.right)))
+        #expect(fixture.session.canvas == nil)
+        #expect(fixture.view(.canvas, pane: .right) == .success(SessionCanvas(pane: fixture.right)))
+    }
+
+    @Test func toggleWithALevelShowsTheCanvasAtThatLevel() throws {
+        let fixture = try makeFixture()
+        fixture.sample([.right: .claude])
+        fixture.view(.canvas)
+
+        fixture.view(.toggle, level: .event)
+
+        #expect(fixture.session.canvas?.level == .event)
+    }
+
+    @Test func terminalWithALevelIsRefused() throws {
+        let fixture = try makeFixture()
+        fixture.sample([.right: .claude])
+        fixture.view(.canvas)
+
+        #expect(fixture.view(.terminal, level: .overview) == .failure(.levelOnTerminal))
+        #expect(CanvasViewFailure.levelOnTerminal.message == "session.view terminal takes no --level")
+        #expect(fixture.session.canvas != nil)
+    }
+
+    @Test func aNoOpEmitsNoTreeChange() throws {
+        let fixture = try makeFixture()
+        fixture.sample([.right: .claude])
+        let before = fixture.events.treeChanges
+
+        #expect(fixture.view(.terminal) == .success(nil))
+        #expect(fixture.events.treeChanges == before)
+
+        fixture.view(.canvas, level: .overview)
+        #expect(fixture.events.treeChanges == before + 1)
+        fixture.view(.canvas, level: .overview)
+        #expect(fixture.events.treeChanges == before + 1)
+    }
+
+    @Test func steppingTheLevelClampsAtBothEnds() throws {
+        let fixture = try makeFixture()
+        fixture.sample([.right: .claude])
+        fixture.view(.canvas)
+
+        fixture.store.stepCanvasLevel(1, forSession: fixture.session.id)
+        fixture.store.stepCanvasLevel(1, forSession: fixture.session.id)
+        #expect(fixture.session.canvas?.level == .event)
+        fixture.store.stepCanvasLevel(-5, forSession: fixture.session.id)
+        #expect(fixture.session.canvas?.level == .overview)
+        fixture.store.setCanvasLevel(.turn, forSession: fixture.session.id)
+        #expect(fixture.session.canvas?.level == .turn)
+    }
+
+    @Test func anObservedAgentExitReturnsToTheTerminal() throws {
+        let fixture = try makeFixture()
+        fixture.sample([.right: .claude])
+        fixture.view(.toggle)
+
+        fixture.sample([.right: nil])
+
+        #expect(fixture.session.canvas == nil)
+    }
+
+    @Test func aRestoredCanvasWaitsForTheFirstSample() throws {
+        let fixture = try makeFixture()
+        let restored = SessionCanvas(pane: fixture.right, level: .event, awaitingAgent: true)
+        fixture.session.canvas = restored
+
+        #expect(fixture.session.canvas == restored)
+        #expect(fixture.session.canvasPane == .right)
+    }
+
+    @Test func aRestoredCanvasClearsWhenTheFirstSampleFindsNoAgent() throws {
+        let fixture = try makeFixture()
+        fixture.session.canvas = SessionCanvas(pane: fixture.left, awaitingAgent: true)
+        #expect(fixture.session.runningAgent == nil)
+
+        fixture.sample([.left: nil], focused: .left)
+
+        #expect(fixture.session.canvas == nil)
+    }
+
+    @Test func aRestoredCanvasMovesToThePaneTheAgentIsSampledIn() throws {
+        let fixture = try makeFixture()
+        fixture.session.canvas = SessionCanvas(pane: fixture.left, level: .overview, awaitingAgent: true)
+
+        fixture.sample([.left: nil, .right: .claude])
+
+        #expect(fixture.session.canvas == SessionCanvas(pane: fixture.right, level: .overview, awaitingAgent: false))
+    }
+
+    @Test func theCanvasFollowsItsPaneThroughASwap() throws {
+        let fixture = try makeFixture()
+        fixture.sample([.right: .claude])
+        fixture.view(.canvas)
+
+        #expect(fixture.store.swapPanes(fixture.session.id) == nil)
+
+        #expect(fixture.session.canvasPane == .left)
+    }
+
+    @Test func promotionKeepsTheSurvivorsCanvas() throws {
+        let fixture = try makeFixture()
+        fixture.sample([.right: .claude])
+        fixture.view(.canvas)
+        let survivor = fixture.right
+
+        fixture.store.closePrimaryPane(fixture.session.id)
+
+        #expect(fixture.session.canvas?.pane == survivor)
+        #expect(fixture.session.canvasPane == .left)
+    }
+
+    @Test func closingTheCanvasPaneDropsTheCanvas() throws {
+        let split = try makeFixture()
+        split.sample([.right: .claude])
+        split.view(.canvas)
+        split.store.closeSplit(split.session.id)
+        #expect(split.session.canvas == nil)
+
+        let primary = try makeFixture()
+        primary.sample([.left: .claude], focused: .left)
+        primary.view(.canvas)
+        primary.store.closePrimaryPane(primary.session.id)
+        #expect(primary.session.canvas == nil)
+    }
+
+    @Test func theCanvasOwnsKeysOnlyWhenNothingCoversIt() throws {
+        let fixture = try makeFixture()
+        let session = fixture.session
+        fixture.sample([.right: .claude])
+        fixture.view(.canvas)
+        #expect(session.canvasOwnsKeys)
+        #expect(session.visibleCover == .focusedPane)
+
+        session.scratchActive = true
+        #expect(!session.canvasOwnsKeys)
+        #expect(session.visibleCover == nil)
+        session.scratchActive = false
+
+        #expect(fixture.store.openOverlay(session.id, command: "less"))
+        #expect(!session.canvasOwnsKeys)
+        #expect(session.visibleCover == .session)
+        fixture.store.closeOverlay(session.id)
+
+        #expect(fixture.store.openPaneOverlay(session.id, pane: .right, command: "htop") == nil)
+        #expect(!session.canvasOwnsKeys)
+        #expect(session.visibleCover == .focusedPane)
+        fixture.store.closePaneOverlay(session.id, pane: .right)
+
+        session.splitFocused = false
+        #expect(!session.canvasOwnsKeys)
+        #expect(session.visibleCover == nil)
+    }
+
+    @Test func theHiddenTerminalIsNeverAFocusTarget() throws {
+        let fixture = try makeFixture()
+        let session = fixture.session
+        fixture.sample([.right: .claude])
+        fixture.view(.canvas)
+
+        #expect(session.topmostSurface == nil)
+        #expect(session.focusTarget(wantSplit: true) == nil)
+        #expect(session.focusTarget(wantSplit: false) === session.surface)
+        #expect(session.onScreenSurface === session.splitSurface)
+
+        #expect(fixture.store.openPaneOverlay(session.id, pane: .right, command: "htop") == nil)
+        session.rightOverlaySurface = SpySurface(paneToken: "overlay-right")
+        #expect(session.topmostSurface === session.rightOverlaySurface)
+        #expect(session.focusTarget(wantSplit: true) === session.rightOverlaySurface)
+    }
+
+    @Test func aRemoteAgentFrameSettlesARestoredCanvas() throws {
+        let store = makeStore()
+        let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/tmp",
+                                                    remoteHost: "buildbox"))
+        store.toggleSplit(session.id)
+        let right = try #require(session.splitPaneIdentity)
+        store.bindRemote(RemoteBinding(remoteSessionID: "s1", daemonsByLocalPane: [:], presentationVersion: 1),
+                         forSession: session.id)
+        session.canvas = SessionCanvas(pane: session.paneIdentity, awaitingAgent: true)
+
+        store.applyRemoteAgent(PresentationAgent(name: "claude", pane: "right"), forSession: session.id)
+        #expect(session.canvas == SessionCanvas(pane: right))
+
+        store.applyRemoteAgent(nil, forSession: session.id)
+        #expect(session.canvas == nil)
+    }
+
+    @Test func aSampleWithoutTheCanvasPaneSettlesNothing() throws {
+        let fixture = try makeFixture()
+        let restored = SessionCanvas(pane: fixture.right, awaitingAgent: true)
+        fixture.session.canvas = restored
+
+        fixture.sample([:])
+        fixture.sample([.left: nil], focused: .left)
+
+        #expect(fixture.session.canvas == restored)
+    }
+}

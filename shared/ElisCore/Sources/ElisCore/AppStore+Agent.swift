@@ -22,6 +22,10 @@ extension AppStore {
         guard let session = session(withID: id) else { return }
         for sample in samples where sample.agent == nil && session.paneAgentCwd[sample.pane] != nil { session.paneAgentCwd[sample.pane] = nil }
         let pick = samples.first { $0.pane == focused && $0.agent != nil } ?? samples.first { $0.agent != nil }
+        // a pane whose surface is not realized yet is missing from the samples, which is no sample of it
+        if let canvasPane = session.canvasPane, samples.contains(where: { $0.pane.rawValue == canvasPane.rawValue }) {
+            settleCanvas(session, agent: pick?.agent, pane: pick?.pane)
+        }
         setRunningAgent(pick?.agent, pane: pick?.pane, forSession: id)
         guard let pick, let agent = pick.agent else { return }
         // only a new value replaces the old, so a session closed after claude exits still resumes it;
@@ -50,6 +54,7 @@ extension AppStore {
         let pane = agent.flatMap { StatusPane(rawValue: $0.pane) }.flatMap { $0 == .scratch ? nil : $0 }
         let known = launcher != nil && pane != nil
         let (newAgent, newPane) = known ? (launcher, pane) : (nil, nil)
+        settleCanvas(session, agent: newAgent, pane: newPane)
         guard session.runningAgent != newAgent || session.agentPane != newPane else { return }
         if session.runningAgent != newAgent { session.runningAgent = newAgent }
         session.agentPane = newPane

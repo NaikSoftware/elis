@@ -53,10 +53,11 @@ extension Session {
     /// visibleCover is the cover owning the keyboard now, nil for the terminal itself. It changes only when what
     /// the user types into changes: a hidden overlay closing or the other pane's overlay toggling leaves it alone,
     /// unless that overlay keeps the session cover out of sight, and so does a pane overlay under the scratch.
+    /// The agent canvas on the focused pane counts as `.focusedPane`.
     public var visibleCover: VisibleCover? {
         if coverOverlayVisible { return .session }
         if scratchActive { return nil }
-        return focusedOverlayPane == nil ? nil : .focusedPane
+        return focusedOverlayPane != nil || canvasOwnsKeys ? .focusedPane : nil
     }
 
     /// paneOverlayVisible says whether `pane` holds an overlay that covers it now.
