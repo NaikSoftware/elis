@@ -34,7 +34,7 @@ It connects to the computer over Wi‑Fi or LAN, and over Bluetooth.
 
 <p align="center">
   <img src="docs/screenshots/phone-sessions.png" width="270" alt="Sessions: an agent's question as answer buttons, and workspaces of agent sessions with their status">
-  <img src="docs/screenshots/phone-session.png" width="270" alt="A Claude Code session on the phone">
+  <img src="docs/screenshots/phone-session.png" width="270" alt="An Antigravity session in the terminal on the phone, its permission dialog as answer buttons">
 </p>
 
 - **Answer an agent from anywhere.** A permission prompt or a question shows as one-tap buttons.
