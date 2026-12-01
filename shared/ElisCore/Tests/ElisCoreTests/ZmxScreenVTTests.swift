@@ -25,6 +25,14 @@ struct ZmxScreenVTTests {
         #expect(!ZmxScreen(output: plain)!.grid.colours)
     }
 
+    @Test func plainInitRefusesStyledHeader() {
+        #expect(ZmxScreen(output: "7 45 40 0 0 1 1\n\u{1b}[0m❯ 1. Yes") == nil)
+    }
+
+    @Test func styledInitNeedsTrailingOne() {
+        #expect(ZmxScreen(styledOutput: "7 45 40 0 0 1 2\n❯ 1. Yes") == nil)
+    }
+
     @Test func styledRowWiderThanColumnsKeepsStyles() throws {
         let s = try #require(ZmxScreen(styledOutput: "1 3 1 0 0 0 1\n\u{1b}[31mabe\u{301}\u{1b}[0m"))
         let g = s.grid
