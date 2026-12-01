@@ -1,0 +1,108 @@
+# Agent Canvas Owner Round 3 Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Two canvas levels (Overview, Detail), slash commands in the canvas composer, and a sent prompt that shows at once.
+
+**Architecture:** ElisCore keeps the pure parts (level enum and decoding, the slash menu filter, the local-prompt
+reconcile); the app wires them into `PaneCanvasView`, `CanvasComposer` and `PaneCanvasModel`.
+
+**Tech Stack:** Swift 6, ElisCore (swift-testing), SwiftUI/AppKit in `macos/Elis`, `elisctlKit`.
+
+**Spec:** `docs/superpowers/specs/2026-12-02-agent-canvas-owner-round-3-design.md` (amends
+`docs/superpowers/specs/2026-11-30-agent-canvas-design.md`).
+
+## Global Constraints
+
+- Verbatim for every delegated agent: “never execute `elis`/`elisctl` against the default socket, never launch or quit the app, static reading only.”
+- An owner Debug instance runs from `macos/build/DerivedData`: implementers build with `-derivedDataPath build/DerivedData-impl` and never touch processes.
+- ElisCore imports no AppKit, SwiftUI or CoreGraphics. Files ≤1000 lines; `ControlServer.swift` and `AppStore.swift` stay line-neutral.
+- UI copy is English: `Overview`, `Detail`, `sending`, `queued`.
+- Wire values: `session.view --level overview|detail`; `turn` and `event` are accepted on input and mean `detail`; the
+  refusal for anything else stays `invalid canvas level`.
+- Hosted and UI tests for these views belong to mac plan Task 13; these tasks end with ElisCore tests and a build.
+- The phone is the reference for slash commands: `mobile/lib/chat/chat_composer.dart` (`slashMatches`, the menu, the
+  typed-command write) and `mobile/lib/chat/transcript.dart` (`SlashCommand`). Claude Code facts: a pasted bare
+  `/prefix` + Enter completes to the menu's match; a typed command runs as typed.
+- Commit after each task with the line `Claude-Session: https://claude.ai/code/session_018MUCCQenBCcC9gJ7wMpu1G`; never push.
+
+## Review Focus
+
+1. A canvas saved at `turn` restores as `detail`, never drops the canvas.
+2. The same prompt text sent twice in a row: two local blocks, each confirmed by its own transcript item.
+3. A slash menu with zero matches: no menu, Enter sends the typed text as a command.
+4. A send that fails after the paste (gate step 2): the local block does not stay as `sending` forever.
+5. A multi-line draft starting with `/`: sent as a message, not as a command.
+
+---
+
+### Task 1: Two levels
+
+**Files:** `shared/ElisCore/Sources/ElisCore/Canvas/SessionCanvas.swift`, `CanvasLayout.swift`, `CanvasBuilder.swift`
+(any `.turn`/`.event` level use), `ControlDispatcher+View.swift`, `elisctlKit/Session+View.swift`, the app's
+`PaneCanvasView.swift`, `PaneCanvasModel.swift`, `CanvasScrollView.swift`, `CanvasPromptBlock.swift`,
+`AppActions+Canvas.swift`, `AppActions+Palette.swift`, `elisApp+Menus.swift`, `SidebarOutlineView.swift`, and every
+test that names a level (grep `CanvasLevel`, `.turn`, `.event`, `"turn"`, `"event"` under the canvas and view code).
+
+**Interfaces:** Produces `CanvasLevel` with cases `overview, detail` (raw values `"overview"`, `"detail"`), a
+`Decodable` init that maps `"turn"` and `"event"` to `.detail`, and `CanvasLevel(argument:)` (or the existing parse
+site) accepting the same. Default level is `.detail`.
+
+- [ ] Write failing tests: `aSavedTurnLevelRestoresAsDetail` and `aSavedEventLevelRestoresAsDetail`
+  (SessionCanvasPersistenceTests); `sessionViewAcceptsTurnAndEventAsDetail` and an unknown level still answers
+  `invalid canvas level` (AppStoreViewTests or the dispatcher test); `elisctl session view --level` help lists
+  `overview|detail` (SessionViewCommandsTests).
+- [ ] Remove `turn`; rename `event` to `detail`. `detail` keeps today's `event` behavior (every block expanded,
+  `eventWidth` floor). Pinch steps between the two levels. The picker shows `Overview` and `Detail`.
+  Today's `turn`-only metrics (`leadWidth` floor, collapsed blocks) go if nothing else uses them.
+- [ ] `cd shared/ElisCore && swift test --skip HudHelperTests` (foreground, filter `✘|Test run with`); the app
+  builds into `build/DerivedData-impl`.
+- [ ] Commit `feat(mac): canvas levels are Overview and Detail`.
+
+### Task 2: A sent prompt shows at once
+
+**Files:** Create `shared/ElisCore/Sources/ElisCore/Canvas/CanvasLocalPrompts.swift` and its test file; modify
+`CanvasFeed.swift` (keep `commands` and `meta.queued` from pages), `CanvasBuilder.swift` or the model's block list
+(append local prompt blocks at the lead tail), `macos/Elis/Views/Canvas/PaneCanvasModel.swift` (`send`),
+`CanvasBlockViews.swift` (the `sending`/`queued` mark).
+
+**Interfaces:** Produces `struct CanvasLocalPrompt: Equatable, Sendable { id: String; text: String; sentAt: Date;
+state: State }` with `enum State { case sending, queued, failed }`, and
+`static func reconcile(_ local: [CanvasLocalPrompt], items: [ControlTranscriptItem], queued: [String]?, now: Date)
+-> [CanvasLocalPrompt]`.
+
+- [ ] Write failing tests in `CanvasLocalPromptsTests`: `aTranscriptPromptWithTheSameTextRemovesTheLocalOne`
+  (whitespace-normalized match, only prompt items that arrived after `sentAt`'s page);
+  `twoEqualTextsNeedTwoTranscriptItems`; `aQueuedTextReadsQueued`; `aSendingPromptFailsAfterThirtySeconds`
+  (30 s with no queue entry and no item → `failed`); `queuedStaysUntilItsItemArrives` (no timeout while queued).
+- [ ] Implement `reconcile`. `PaneCanvasModel.send` appends a `.sending` local prompt when the gate wrote the text
+  (success, or the paste-landed step 2) and removes it on a refusal before any write. Every feed revision runs
+  `reconcile`. Local prompts render as prompt blocks at the lead tail with a small `sending`/`queued`/`failed` mark.
+- [ ] Sending while Claude is busy works: if the gate refuses only because a turn is running, fix the precondition so a
+  visible empty input box suffices (Claude queues the message). Keep the dialog and paste-hint refusals.
+- [ ] ElisCore tests pass; the app builds into `build/DerivedData-impl`.
+- [ ] Commit `feat(mac): a sent canvas prompt shows at once, queued while Claude works`.
+
+### Task 3: Slash commands
+
+**Files:** Create `shared/ElisCore/Sources/ElisCore/Canvas/CanvasSlashMenu.swift` and its test; modify
+`PromptKeys.swift` (a typed command sequence), `macos/Elis/Views/Canvas/CanvasComposer.swift`,
+`PaneCanvasModel.swift`, and `AssistantComposer.swift` only if it needs a key hook for ↑/↓/Tab/Esc while a menu
+shows.
+
+**Interfaces:** Consumes `CanvasFeedState.commands: [ControlTranscriptCommand]` from Task 2. Produces
+`CanvasSlashMenu.matches(_ all: [ControlTranscriptCommand], typed: String) -> [ControlTranscriptCommand]` (prefix
+matches first, then substring, as the phone's `slashMatches`) and `PromptKeys.command(_ text: String) -> [PromptWrite]`
+(typed text, then Enter).
+
+- [ ] Write failing tests: `CanvasSlashMenuTests` (`aSlashOpensEveryCommand`, `prefixMatchesComeFirst`,
+  `whitespaceClosesTheMenu`, `noMatchGivesNoMenu`); `PromptKeysTests.aCommandIsTypedThenEntered`.
+- [ ] Implement. In the composer, `/` at the start of a draft with no whitespace shows the menu above the field with
+  each command's name and description; ↑/↓ move, Tab/Enter complete (Enter on a completed full name sends), Esc
+  closes; a click picks. `send` routes a one-line draft starting with `/` through `PromptKeys.command` and the gate; a
+  multi-line one is a message.
+- [ ] After a command whose `panel` is true is sent, switch the session to the terminal through the same seam as
+  `session.view terminal`.
+- [ ] The sent command shows as a local prompt (Task 2) until its `command` item arrives.
+- [ ] ElisCore tests pass; the app builds into `build/DerivedData-impl`.
+- [ ] Commit `feat(mac): canvas composer runs slash commands`.
