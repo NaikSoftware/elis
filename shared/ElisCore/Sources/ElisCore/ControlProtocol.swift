@@ -64,6 +64,7 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sessionText = "session.text"
     case sessionTranscript = "session.transcript"
     case sessionUpload = "session.upload"
+    case sessionFile = "session.file"
     case sessionGrid = "session.grid"
     case sessionScroll = "session.scroll"
     case sessionAttach = "session.attach"
@@ -879,6 +880,7 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var skipped: Int?
     public var assistant: ControlAssistantResult?
     public var upload: ControlUpload?
+    public var file: ControlFileRead?
 
     public init(id: String? = nil, tree: ControlTree? = nil, text: String? = nil,
                 windows: [ControlWindowNode]? = nil, exitCode: Int? = nil, count: Int? = nil,

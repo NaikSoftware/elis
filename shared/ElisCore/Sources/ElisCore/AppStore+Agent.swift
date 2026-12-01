@@ -77,6 +77,7 @@ extension Session {
               let id = agentSessionID ?? (agent == .antigravity ? "" : nil), resolved == agentPane
         else { return .failure(.noAdapter) }
         return .success(ControlTranscriptSource(claudeSessionID: id, pane: resolved,
-                                                claudeDirectory: agent == .claude ? claudeDirectory : antigravityDirectory, agent: agent))
+                                                claudeDirectory: agent == .claude ? claudeDirectory : antigravityDirectory, agent: agent,
+                                                cwd: paneAgentCwd[resolved] ?? cwd(for: resolved == .right ? .right : .left)))
     }
 }

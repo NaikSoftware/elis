@@ -292,12 +292,15 @@ public struct ControlTranscriptSource: Sendable, Equatable {
     public var pane: StatusPane
     public var claudeDirectory: String
     public var agent: SessionLauncher
+    /// The agent's working directory, which a relative `session.file` path is joined to.
+    public var cwd: String?
 
-    public init(claudeSessionID: String, pane: StatusPane, claudeDirectory: String, agent: SessionLauncher = .claude) {
+    public init(claudeSessionID: String, pane: StatusPane, claudeDirectory: String, agent: SessionLauncher = .claude, cwd: String? = nil) {
         self.claudeSessionID = claudeSessionID
         self.pane = pane
         self.claudeDirectory = claudeDirectory
         self.agent = agent
+        self.cwd = cwd
     }
 }
 
@@ -322,10 +325,21 @@ public struct ControlTranscriptRefusal: Error, Equatable {
 public enum TranscriptForward {
     /// words join each free value to its flag, so a value starting with `-` is never read as an option.
     public static func words(session: String, paneID: String?, pane: StatusPane?, arguments: ClaudeTranscriptArguments) -> [String] {
-        ["session", "transcript", "--target", session]
-            + (paneID.map { ["--pane-id=" + $0] } ?? pane.map { ["--pane", $0.rawValue] } ?? [])
+        ["session", "transcript", "--target", session] + paneWords(paneID: paneID, pane: pane)
             + (arguments.after.map { ["--after=\($0)"] } ?? []) + (arguments.before.map { ["--before=\($0)"] } ?? [])
             + (arguments.held.map { ["--transcript=" + $0] } ?? []) + ["--max-bytes=\(arguments.maxBytes)"]
             + (arguments.agent.map { ["--agent=" + $0] } ?? []) + (arguments.detail ? ["--detail"] : [])
+    }
+
+    static func paneWords(paneID: String?, pane: StatusPane?) -> [String] {
+        paneID.map { ["--pane-id=" + $0] } ?? pane.map { ["--pane", $0.rawValue] } ?? []
+    }
+}
+
+/// FileForward is a `session.file` read as the remote host's own `elisctl` arguments; the path follows `--`.
+public enum FileForward {
+    public static func words(session: String, paneID: String?, pane: StatusPane?, arguments: SessionFileArguments) -> [String] {
+        ["session", "file", "--target", session] + TranscriptForward.paneWords(paneID: paneID, pane: pane)
+            + (arguments.maxBytes.map { ["--max-bytes=\($0)"] } ?? []) + ["--", arguments.path]
     }
 }

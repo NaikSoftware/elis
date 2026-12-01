@@ -309,7 +309,7 @@ struct SocketClient {
         if let result = response.result, let items = result.items {
             return formatTranscript(result, items: items)
         }
-        if let text = response.result?.text {
+        if let text = response.result?.file.map(formatFile) ?? response.result?.text {
             return text
         }
         if let exitCode = response.result?.exitCode {

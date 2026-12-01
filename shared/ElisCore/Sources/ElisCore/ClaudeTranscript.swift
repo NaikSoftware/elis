@@ -91,6 +91,8 @@ public final class ClaudeTranscript: @unchecked Sendable {
         var journals: [String: (modified: Date, size: Int?, entries: [ClaudeTranscriptWorkflows.JournalEntry])] = [:]
         var workflowAgents: [String: ClaudeTranscriptWorkflows.AgentSnapshot] = [:]
         var workflowPhases: [String: (modified: Date?, size: Int?, phases: [ControlTranscriptWorkflowPhase])] = [:]
+        // shortcut: never evicted, one set per transcript file ever checked; bound it if a host reads many sessions
+        var mentions: [String: MentionScan] = [:]
         // least recently used first, keyed by keepsSidechains so an Agent fan-out never evicts a main transcript;
         // each index has its own lock so one session's first scan never stalls another's poll
         var indexes: [Bool: [(path: String, index: Locked<ClaudeTranscriptIndex>)]] = [:]
@@ -102,6 +104,13 @@ public final class ClaudeTranscript: @unchecked Sendable {
     private let now: @Sendable () -> Date
     private let cache = Locked(Cache())
     private let scanCount = Locked(0)
+
+    /// The paths a transcript file mentions in its whole lines before `offset`.
+    typealias MentionScan = (offset: Int, paths: Set<String>)
+
+    func mentionScan(_ file: String) -> MentionScan? { cache.withLock { $0.mentions[file] } }
+
+    func storeMentionScan(_ file: String, _ scan: MentionScan) { cache.withLock { $0.mentions[file] = scan } }
 
     /// How many indexes were built from scratch.
     var scans: Int { scanCount.withLock { $0 } }
@@ -334,7 +343,7 @@ public final class ClaudeTranscript: @unchecked Sendable {
         return false
     }
 
-    private func path(for id: String) -> String? {
+    func path(for id: String) -> String? {
         let fileManager = FileManager.default
         if let known = cache.withLock({ $0.paths[id] }), fileManager.fileExists(atPath: known) { return known }
         let now = now()
