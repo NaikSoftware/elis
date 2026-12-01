@@ -38,6 +38,11 @@ struct TestOutcomeTests {
         #expect(TestOutcome.parse(output: output, exitCode: 0)?.label == "9 ok")
     }
 
+    @Test func aSwiftTestingSummaryAfterAnEmptyXCTestOneWins() {
+        let output = "Executed 0 tests, with 0 failures (0 unexpected)\nTest run with 30 tests failed after 1 seconds with 3 issues."
+        #expect(TestOutcome.parse(output: output, exitCode: 1)?.label == "3 fail")
+    }
+
     @Test func withoutASummaryTheExitCodeDecides() {
         #expect(TestOutcome.parse(output: nil, exitCode: 0)?.label == "ok")
         #expect(TestOutcome.parse(output: "noise", exitCode: 1)?.label == "fail")

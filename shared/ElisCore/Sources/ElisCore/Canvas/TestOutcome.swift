@@ -31,32 +31,35 @@ public struct TestOutcome: Equatable, Sendable {
         return TestOutcome(ok: exitCode == 0)
     }
 
-    private static func fromSummary(_ output: String) -> TestOutcome? {
-        let lines = output.split(whereSeparator: \.isNewline)
-        func last(_ regex: Regex<AnyRegexOutput>) -> [Substring?]? {
-            for line in lines.reversed() {
-                if let match = try? regex.firstMatch(in: line) { return match.output.dropFirst().map(\.substring) }
-            }
-            return nil
-        }
-        func int(_ part: Substring?) -> Int? { part.flatMap { Int($0) } }
+    nonisolated(unsafe) private static let families = [xctest, swiftTesting, flutter, ctest, qt]
 
-        if let c = last(xctest), let n = int(c[0]), let m = int(c[1]) {
-            return TestOutcome(passed: max(n - m, 0), failed: m, ok: m == 0)
-        }
-        if let c = last(swiftTesting), let n = int(c[0]) {
-            let ok = c[1] == "passed"
-            return TestOutcome(passed: ok ? n : nil, failed: ok ? 0 : int(c[2]), ok: ok)
-        }
-        if let c = last(flutter), let n = int(c[0]) {
-            let ok = c[2] == "All tests passed"
-            return TestOutcome(passed: n, failed: ok ? 0 : int(c[1]), ok: ok)
-        }
-        if let c = last(ctest), let m = int(c[0]), let n = int(c[1]) {
-            return TestOutcome(passed: max(n - m, 0), failed: m, ok: m == 0)
-        }
-        if let c = last(qt), let p = int(c[0]), let f = int(c[1]) {
-            return TestOutcome(passed: p, failed: f, ok: f == 0)
+    private static func fromSummary(_ output: String) -> TestOutcome? {
+        func int(_ part: Substring?) -> Int? { part.flatMap { Int($0) } }
+        // One backward pass: swift test prints XCTest's zero line before swift-testing's real one.
+        for line in output.split(whereSeparator: \.isNewline).reversed() {
+            for (family, regex) in families.enumerated() {
+                guard let match = try? regex.firstMatch(in: line) else { continue }
+                let c = match.output.dropFirst().map(\.substring)
+                switch family {
+                case 0:
+                    guard let n = int(c[0]), let m = int(c[1]) else { continue }
+                    return TestOutcome(passed: max(n - m, 0), failed: m, ok: m == 0)
+                case 1:
+                    guard let n = int(c[0]) else { continue }
+                    let ok = c[1] == "passed"
+                    return TestOutcome(passed: ok ? n : nil, failed: ok ? 0 : int(c[2]), ok: ok)
+                case 2:
+                    guard let n = int(c[0]) else { continue }
+                    let ok = c[2] == "All tests passed"
+                    return TestOutcome(passed: n, failed: ok ? 0 : int(c[1]), ok: ok)
+                case 3:
+                    guard let m = int(c[0]), let n = int(c[1]) else { continue }
+                    return TestOutcome(passed: max(n - m, 0), failed: m, ok: m == 0)
+                default:
+                    guard let p = int(c[0]), let f = int(c[1]) else { continue }
+                    return TestOutcome(passed: p, failed: f, ok: f == 0)
+                }
+            }
         }
         return nil
     }

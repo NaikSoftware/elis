@@ -6,13 +6,13 @@ public enum BashAction: String, Sendable, CaseIterable {
 
     /// A command's class is the highest-priority class any of its segments has.
     public static func classify(_ command: String) -> BashAction {
+        let chars = Array(command)
         var best = BashAction.other
         var words: [String] = []
         var word = ""
         var inWord = false
         var quote: Character?
-        var escaped = false
-        var previous: Character = " "
+        var heredocs: [Heredoc] = []
 
         func endWord() {
             if inWord { words.append(word) }
@@ -26,26 +26,107 @@ public enum BashAction: String, Sendable, CaseIterable {
             words.removeAll(keepingCapacity: true)
         }
 
-        for ch in command {
-            defer { previous = ch }
-            if escaped { escaped = false; word.append(ch); continue }
+        var i = 0
+        while i < chars.count {
+            let ch = chars[i]
+            defer { i += 1 }
             if let open = quote {
-                if ch == open { quote = nil } else { word.append(ch) }
+                if ch == "\\", open == "\"", i + 1 < chars.count {
+                    word.append(chars[i + 1])
+                    i += 1
+                } else if ch == open {
+                    quote = nil
+                } else {
+                    word.append(ch)
+                }
                 continue
             }
             switch ch {
-            case "\\": escaped = true; inWord = true
+            case "\\":
+                guard i + 1 < chars.count else { break }
+                if chars[i + 1] == "\n" {
+                    endWord()
+                } else {
+                    word.append(chars[i + 1])
+                    inWord = true
+                }
+                i += 1
             case "'", "\"": quote = ch; inWord = true
             case " ", "\t": endWord()
-            case ";", "\n": endSegment()
+            case ";": endSegment()
+            case "\n":
+                endSegment()
+                if !heredocs.isEmpty {
+                    i = skipBodies(chars, from: i + 1, heredocs) - 1
+                    heredocs.removeAll()
+                }
+            case "<" where i + 1 < chars.count && chars[i + 1] == "<":
+                endWord()
+                if i + 2 < chars.count, chars[i + 2] == "<" {
+                    i += 2
+                } else {
+                    let (heredoc, last) = readHeredoc(chars, from: i + 2)
+                    if let heredoc { heredocs.append(heredoc) }
+                    i = last
+                }
             case "&", "|":
-                if previous == ch { continue }
+                if i > 0, chars[i - 1] == ch { break }
                 endSegment()
             default: word.append(ch); inWord = true
             }
         }
         endSegment()
         return best
+    }
+
+    private struct Heredoc {
+        var delimiter: String
+        var stripTabs: Bool
+    }
+
+    /// Reads the delimiter after `<<` and returns the index of its last character.
+    private static func readHeredoc(_ chars: [Character], from start: Int) -> (Heredoc?, Int) {
+        var j = start
+        var stripTabs = false
+        if j < chars.count, chars[j] == "-" { stripTabs = true; j += 1 }
+        while j < chars.count, chars[j] == " " || chars[j] == "\t" { j += 1 }
+        var delimiter = ""
+        while j < chars.count, !" \t\n;&|<>".contains(chars[j]) {
+            if chars[j] != "'", chars[j] != "\"", chars[j] != "\\" { delimiter.append(chars[j]) }
+            j += 1
+        }
+        return (delimiter.isEmpty ? nil : Heredoc(delimiter: delimiter, stripTabs: stripTabs), j - 1)
+    }
+
+    private static func skipBodies(_ chars: [Character], from start: Int, _ heredocs: [Heredoc]) -> Int {
+        var p = start
+        for heredoc in heredocs {
+            while p < chars.count {
+                var eol = p
+                while eol < chars.count, chars[eol] != "\n" { eol += 1 }
+                var line = chars[p..<eol][...]
+                if heredoc.stripTabs { line = line.drop { $0 == "\t" } }
+                p = eol + 1
+                if String(line) == heredoc.delimiter { break }
+            }
+        }
+        return min(p, chars.count)
+    }
+
+    /// The words that are not flags, with the values of `valueFlags` dropped.
+    private static func positional(_ args: ArraySlice<String>, valueFlags: Set<String> = []) -> [String] {
+        var result: [String] = []
+        var skip = false
+        for arg in args {
+            if skip {
+                skip = false
+            } else if valueFlags.contains(arg) {
+                skip = true
+            } else if !arg.hasPrefix("-") {
+                result.append(arg)
+            }
+        }
+        return result
     }
 
     private static let priority: [BashAction] = [.test, .build, .lint, .gitWrite, .run, .gitRead, .search, .other]
@@ -69,6 +150,12 @@ public enum BashAction: String, Sendable, CaseIterable {
         return !(name.first?.isNumber ?? true) && name.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
     }
 
+    private static func makeAction(_ args: ArraySlice<String>) -> BashAction {
+        let targets = positional(args, valueFlags: ["-C", "-f", "-j"]).filter { !$0.contains("=") }
+        let found = targets.map { $0 == "test" || $0 == "test-app" ? BashAction.test : $0 == "lint" ? .lint : .build }
+        return found.min { $0.rank < $1.rank } ?? .build
+    }
+
     private static func classify(segment words: [String]) -> BashAction {
         var i = 0
         while i < words.count {
@@ -83,8 +170,11 @@ public enum BashAction: String, Sendable, CaseIterable {
         guard i < words.count else { return .other }
         let program = words[i]
         let args = words[(i + 1)...]
-        let sub = args.first { !$0.hasPrefix("-") }
-        let next = args.dropFirst().first
+        let valueFlags: Set<String> = program == "git" ? ["-C", "-c", "--git-dir", "--work-tree"]
+            : program == "gh" ? ["-R", "--repo"] : []
+        let pos = positional(args, valueFlags: valueFlags)
+        let sub = pos.first
+        let next = pos.dropFirst().first
 
         if program.contains("/") {
             switch program.split(separator: "/").last {
@@ -96,7 +186,7 @@ public enum BashAction: String, Sendable, CaseIterable {
         switch program {
         case "swift": return sub == "test" ? .test : sub == "build" ? .build : .other
         case "xcodebuild": return args.contains("test") ? .test : .build
-        case "make": return sub == "test" || sub == "test-app" ? .test : sub == "lint" ? .lint : .build
+        case "make": return makeAction(args)
         case "ctest", "pytest": return .test
         case "xcodegen", "cmake": return .build
         case "swiftlint", "shellcheck", "eslint", "swift-format": return .lint
