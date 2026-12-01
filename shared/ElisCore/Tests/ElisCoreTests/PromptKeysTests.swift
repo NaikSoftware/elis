@@ -1,0 +1,65 @@
+@testable import ElisCore
+import Testing
+
+struct PromptKeysTests {
+    @Test func stepsMatchThePhone() throws {
+        let v = try ScreenVectors.load()
+        let grids = try Dictionary(uniqueKeysWithValues: v.grids.map { ($0.name, try ScreenVectors.grid($0)) })
+        for a in v.answers {
+            let start = try #require(grids[a.grid])
+            let call = try ScreenVectors.pending(a.call, in: v)
+            let m = try #require(PromptMatch.match(PromptDialog.read(start), pending: [call]), "\(a.grid)")
+            let label = "\(a.grid) \(a.answer)"
+            guard let steps = try? PromptKeys.steps(m, answer: a.answer.value) else { #expect(a.error, "\(label)"); continue }
+            #expect(!a.error, "\(label)")
+            #expect(steps.map(\.write) == a.writes.map(\.value), "\(label)")
+            let probes = v.probes(for: a.grid).map { grids[$0]! }
+            for (i, step) in steps.enumerated() {
+                #expect(String(probes.map { step.ready($0) ? "1" : "0" }) == a.ready[i], "\(label) ready \(i)")
+                #expect(String(probes.map { step.done($0) ? "1" : "0" }) == a.done[i], "\(label) done \(i)")
+            }
+        }
+    }
+
+    @Test func secondTapRows() {
+        #expect(!PromptKeys.needsSecondTap(.permission, label: "Yes"))
+        #expect(PromptKeys.needsSecondTap(.permission, label: "Yes, and don't ask again for ls commands"))
+        #expect(!PromptKeys.needsSecondTap(.plan, label: "Tell Claude what to change"))
+        #expect(!PromptKeys.needsSecondTap(.ask, label: "anything"))
+    }
+
+    @Test func keySequences() {
+        #expect(PromptKey.allCases.map(\.xterm) == ["\u{1B}", "\t", "\r", "\u{1B}[A", "\u{1B}[B", "\u{1B}[C"])
+    }
+}
+
+extension Vectors {
+    /// Task 1's probe rule: every grid whose name ends with the start grid's `-<width>` suffix, in `grids` order.
+    func probes(for grid: String) -> [String] {
+        let suffix = grid.split(separator: "-").last.map { "-\($0)" } ?? grid
+        return grids.map(\.name).filter { $0.hasSuffix(suffix) }
+    }
+}
+
+extension Vectors.AnswerSpec {
+    var value: PromptAnswer {
+        switch kind {
+        case "ask": .ask((questions ?? []).map { PromptQuestionAnswer(labels: $0.labels, other: $0.other, notes: $0.notes) })
+        case "discuss": .discuss
+        case "cancel": .cancel
+        case "option": .option(label ?? "")
+        case "note": .note(yes: yes ?? false, text: text ?? "")
+        case "planChange": .planChange(text ?? "")
+        default: preconditionFailure("unknown answer kind \(kind)")
+        }
+    }
+}
+
+extension Vectors.Write {
+    var value: PromptWrite {
+        if let text { return .text(text) }
+        if let paste { return .paste(paste) }
+        guard let key, let k = PromptKey(rawValue: key) else { preconditionFailure("bad write \(self)") }
+        return .key(k)
+    }
+}
