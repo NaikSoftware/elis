@@ -20,16 +20,18 @@ struct PaneCanvasView: View {
         VStack(spacing: 0) {
             header
             Rectangle().fill(foreground.opacity(0.10)).frame(height: 1)
-            if session.canvas?.awaitingAgent != false || model.feed.state.items.isEmpty {
-                Text("waiting for the agent")
-                    .foregroundStyle(foreground.opacity(0.55))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .accessibilityIdentifier("canvas-empty")
+            if session.canvas?.awaitingAgent != false {
+                empty("waiting for the agent")
             } else {
-                HStack(spacing: 0) {
-                    CanvasScrollView(model: model, revision: model.revision, foreground: foreground, zoom: zoom, onClick: onClick)
-                        .accessibilityIdentifier("canvas-scroll")
-                    CanvasOrbit(model: model)
+                // a fresh Claude writes no transcript until its first message, which the composer below sends
+                if model.feed.state.items.isEmpty {
+                    empty("no messages yet")
+                } else {
+                    HStack(spacing: 0) {
+                        CanvasScrollView(model: model, revision: model.revision, foreground: foreground, zoom: zoom, onClick: onClick)
+                            .accessibilityIdentifier("canvas-scroll")
+                        CanvasOrbit(model: model)
+                    }
                 }
                 CanvasPromptBlock(model: model, session: session, store: store, foreground: foreground)
                 CanvasComposer(model: model, session: session, store: store, foreground: foreground)
@@ -47,6 +49,13 @@ struct PaneCanvasView: View {
         }
         .onChange(of: model.feed.agentItems) { model.rebuild(level: level) }
         .accessibilityIdentifier("agent-canvas")
+    }
+
+    private func empty(_ text: String) -> some View {
+        Text(text)
+            .foregroundStyle(foreground.opacity(0.55))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityIdentifier("canvas-empty")
     }
 
     private var header: some View {

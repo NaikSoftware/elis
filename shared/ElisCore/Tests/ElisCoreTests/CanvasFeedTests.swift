@@ -178,6 +178,13 @@ struct CanvasFeedTests {
         #expect(state.notice == nil)
     }
 
+    @Test func aTranscriptNotYetWrittenIsNoNotice() {
+        var state = CanvasFeedState()
+        state.apply(failure("transcript not found"))
+        #expect(state.notice == nil)
+        #expect(state.items.isEmpty)
+    }
+
     @Test func theFollowingRequestCarriesAfterHeldAndDetailed() {
         var state = CanvasFeedState()
         #expect(state.request(session: "s", paneID: "p", earlier: false).args?.after == nil)

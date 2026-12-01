@@ -32,7 +32,8 @@ public struct CanvasFeedState: Equatable, Sendable {
                 tooOld = error
                 if detailed { (detailed, held, next, start) = (false, nil, nil, nil) }
             }
-            notice = error
+            // a fresh Claude has no file until its first message: an empty transcript, not a fault
+            notice = error == ClaudeTranscriptError.notFound.description ? tooOld : error
             return
         }
         notice = tooOld
