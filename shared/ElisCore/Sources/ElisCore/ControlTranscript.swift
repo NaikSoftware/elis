@@ -37,6 +37,15 @@ public struct ControlTranscriptItem: Codable, Sendable, Equatable {
     public var from: String?
     public var summary: String?
     public var status: String?
+    public var doneTime: String?
+    public var command: String?
+    public var background: Bool?
+    public var taskId: String?
+    public var denial: String?
+    public var decisionSource: String?
+    public var messageCount: Int?
+    public var agentId: String?
+    public var runId: String?
 
     public init(kind: String, uuid: String, at: Int, time: String? = nil) {
         self.kind = kind

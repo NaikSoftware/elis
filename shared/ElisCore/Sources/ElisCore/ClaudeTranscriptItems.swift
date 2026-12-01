@@ -132,7 +132,7 @@ enum ClaudeTranscriptItems {
                 var item = item("thinking")
                 item.durationMs = record["thinkingDurationMs"] as? Int
                 return item
-            case "tool_use": return toolItem(block, result: result, spilled: spilled)
+            case "tool_use": return toolItem(block, result: result, spilled: spilled, callTime: record["timestamp"] as? String)
             default: return nil
             }
         }
@@ -151,6 +151,11 @@ enum ClaudeTranscriptItems {
             var notice = item("notice", text: content)
             notice.level = record["level"] as? String
             return [notice]
+        case "turn_duration":
+            var turn = item("turn")
+            turn.durationMs = record["durationMs"] as? Int
+            turn.messageCount = record["messageCount"] as? Int
+            return [turn]
         case "stop_hook_summary":
             let errors = record["hookErrors"] as? [String] ?? []
             return errors.isEmpty ? [] : [item("hook", text: errors.joined(separator: "\n"))]
@@ -179,7 +184,8 @@ enum ClaudeTranscriptItems {
 
     // MARK: - Tools
 
-    private static func toolItem(_ block: [String: Any], result: [String: Any]?, spilled: (String) -> Data?) -> ControlTranscriptItem {
+    private static func toolItem(_ block: [String: Any], result: [String: Any]?, spilled: (String) -> Data?,
+                                 callTime: String?) -> ControlTranscriptItem {
         let id = block["id"] as? String ?? ""
         let name = block["name"] as? String ?? ""
         let input = block["input"] as? [String: Any] ?? [:]
@@ -193,11 +199,17 @@ enum ClaudeTranscriptItems {
             tool.agentType = input["subagent_type"] as? String
             tool.agentName = input["name"] as? String
         }
+        var commandCut = false
+        if name == "Bash", let command = input["command"] as? String {
+            (tool.command, commandCut) = clip(command, clipBytes)
+        }
+        if input["run_in_background"] as? Bool == true { tool.background = true }
         let resultBlocks = (result?["message"] as? [String: Any])?["content"] as? [[String: Any]] ?? []
         guard let answer = resultBlocks.first(where: { $0["type"] as? String == "tool_result" && $0["tool_use_id"] as? String == id })
         else {
             tool.running = true
             tool.mark = "running"
+            if commandCut { tool.clipped = true }
             return tool
         }
         let isError = answer["is_error"] as? Bool == true
@@ -210,13 +222,25 @@ enum ClaudeTranscriptItems {
         }
         let (output, cut) = clip(text, clipBytes)
         tool.output = output
-        tool.clipped = clipped || cut ? true : nil
+        tool.clipped = clipped || cut || commandCut ? true : nil
         if isError {
             tool.isError = true
             if text.hasPrefix(rejectionPrefix) { tool.rejected = true }
         }
         tool.exitCode = exitCode(text)
-        applyChange(result?["toolUseResult"] as? [String: Any], to: &tool)
+        tool.doneTime = result?["timestamp"] as? String
+        let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        if let start = callTime.flatMap({ try? format.parse($0) }), let end = tool.doneTime.flatMap({ try? format.parse($0) }),
+           end >= start {
+            tool.durationMs = Int((end.timeIntervalSince(start) * 1000).rounded())
+        }
+        tool.denial = result?["toolDenialKind"] as? String
+        tool.decisionSource = (result?["permissionDecision"] as? [String: Any])?["source"] as? String
+        let change = result?["toolUseResult"] as? [String: Any]
+        tool.taskId = change?["backgroundTaskId"] as? String
+        if name == "Agent" || name == "Task" { tool.agentId = change?["agentId"] as? String }
+        if name == "Workflow" { tool.runId = change?["runId"] as? String }
+        applyChange(change, to: &tool)
         if tool.mark == nil || isError { tool.mark = mark(name: name, isError: isError, exitCode: tool.exitCode) }
         return tool
     }
@@ -325,7 +349,7 @@ enum ClaudeTranscriptItems {
                 continue
             }
             let excess = size - itemCap
-            let fields: [WritableKeyPath<ControlTranscriptItem, String?>] = [\.text, \.output, \.arg, \.args]
+            let fields: [WritableKeyPath<ControlTranscriptItem, String?>] = [\.text, \.output, \.arg, \.args, \.command]
             guard let longest = fields.max(by: { (item[keyPath: $0]?.utf8.count ?? 0) < (item[keyPath: $1]?.utf8.count ?? 0) }),
                   let value = item[keyPath: longest], !value.isEmpty
             else {
