@@ -13,6 +13,8 @@ struct PaneCanvasView: View {
     var onClick: (() -> Void)?
 
     private var level: CanvasLevel { session.canvas?.level ?? .turn }
+    /// The canvas text scale is the page zoom ⌘+/⌘− and `font.*` step, which `canvas.zoom` reports.
+    private var zoom: Double { HtmlOverlayRegistry.shared.zoom }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,8 +27,7 @@ struct PaneCanvasView: View {
                     .accessibilityIdentifier("canvas-empty")
             } else {
                 HStack(spacing: 0) {
-                    CanvasScrollView(model: model, revision: model.revision, foreground: foreground, zoom: CanvasRegistry.shared.zoom,
-                                     onClick: onClick)
+                    CanvasScrollView(model: model, revision: model.revision, foreground: foreground, zoom: zoom, onClick: onClick)
                         .accessibilityIdentifier("canvas-scroll")
                     CanvasOrbit(model: model)
                 }
@@ -34,10 +35,11 @@ struct PaneCanvasView: View {
                 CanvasNowStrip(model: model)
             }
         }
+        .environment(\.canvasScale, zoom)
         .foregroundStyle(foreground)
         // opaque and hit-testable, so no click reaches the hidden terminal beneath
         .background { ZStack { background; CanvasKeySink(model: model, session: session, onClick: onClick) } }
-        .onChange(of: CanvasRebuildKey(revision: model.feed.state.revision, level: level), initial: true) {
+        .onChange(of: CanvasRebuildKey(revision: model.feed.state.revision, level: level, zoom: zoom), initial: true) {
             model.store = store
             model.rebuild(level: level)
         }
@@ -53,7 +55,7 @@ struct PaneCanvasView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 8)
-                if let replay = model.replay { CanvasReplayControl(model: model, replay: replay) }
+                if model.replay != nil { CanvasReplayControl(model: model) }
                 Picker("Level", selection: Binding(get: { level }, set: { model.setLevel($0, anchor: nil) })) {
                     Text("Overview").tag(CanvasLevel.overview)
                     Text("Turn").tag(CanvasLevel.turn)
@@ -77,12 +79,14 @@ struct PaneCanvasView: View {
         .padding(.vertical, 8)
     }
 
-    /// The pinned blocks, one capsule each; a click scrolls back to the block.
+    /// The pinned blocks, one capsule each; a click shows the block, and one a replay has not reached yet is disabled.
     private var shelf: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        // `shows` reads the block index, which changes with each rebuild
+        _ = model.revision
+        return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(model.pins) { pin in
-                    Button { model.scroll(toBlock: pin.id) } label: {
+                    Button { model.reveal(pin.id) } label: {
                         Label { Text(verbatim: pin.title).lineLimit(1).truncationMode(.tail) } icon: { Image(systemName: "pin.fill") }
                             .font(.system(size: 11))
                             .frame(maxWidth: 220)
@@ -91,6 +95,7 @@ struct PaneCanvasView: View {
                             .background(foreground.opacity(0.10), in: Capsule())
                     }
                     .buttonStyle(.plain)
+                    .disabled(!model.shows(pin.id))
                     .accessibilityIdentifier("canvas-pin-shelf-\(pin.id)")
                 }
             }
@@ -102,10 +107,10 @@ struct PaneCanvasView: View {
 /// The header's replay control while a replay runs: the speed and ■. It drives the replay clock, paused off screen.
 private struct CanvasReplayControl: View {
     let model: PaneCanvasModel
-    let replay: CanvasReplay
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let replay = model.replay ?? CanvasReplay(from: 0, speed: 1)
         TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 30, paused: !model.onScreen)) { context in
             HStack(spacing: 6) {
                 Text(verbatim: "replay \(replay.from) ▶").font(.system(size: 11)).opacity(0.7)
@@ -131,6 +136,7 @@ private struct CanvasReplayControl: View {
 private struct CanvasRebuildKey: Equatable {
     let revision: Int
     let level: CanvasLevel
+    let zoom: Double
 }
 
 /// CanvasKeySink is the canvas's first responder until the composer exists, so the hidden terminal never keeps it.

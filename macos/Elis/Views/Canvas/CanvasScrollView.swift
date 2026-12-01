@@ -8,7 +8,7 @@ struct CanvasScrollView: NSViewRepresentable {
     /// `model.revision`, passed in so a rebuild reaches `updateNSView` without observation tracking.
     let revision: Int
     let foreground: Color
-    /// The text scale, applied as the scroller's magnification so every hosted view, markdown included, scales alike.
+    /// The text scale every hosted element draws at; the layout is already laid out for it.
     let zoom: Double
     var onClick: (() -> Void)?
 
@@ -18,9 +18,8 @@ struct CanvasScrollView: NSViewRepresentable {
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
-        // a pinch steps the level, so the user never magnifies; only `zoom` sets the magnification
+        // a pinch steps the level, never magnifies
         scroll.allowsMagnification = false
-        (scroll.minMagnification, scroll.maxMagnification) = (0.25, 4)
         let document = CanvasDocumentView(model: model)
         scroll.documentView = document
         // a recognizer sees clicks the hosted blocks handle themselves, which a mouseDown override would not
@@ -33,9 +32,8 @@ struct CanvasScrollView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context _: Context) {
         guard let document = scroll.documentView as? CanvasDocumentView else { return }
-        if abs(scroll.magnification - zoom) > 0.001 { scroll.magnification = zoom }
         document.onClick = onClick
-        document.style = CanvasStyle(foreground: foreground, scheme: GhosttyApp.shared.terminalThemeIsDark ? .dark : .light)
+        document.style = CanvasStyle(foreground: foreground, scheme: GhosttyApp.shared.terminalThemeIsDark ? .dark : .light, scale: zoom)
         document.model = model
         document.update()
     }
@@ -45,6 +43,30 @@ struct CanvasScrollView: NSViewRepresentable {
 struct CanvasStyle: Equatable {
     var foreground: Color
     var scheme: ColorScheme
+    /// The text scale, the page zoom `⌘+`/`⌘−` step.
+    var scale = 1.0
+}
+
+extension EnvironmentValues {
+    @Entry var canvasScale = 1.0
+}
+
+extension View {
+    /// canvasFont is the system font at `size` times the canvas text scale.
+    func canvasFont(_ size: Double, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
+        modifier(CanvasFont(size: size, weight: weight, design: design))
+    }
+}
+
+private struct CanvasFont: ViewModifier {
+    let size: Double
+    let weight: Font.Weight
+    let design: Font.Design
+    @Environment(\.canvasScale) private var scale
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: size * scale, weight: weight, design: design))
+    }
 }
 
 /// CanvasDocumentView is the flipped document: it holds one `NSHostingView` per element within 600 pt of the viewport
@@ -80,6 +102,8 @@ final class CanvasDocumentView: NSView {
     private var laneHeaders: [String: NSHostingView<CanvasLaneHeader>] = [:]
     /// Set once a pinch has stepped the level, so one gesture steps it once.
     private var pinchStepped = false
+    /// Arrived blocks mounted by this update, faded once it has scrolled.
+    private var arriving: [NSView] = []
 
     /// The visible rect in layout coordinates.
     var viewport: CGRect { visibleRect.offsetBy(dx: -Self.inset, dy: -Self.inset) }
@@ -160,12 +184,29 @@ final class CanvasDocumentView: NSView {
         reconcile(visible: visibleRect)
         placeLaneHeaders()
         (stale, restyle) = ([], false)
-        if let level, let top = model.layout.y(ofTurn: level.turn) {
+        if let pinned = model.takePendingScroll(), model.layout.frame(of: .block(pinned)) != nil {
+            scroll(toBlock: pinned)
+        } else if let level, let top = model.layout.y(ofTurn: level.turn) {
             scroll(NSPoint(x: visibleRect.minX, y: max(0, top + Self.inset - level.offset)))
         } else if bottom {
             scrollToBottom()
         } else if let (element, was) = anchor, let now = model.layout.frame(of: element), abs(now.y + Self.inset - was) > 0.5 {
             scroll(NSPoint(x: visibleRect.minX, y: max(0, visibleRect.minY + now.y + Self.inset - was)))
+        }
+        fadeArrivals()
+    }
+
+    /// fadeArrivals fades in the arrived blocks the viewport shows once the update has scrolled; one off screen, or
+    /// mounted later by a scroll, appears still.
+    private func fadeArrivals() {
+        defer { (arriving, model.arrived) = ([], []) }
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        for host in arriving where host.superview === self && host.frame.intersects(visibleRect) {
+            host.alphaValue = 0
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.3
+                host.animator().alphaValue = 1
+            }
         }
     }
 
@@ -196,19 +237,17 @@ final class CanvasDocumentView: NSView {
     }
 
     /// placeRails draws the rails near the viewport in one view spanning their columns, never the document's height.
-    /// At overview the rows' gantt shows the agents instead.
     private func placeRails(_ ids: [String], _ layout: CanvasLayout, visible: CGRect) {
-        let frames = model.level == .overview ? [] : ids.compactMap { id in layout.frame(of: .rail(id)).map { (id, $0) } }
+        let frames = ids.compactMap { id in layout.frame(of: .rail(id)).map { (id, $0) } }
         guard let left = frames.map(\.1.x).min(), let right = frames.map(\.1.maxX).max() else {
             rails?.isHidden = true
             return
         }
         let band = CGRect(x: left + Self.inset, y: max(0, visible.minY - Self.margin), width: right - left, height: visible.height + 2 * Self.margin)
-        let now = model.replay?.clock ?? Date()
         let draws = frames.compactMap { id, frame in
             model.model.rails.first { $0.id == id }.map { rail in
                 CanvasRailDraw(rail: rail, frame: CGRect(x: frame.x + Self.inset - band.minX, y: frame.y + Self.inset - band.minY,
-                                                         width: frame.width, height: frame.height), now: now)
+                                                         width: frame.width, height: frame.height))
             }
         }
         let root = CanvasRails(rails: draws, model: model, style: style)
@@ -225,19 +264,16 @@ final class CanvasDocumentView: NSView {
         }
     }
 
-    /// placeLaneHeaders puts ⊟ and the agent's name above each expanded lane, which starts where its rail does.
+    /// placeLaneHeaders puts ⊟ and the agent's name in the header row the layout keeps atop each expanded lane.
     private func placeLaneHeaders() {
-        let lanes = model.level == .overview ? [] : model.lanes
-        for (id, view) in laneHeaders where !lanes.contains(id) {
+        let frames = model.lanes.compactMap { id in model.layout.laneFrame(id).map { (id, $0) } }
+        for (id, view) in laneHeaders where !frames.contains(where: { $0.0 == id }) {
             view.removeFromSuperview()
             laneHeaders[id] = nil
         }
-        let metrics = CanvasMetrics()
-        let lead = model.level == .event ? metrics.eventWidth : metrics.leadWidth
-        for (index, id) in lanes.enumerated() {
-            guard let rail = model.layout.frame(of: .rail(id)), let name = model.model.rails.first(where: { $0.id == id })?.name else { continue }
-            let x = lead + metrics.gap + Double(index) * (metrics.agentWidth + metrics.gap)
-            let rect = CGRect(x: x + Self.inset, y: max(0, rail.y + Self.inset - 18), width: metrics.agentWidth, height: 16)
+        for (id, lane) in frames {
+            guard let name = model.model.rails.first(where: { $0.id == id })?.name else { continue }
+            let rect = CGRect(x: lane.x + Self.inset, y: lane.y + Self.inset, width: lane.width, height: model.metrics.laneHeader - 2)
             let root = CanvasLaneHeader(name: name, style: style) { [weak model] in model?.collapseLane(id) }
             if let host = laneHeaders[id] {
                 host.rootView = root
@@ -255,8 +291,10 @@ final class CanvasDocumentView: NSView {
     private func place(_ element: CanvasElement, _ layout: CanvasLayout) {
         guard let frame = layout.frame(of: element) else { return }
         var rect = CGRect(x: frame.x + Self.inset, y: frame.y + Self.inset, width: frame.width, height: frame.height)
-        // an overview row spans the viewport, so its gantt sits at the right edge
-        if case .overviewRow = element { rect.size.width = max(rect.width, bounds.width - 2 * Self.inset) }
+        // an overview row spans the viewport, its gantt at the right edge, or stops where the rails begin
+        if case .overviewRow = element {
+            rect.size.width = model.model.rails.isEmpty ? max(rect.width, bounds.width - 2 * Self.inset) : layout.railsLeft - model.metrics.gap
+        }
         let view = mounted[element]
         if let view, view.frame != rect { view.frame = rect }
         if view != nil, !stale.contains(element) { return }
@@ -277,13 +315,7 @@ final class CanvasDocumentView: NSView {
         host.frame = rect
         addSubview(host, positioned: .below, relativeTo: rails)
         mounted[element] = host
-        if case .block(let id) = element, model.arrived.remove(id) != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            host.alphaValue = 0
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.3
-                host.animator().alphaValue = 1
-            }
-        }
+        if case .block(let id) = element, model.arrived.contains(id) { arriving.append(host) }
     }
 
     // Heights arrive from SwiftUI's layout pass; applying them there would move views mid-layout.

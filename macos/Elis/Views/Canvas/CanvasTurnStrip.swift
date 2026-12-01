@@ -23,7 +23,7 @@ struct CanvasTurnStrip: View {
                 .accessibilityLabel(Self.parts(turn).map(\.text).joined(separator: ", "))
                 .accessibilityIdentifier("canvas-strip-\(turn.id)")
         }
-        .font(.system(size: 11, design: .monospaced))
+        .canvasFont(11, design: .monospaced)
         .lineLimit(1)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .overlay(alignment: .bottom) { Rectangle().fill(Color.secondary.opacity(0.25)).frame(height: 1) }

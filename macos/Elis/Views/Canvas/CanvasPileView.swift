@@ -30,7 +30,7 @@ struct CanvasPileView: View {
                 CanvasFlow(spacing: 2) {
                     ForEach(chips.prefix(cap)) { CanvasChipView(chip: $0) }
                     if chips.count > cap {
-                        Text(verbatim: "+\(chips.count - cap)").font(.system(size: 10)).opacity(0.7)
+                        Text(verbatim: "+\(chips.count - cap)").canvasFont(10).opacity(0.7)
                     }
                 }
                 .contentShape(Rectangle())
@@ -43,16 +43,16 @@ struct CanvasPileView: View {
     private func row(_ call: CanvasCall) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             CanvasChipView(chip: call.chip)
-            Text(verbatim: call.chip.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+            Text(verbatim: call.chip.name).canvasFont(11, weight: .semibold).lineLimit(1)
             if let arg = call.arg, !arg.isEmpty {
-                Text(verbatim: arg).font(.system(size: 11, design: .monospaced)).lineLimit(1).truncationMode(.middle).opacity(0.75)
+                Text(verbatim: arg).canvasFont(11, design: .monospaced).lineLimit(1).truncationMode(.middle).opacity(0.75)
             }
             Spacer(minLength: 4)
             if let mark = call.mark, !mark.isEmpty {
-                Text(verbatim: mark).font(.system(size: 10)).lineLimit(1).opacity(0.75)
+                Text(verbatim: mark).canvasFont(10).lineLimit(1).opacity(0.75)
             }
             if let ms = call.chip.durationMs {
-                Text(verbatim: CanvasTurnStrip.duration(ms: ms)).font(.system(size: 10)).opacity(0.55)
+                Text(verbatim: CanvasTurnStrip.duration(ms: ms)).canvasFont(10).opacity(0.55)
             }
         }
     }
@@ -74,12 +74,12 @@ struct CanvasChipView: View {
                 if chip.denial != nil {
                     shape.stroke(denialColor, style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
                         .shadow(color: .black.opacity(chip.denial == .user ? 0.6 : 0), radius: 0.5)
-                    Text(verbatim: "🔒").font(.system(size: 7))
+                    Text(verbatim: "🔒").canvasFont(7)
                 }
             }
             .overlay(alignment: .topTrailing) {
                 if chip.background, chip.running {
-                    Text(verbatim: "◷").font(.system(size: 7)).offset(x: 2, y: -3)
+                    Text(verbatim: "◷").canvasFont(7).offset(x: 2, y: -3)
                 }
             }
             .help(Self.describe(chip))

@@ -13,12 +13,13 @@ struct CanvasTextBlock: View {
     let model: PaneCanvasModel
     let toggle: () -> Void
     @State private var parsed: [AssistantMarkdown.Block]?
+    @Environment(\.canvasScale) private var scale
 
     var body: some View {
         if expanded, clamped {
             Group {
                 if let blocks = parsed ?? model.markdown.blocks(blockID, text) {
-                    AssistantMarkdown(text: text, parsed: blocks).textSelection(.enabled)
+                    AssistantMarkdown(text: text, parsed: blocks, scale: scale).textSelection(.enabled)
                 } else {
                     line(preview)
                 }
@@ -37,7 +38,7 @@ struct CanvasTextBlock: View {
 
     private func line(_ shown: String) -> some View {
         Text(verbatim: shown)
-            .font(.system(size: 13))
+            .canvasFont(13)
             .lineLimit(3)
             .truncationMode(.tail)
             .frame(maxWidth: .infinity, alignment: .leading)

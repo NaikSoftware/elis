@@ -7,12 +7,12 @@ extension Notification.Name {
     static let elisFocusCanvasComposer = Notification.Name("elisFocusCanvasComposer")
 }
 
-/// CanvasReplay re-plays the transcript from turn `from`: the canvas shows only what had started by `clock`.
+/// CanvasReplay re-plays the transcript from turn `from`; the clock is `PaneCanvasModel.replayClock`, observed apart so
+/// only the views that show time update with it.
 struct CanvasReplay: Equatable {
     var from: Int
     /// 1, 3 or 10 times real time.
     var speed: Int
-    var clock: Date
 }
 
 /// A block on the header shelf; `title` outlives the block leaving the model during a replay.
@@ -50,12 +50,16 @@ struct CanvasFlight: Equatable {
     private(set) var lanes: [String] = []
     private(set) var pins: [CanvasPin] = []
     private(set) var replay: CanvasReplay?
+    /// What the canvas shows had started by this time while a replay runs.
+    private(set) var replayClock: Date?
     private(set) var flights: [CanvasFlight] = []
     /// True while a host shows this canvas in a visible window; every ticker pauses without it.
     private(set) var onScreen = false
     /// Bumped by every rebuild and expansion; the scroller re-reads its mounted blocks on a change.
     private(set) var revision = 0
     @ObservationIgnored private(set) var level = CanvasLevel.turn
+    /// The metrics of the last rebuild, scaled by the page zoom.
+    @ObservationIgnored private(set) var metrics = CanvasMetrics()
     @ObservationIgnored weak var document: CanvasDocumentView?
     @ObservationIgnored private(set) var items: [String: ControlTranscriptItem] = [:]
     @ObservationIgnored private(set) var blockIndex: [String: Int] = [:]
@@ -75,6 +79,8 @@ struct CanvasFlight: Equatable {
     @ObservationIgnored private var levelAnchorY: Double?
     /// The turn a level change keeps at its viewport offset; the scroller applies it once.
     @ObservationIgnored private var levelAnchor: (turn: Int, offset: Double)?
+    /// A pinned block the scroller shows once the rebuild a reveal asked for is laid out.
+    @ObservationIgnored private var pendingScroll: String?
     /// Blocks that arrived at a lane's tail in the last rebuild; the scroller fades each in once.
     @ObservationIgnored var arrived: Set<String> = []
     @ObservationIgnored private var tails: [CanvasLane: Int] = [:]
@@ -95,7 +101,11 @@ struct CanvasFlight: Equatable {
     /// appeared and disappeared count the hosts on screen; the feed polls while there is one.
     func appeared() {
         hosts += 1
-        if hosts == 1 { feed.start() }
+        if hosts == 1 {
+            // what arrived while off screen is history: the catch-up reads as a first load, with no fades or flights
+            (tails, runningCalls) = ([:], [])
+            feed.start()
+        }
         onScreen = true
     }
 
@@ -109,7 +119,8 @@ struct CanvasFlight: Equatable {
     func rebuild(level: CanvasLevel, animates: Bool = true) {
         let state = feed.state
         if level != self.level { anchorLevelChange() }
-        if let clock = replay?.clock {
+        metrics = CanvasMetrics(scale: HtmlOverlayRegistry.shared.zoom)
+        if let clock = replayClock {
             model = CanvasBuilder.build(items: cut(state.items, at: clock), pending: [], meta: state.meta,
                                         agentItems: feed.agentItems.mapValues { cut($0, at: clock) })
         } else {
@@ -120,10 +131,10 @@ struct CanvasFlight: Equatable {
         index(state.items)
         invalidatePreviews()
         noteArrivals(animates: animates)
-        var layout = CanvasLayout(model: model, level: level, width: 0, expanded: expanded, lanes: lanes)
+        var layout = CanvasLayout(model: model, level: level, width: 0, expanded: expanded, lanes: lanes, metrics: metrics)
         if level != .overview {
             for block in model.blocks {
-                if let height = measured[Self.measureKey(block.id, width: laneWidth(block.lane))] { layout.setMeasuredHeight(height, of: block.id) }
+                if let height = measured[measureKey(block.id, width: laneWidth(block.lane))] { layout.setMeasuredHeight(height, of: block.id) }
             }
         }
         self.layout = layout
@@ -153,7 +164,9 @@ struct CanvasFlight: Equatable {
         levelAnchor = nil
         guard let viewport = document?.viewport,
               let turn = layout.turn(atY: levelAnchorY ?? Double(viewport.midY)), let top = layout.y(ofTurn: turn) else { return }
-        levelAnchor = (turn, top - Double(viewport.minY))
+        // a long turn's strip can sit far above the viewport; its row must still land on screen
+        let offset = min(max(0, top - Double(viewport.minY)), max(0, Double(viewport.height) - metrics.overviewRow))
+        levelAnchor = (turn, offset)
     }
 
     /// expandLane opens an agent's rail as a lane and pages its transcript; a host too old to name an agent keeps its notice.
@@ -178,18 +191,46 @@ struct CanvasFlight: Equatable {
         pins.append(CanvasPin(id: blockID, title: line ?? block.chips.first.map { CanvasPileView.summary([$0]) } ?? "\(block.kind)"))
     }
 
+    /// shows says a pinned block is in the model now; during a replay one that has not happened yet is not.
+    func shows(_ blockID: String) -> Bool { blockIndex[blockID] != nil }
+
+    /// reveal scrolls to a pinned block, first opening its lane, or the turn level from the overview, where it is laid out.
+    func reveal(_ blockID: String) {
+        guard let index = blockIndex[blockID] else { return }
+        let block = model.blocks[index]
+        var rebuilt = false
+        if case .agent(let agent) = block.lane, !lanes.contains(agent) {
+            expandLane(agent)
+            rebuilt = true
+        }
+        if level == .overview {
+            pendingScroll = blockID
+            setLevel(.turn, anchor: layout.y(ofTurn: block.turn))
+        } else if rebuilt {
+            pendingScroll = blockID
+        } else {
+            scroll(toBlock: blockID)
+        }
+    }
+
+    func takePendingScroll() -> String? {
+        defer { pendingScroll = nil }
+        return pendingScroll
+    }
+
     // MARK: - Replay
 
     func startReplay(turn: Int, speed: Int) {
         guard let start = model.turns.first(where: { $0.id == turn })?.start else { return }
-        var marks: [Date] = []
+        (replay, replayMarks) = (nil, [])
         for item in feed.state.items + feed.agentItems.values.joined() {
             let times = times(of: item)
-            marks += [times.start, times.done].compactMap { $0 }
+            replayMarks += [times.start, times.done].compactMap { $0 }
         }
-        replayMarks = marks.sorted()
-        replayTick = nil
-        replay = CanvasReplay(from: turn, speed: speed, clock: start)
+        replayMarks.sort()
+        replayTick = Date()
+        replay = CanvasReplay(from: turn, speed: speed)
+        replayClock = start
         rebuild(level: level)
     }
 
@@ -197,26 +238,26 @@ struct CanvasFlight: Equatable {
 
     func stopReplay() {
         guard replay != nil else { return }
-        replay = nil
-        replayMarks = []
+        (replay, replayClock, replayMarks) = (nil, nil, [])
         rebuild(level: level, animates: false)
     }
 
-    /// tick moves the replay clock to `now`, or under Reduce Motion one turn a second; it rebuilds only when the clock
-    /// crosses an item's start or end.
+    /// tick moves the replay clock to `now`, or under Reduce Motion one turn a second, the first a second after the
+    /// start; it rebuilds only when the clock crosses an item's start or end.
     func tick(_ now: Date, reduceMotion: Bool) {
-        guard var replay else { return }
+        guard let replay, let clock = replayClock else { return }
         let last = replayTick ?? now
+        let next: Date
         if reduceMotion {
-            guard replayTick == nil || now.timeIntervalSince(last) >= 1 else { return }
-            replay.clock = model.turns.first { ($0.start ?? .distantPast) > replay.clock }?.start ?? .distantFuture
+            guard now.timeIntervalSince(last) >= 1 else { return }
+            next = model.turns.first { ($0.start ?? .distantPast) > clock }?.start ?? .distantFuture
         } else {
-            replay.clock += now.timeIntervalSince(last) * Double(replay.speed)
+            next = clock + now.timeIntervalSince(last) * Double(replay.speed)
         }
         replayTick = now
-        guard let end = replayMarks.last, replay.clock < end else { return stopReplay() }
-        let crossed = marks(upTo: replay.clock) != marks(upTo: self.replay?.clock ?? replay.clock)
-        self.replay = replay
+        guard let end = replayMarks.last, next < end else { return stopReplay() }
+        let crossed = marks(upTo: next) != marks(upTo: clock)
+        replayClock = next
         if crossed { rebuild(level: level) }
     }
 
@@ -229,11 +270,16 @@ struct CanvasFlight: Equatable {
         return low
     }
 
+    /// times parses an item's start and end once; an item first seen during a replay, as an agent lane loaded then,
+    /// adds its marks.
     private func times(of item: ControlTranscriptItem) -> (start: Date?, done: Date?) {
         if let known = replayTimes[item.uuid] { return known }
         let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
         let times = (start: item.time.flatMap { try? format.parse($0) }, done: item.doneTime.flatMap { try? format.parse($0) })
         replayTimes[item.uuid] = times
+        if replay != nil {
+            for mark in [times.start, times.done].compactMap({ $0 }) { replayMarks.insert(mark, at: marks(upTo: mark)) }
+        }
         return times
     }
 
@@ -286,8 +332,8 @@ struct CanvasFlight: Equatable {
             try? await Task.sleep(for: .seconds(3.7))
             guard let self else { return }
             let now = Date()
-            let flying = flights.filter { now.timeIntervalSince($0.start) < 2 * $0.duration }
-            if flying != flights { flights = flying }
+            let flying = self.flights.filter { now.timeIntervalSince($0.start) < 2 * $0.duration }
+            if flying != self.flights { self.flights = flying }
         }
     }
 
@@ -302,14 +348,14 @@ struct CanvasFlight: Equatable {
     }
 
     func setMeasuredHeight(_ height: Double, of blockID: String, width: Double) {
-        measured[Self.measureKey(blockID, width: width)] = height
+        measured[measureKey(blockID, width: width)] = height
         layout.setMeasuredHeight(height, of: blockID)
     }
 
-    private static func measureKey(_ id: String, width: Double) -> String { "\(Int(width))|\(id)" }
+    /// A height holds for one lane width at one text scale.
+    private func measureKey(_ id: String, width: Double) -> String { "\(Int(width))|\(metrics.scale)|\(id)" }
 
     private func laneWidth(_ lane: CanvasLane) -> Double {
-        let metrics = CanvasMetrics()
         guard lane == .lead else { return metrics.agentWidth }
         return level == .event ? metrics.eventWidth : metrics.leadWidth
     }
@@ -338,15 +384,13 @@ struct CanvasFlight: Equatable {
 }
 
 /// CanvasRegistry keeps one `PaneCanvasModel` per session, so the deck and the zoom host share it.
-@MainActor @Observable final class CanvasRegistry {
+@MainActor final class CanvasRegistry {
     static let shared = CanvasRegistry()
-    /// The canvas's text scale: the HTML page zoom, which the tree's `canvas.zoom` reports; `SettingsModel` pushes it.
-    var zoom = 1.0
     /// The app's own dispatch, so an attached or server row reads its transcript through the remote routing.
-    @ObservationIgnored var perform: CanvasFeed.Perform = { request in
+    var perform: CanvasFeed.Perform = { request in
         await HtmlOverlayRegistry.shared.dispatch?(request) ?? ControlResponse(ok: false, error: "control is unavailable")
     }
-    @ObservationIgnored private var models: [UUID: PaneCanvasModel] = [:]
+    private var models: [UUID: PaneCanvasModel] = [:]
 
     /// model returns the session's model, replacing one for another pane; never call it from a view body.
     func model(for session: Session) -> PaneCanvasModel {

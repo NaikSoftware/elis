@@ -8,6 +8,8 @@ struct AssistantMarkdown: View {
     var directory = AssistantDirectory([])
     /// Blocks parsed ahead, off the main actor; nil parses `text` in the body.
     var parsed: [Block]?
+    /// The text scale the agent canvas draws at; the assistant panel keeps 1.
+    var scale = 1.0
 
     struct Block: Identifiable, Sendable {
         enum Kind: Equatable { case paragraph, header, code, item(String) }
@@ -41,7 +43,7 @@ struct AssistantMarkdown: View {
     }
 
     @ViewBuilder private func view(_ block: Block) -> some View {
-        let content = Self.text(block.content)
+        let content = Self.text(scale == 1 ? block.content : Self.scaled(block.content, by: scale))
         switch block.kind {
         case .paragraph:
             line(content)
@@ -49,21 +51,30 @@ struct AssistantMarkdown: View {
             line(content.fontWeight(.semibold))
         case .code:
             Text(block.content)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.system(size: 12 * scale, design: .monospaced))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 6))
         case .item(let marker):
             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text(verbatim: marker).font(.system(size: 13)).frame(width: 18, alignment: .leading)
+                Text(verbatim: marker).font(.system(size: 13 * scale)).frame(width: 18 * scale, alignment: .leading)
                 line(content)
             }
         }
     }
 
+    /// scaled re-sizes the inline code runs, which carry their own font from the parse.
+    private static func scaled(_ content: AttributedString, by scale: Double) -> AttributedString {
+        var content = content
+        for run in content.runs where run.inlinePresentationIntent?.contains(.code) == true {
+            content[run.range].swiftUI.font = .system(size: 12 * scale, design: .monospaced)
+        }
+        return content
+    }
+
     private func line(_ text: Text) -> some View {
-        text.font(.system(size: 13))
+        text.font(.system(size: 13 * scale))
             .mentionChips()
             .lineSpacing(4)
             .fixedSize(horizontal: false, vertical: true)

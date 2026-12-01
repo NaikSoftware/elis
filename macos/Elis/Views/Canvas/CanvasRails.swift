@@ -2,30 +2,31 @@ import AppKit
 import ElisCore
 import SwiftUI
 
-/// One rail as the rails view draws it: its frame in the view and each mark's y by time along the rail's lifetime.
+/// One rail as the rails view draws it: its frame in the view, and its lifetime and marks by time, placed at draw time
+/// so a running rail's marks keep their place as its lifetime grows.
 struct CanvasRailDraw: Equatable, Identifiable {
-    struct Mark: Equatable {
-        var kind: CanvasRailMark.Kind
-        var y: Double
-    }
-
     var id: String
     var frame: CGRect
     var color: String?
     var state: String
-    var marks: [Mark]
+    var start: Date?
+    var end: Date?
+    var marks: [CanvasRailMark]
 
-    init(rail: CanvasRail, frame: CGRect, now: Date) {
+    init(rail: CanvasRail, frame: CGRect) {
         id = rail.id
         self.frame = frame
         color = rail.color
         state = rail.state
-        let start = rail.start ?? now
-        let span = max(1, (rail.end ?? now).timeIntervalSince(start))
-        marks = rail.marks.map { mark in
-            let share = min(1, max(0, mark.time.timeIntervalSince(start) / span))
-            return Mark(kind: mark.kind, y: frame.minY + share * frame.height)
-        }
+        start = rail.start
+        end = rail.end
+        marks = rail.marks
+    }
+
+    func y(of mark: CanvasRailMark, now: Date) -> Double {
+        let start = start ?? now
+        let span = max(1, (end ?? now).timeIntervalSince(start))
+        return frame.minY + min(1, max(0, mark.time.timeIntervalSince(start) / span)) * frame.height
     }
 }
 
@@ -44,21 +45,26 @@ struct CanvasRails: View {
     var body: some View {
         let colors = rails.map { CanvasPalette.sender($0.color) ?? CanvasPalette.chip(.agent) }
         let (success, failure, message) = (CanvasPalette.success, CanvasPalette.failure, CanvasPalette.chip(.gitWrite))
-        let pulses = model.onScreen && !reduceMotion && rails.contains { $0.state == "running" }
-        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !pulses)) { context in
-            let phase = pulses ? Self.fade(context.date) : 1
+        let running = rails.contains { $0.state == "running" }
+        let clock = model.replayClock
+        let scale = style.scale
+        // a running rail's marks follow the clock; its cap pulses unless Reduce Motion holds it still
+        TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 20, paused: !(model.onScreen && running))) { context in
+            let now = clock ?? context.date
+            let phase = running && !reduceMotion ? Self.fade(context.date) : 1
             Canvas { gc, _ in
                 for (rail, color) in zip(rails, colors) {
                     let frame = rail.frame
                     let bar = CGRect(x: frame.midX - 3, y: frame.minY, width: 6, height: max(6, frame.height - 10))
                     gc.fill(Capsule().path(in: bar), with: .color(color.opacity(0.55)))
                     for mark in rail.marks {
+                        let y = rail.y(of: mark, now: now)
                         switch mark.kind {
-                        case .testOk: gc.fill(Path(CGRect(x: frame.minX + 3, y: mark.y - 2, width: 8, height: 4)), with: .color(success))
-                        case .testFail: gc.fill(Path(CGRect(x: frame.minX + 3, y: mark.y - 2, width: 8, height: 4)), with: .color(failure))
-                        case .error: gc.fill(Circle().path(in: CGRect(x: frame.midX - 2.5, y: mark.y - 2.5, width: 5, height: 5)), with: .color(failure))
-                        case .message: gc.fill(Circle().path(in: CGRect(x: frame.midX - 2.5, y: mark.y - 2.5, width: 5, height: 5)), with: .color(message))
-                        case .denial: gc.draw(Text(verbatim: "🔒").font(.system(size: 8)), at: CGPoint(x: frame.midX, y: mark.y))
+                        case .testOk: gc.fill(Path(CGRect(x: frame.minX + 3, y: y - 2, width: 8, height: 4)), with: .color(success))
+                        case .testFail: gc.fill(Path(CGRect(x: frame.minX + 3, y: y - 2, width: 8, height: 4)), with: .color(failure))
+                        case .error: gc.fill(Circle().path(in: CGRect(x: frame.midX - 2.5, y: y - 2.5, width: 5, height: 5)), with: .color(failure))
+                        case .message: gc.fill(Circle().path(in: CGRect(x: frame.midX - 2.5, y: y - 2.5, width: 5, height: 5)), with: .color(message))
+                        case .denial: gc.draw(Text(verbatim: "🔒").font(.system(size: 8 * scale)), at: CGPoint(x: frame.midX, y: y))
                         }
                     }
                     let cap = CGPoint(x: frame.midX, y: frame.maxY - 5)
@@ -66,9 +72,9 @@ struct CanvasRails: View {
                     case "running":
                         gc.fill(Circle().path(in: CGRect(x: cap.x - 4, y: cap.y - 4, width: 8, height: 8)), with: .color(color.opacity(phase)))
                     case "failed":
-                        gc.draw(Text(verbatim: "✕").font(.system(size: 10, weight: .bold)).foregroundColor(failure), at: cap)
+                        gc.draw(Text(verbatim: "✕").font(.system(size: 10 * scale, weight: .bold)).foregroundColor(failure), at: cap)
                     default:
-                        gc.draw(Text(verbatim: "◆").font(.system(size: 10)).foregroundColor(success), at: cap)
+                        gc.draw(Text(verbatim: "◆").font(.system(size: 10 * scale)).foregroundColor(success), at: cap)
                     }
                 }
             }
@@ -95,9 +101,10 @@ struct CanvasLaneHeader: View {
             Text(verbatim: name).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
         }
-        .font(.system(size: 11, weight: .medium))
+        .canvasFont(11, weight: .medium)
         .foregroundStyle(style.foreground)
         .environment(\.colorScheme, style.scheme)
+        .environment(\.canvasScale, style.scale)
     }
 }
 

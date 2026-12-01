@@ -127,7 +127,7 @@ struct CanvasFileCards: View {
                     }
                 }
                 if more > 0 {
-                    Text(verbatim: "+\(more)").font(.system(size: 11)).opacity(0.7)
+                    Text(verbatim: "+\(more)").canvasFont(11).opacity(0.7)
                 }
             }
             if !missing.isEmpty {
@@ -160,6 +160,7 @@ struct CanvasFileCard: View {
     let preview: CanvasFilePreview?
     let patch: [ControlTranscriptHunk]?
     let open: () -> Void
+    @Environment(\.canvasScale) private var scale
 
     private var name: String { (path as NSString).lastPathComponent }
 
@@ -167,14 +168,14 @@ struct CanvasFileCard: View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 3) {
                 thumbnail
-                    .frame(width: CGFloat(Self.width), height: CGFloat(Self.height), alignment: .topLeading)
+                    .frame(width: Double(Self.width) * scale, height: Double(Self.height) * scale, alignment: .topLeading)
                     .clipShape(RoundedRectangle(cornerRadius: 5))
                     .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(Color.secondary.opacity(0.3)) }
                 Text(verbatim: name)
-                    .font(.system(size: 11))
+                    .canvasFont(11)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(width: CGFloat(Self.width), alignment: .leading)
+                    .frame(width: Double(Self.width) * scale, alignment: .leading)
             }
             .contentShape(Rectangle())
         }
@@ -191,7 +192,7 @@ struct CanvasFileCard: View {
             if let patch, !patch.isEmpty {
                 code(patch.lazy.flatMap(\.lines).prefix(Self.lines).map { String($0) })
             } else if head.isEmpty {
-                Image(systemName: "doc").font(.system(size: 28)).opacity(0.4).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Image(systemName: "doc").canvasFont(28).opacity(0.4).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 code(head.split(separator: "\n", omittingEmptySubsequences: false).map(String.init))
             }
@@ -204,7 +205,7 @@ struct CanvasFileCard: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 Text(verbatim: line)
-                    .font(.system(size: 4, design: .monospaced))
+                    .canvasFont(4, design: .monospaced)
                     .lineLimit(1)
                     .foregroundStyle(line.hasPrefix("+") ? CanvasPalette.success : line.hasPrefix("-") ? CanvasPalette.failure : Color.primary)
             }
@@ -226,7 +227,7 @@ struct CanvasMissingChip: View {
     var body: some View {
         Button { showing = true } label: {
             Text(verbatim: "∅ \(name)")
-                .font(.system(size: 11))
+                .canvasFont(11)
                 .lineLimit(1)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
@@ -236,8 +237,8 @@ struct CanvasMissingChip: View {
         .accessibilityLabel("\(name), the file is gone")
         .popover(isPresented: $showing) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: path).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
-                Text("the file is gone").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text(verbatim: path).canvasFont(11, design: .monospaced).textSelection(.enabled)
+                Text("the file is gone").canvasFont(11).foregroundStyle(.secondary)
             }
             .padding(10)
         }
@@ -251,7 +252,7 @@ struct CanvasPastedImageChip: View {
     var body: some View {
         let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
         Label(size, systemImage: "photo")
-            .font(.system(size: 11))
+            .canvasFont(11)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
             .background(Color.secondary.opacity(0.14), in: Capsule())

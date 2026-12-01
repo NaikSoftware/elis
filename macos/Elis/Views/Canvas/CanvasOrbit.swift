@@ -7,9 +7,8 @@ import SwiftUI
 struct CanvasOrbit: View {
     let model: PaneCanvasModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.canvasScale) private var scale
 
-    static let width = CanvasMetrics().orbitWidth
-    static let label = 16.0
     static let spacing = 12.0
 
     struct Slot {
@@ -18,12 +17,16 @@ struct CanvasOrbit: View {
         var center: CGPoint
     }
 
-    static func slots(_ servers: [CanvasServer]) -> [Slot] {
+    /// The column's width, which its text scales with.
+    private var width: Double { CanvasMetrics().orbitWidth * scale }
+    private var label: Double { 16 * scale }
+
+    private func slots(_ servers: [CanvasServer]) -> [Slot] {
         let busiest = Double(max(1, servers.map(\.calls).max() ?? 1))
-        var top = spacing
+        var top = Self.spacing
         return servers.map { server in
             let diameter = 18 + 26 * Double(server.calls) / busiest
-            defer { top += diameter + label + spacing }
+            defer { top += diameter + label + Self.spacing }
             return Slot(server: server, diameter: diameter, center: CGPoint(x: width / 2, y: top + diameter / 2))
         }
     }
@@ -32,14 +35,14 @@ struct CanvasOrbit: View {
         let servers = model.model.servers
         if servers.isEmpty {
             Text(verbatim: "no MCP")
-                .font(.system(size: 11))
+                .canvasFont(11)
                 .opacity(0.5)
-                .frame(width: Self.width)
+                .frame(width: width)
                 .frame(maxHeight: .infinity, alignment: .top)
                 .padding(.top, Self.spacing)
                 .accessibilityIdentifier("canvas-orbit")
         } else {
-            orbit(Self.slots(servers))
+            orbit(slots(servers))
         }
     }
 
@@ -47,7 +50,7 @@ struct CanvasOrbit: View {
         let moves = model.onScreen && !reduceMotion && model.level != .overview
         let flights = moves ? model.flights : []
         let animating = moves && (!flights.isEmpty || slots.contains { $0.server.inFlight > 0 })
-        let (planet, failure) = (CanvasPalette.chip(.mcp), CanvasPalette.failure)
+        let (planet, failure, label, scale) = (CanvasPalette.chip(.mcp), CanvasPalette.failure, label, scale)
         return ZStack(alignment: .topLeading) {
             TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animating)) { context in
                 Canvas { gc, _ in
@@ -56,8 +59,8 @@ struct CanvasOrbit: View {
                         let radius = slot.diameter / 2
                         let disc = CGRect(x: slot.center.x - radius, y: slot.center.y - radius, width: slot.diameter, height: slot.diameter)
                         gc.fill(Circle().path(in: disc), with: .color(planet.opacity(slot.server.errors > 0 ? 0.5 : 0.7)))
-                        gc.draw(Text(verbatim: slot.server.id).font(.system(size: 10)),
-                                at: CGPoint(x: slot.center.x, y: disc.maxY + Self.label / 2))
+                        gc.draw(Text(verbatim: slot.server.id).font(.system(size: 10 * scale)),
+                                at: CGPoint(x: slot.center.x, y: disc.maxY + label / 2))
                         if slot.server.inFlight > 0 {
                             let angle = moves ? now * 2 * .pi / 1.6 : -.pi / 4
                             let orbit = radius + 5
@@ -84,7 +87,7 @@ struct CanvasOrbit: View {
             }
             ForEach(slots, id: \.server.id) { slot in
                 Color.clear
-                    .frame(width: Self.width, height: slot.diameter + Self.label)
+                    .frame(width: width, height: slot.diameter + label)
                     .contentShape(Rectangle())
                     .help(Self.summary(slot.server))
                     .accessibilityElement()
@@ -92,7 +95,7 @@ struct CanvasOrbit: View {
                     .offset(y: slot.center.y - slot.diameter / 2)
             }
         }
-        .frame(width: Self.width)
+        .frame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("canvas-orbit")

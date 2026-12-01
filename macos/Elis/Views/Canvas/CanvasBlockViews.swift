@@ -6,7 +6,7 @@ enum CanvasElementContent: Equatable {
     case block(CanvasBlock, expanded: Bool, detail: CanvasBlockDetail)
     case strip(CanvasTurn)
     case seam(CanvasSeam)
-    case overviewRow(CanvasTurn, bars: [CanvasGanttBar])
+    case overviewRow(CanvasTurn, next: Date?, bars: [CanvasGanttBar])
 }
 
 /// The transcript fields a block view needs that `CanvasBlock` does not carry, read through the item index.
@@ -42,8 +42,9 @@ extension PaneCanvasModel {
         case .strip(let id): return turn(id).map(CanvasElementContent.strip)
         case .overviewRow(let id):
             guard let turn = self.turn(id) else { return nil }
-            let bars = CanvasGanttBar.bars(for: turn, end: self.turn(id + 1)?.start, rails: model.rails, now: replay?.clock ?? Date())
-            return .overviewRow(turn, bars: bars)
+            let next = self.turn(id + 1)?.start
+            let bars = CanvasGanttBar.span(of: turn, next: next).map { CanvasGanttBar.bars(for: $0, rails: model.rails, now: replayClock ?? Date()) }
+            return .overviewRow(turn, next: next, bars: bars ?? [])
         case .seam(let index): return model.seams.indices.contains(index) ? .seam(model.seams[index]) : nil
         case .rail: return nil
         }
@@ -97,16 +98,17 @@ struct CanvasElementView: View {
                 })
             case .seam(let seam):
                 Text(verbatim: "paused " + CanvasTurnStrip.duration(ms: seam.gapMs))
-                    .font(.system(size: 11))
+                    .canvasFont(11)
                     .opacity(0.55)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .overviewRow(let turn, let bars):
-                CanvasOverviewRow(turn: turn, bars: bars, model: model)
+            case .overviewRow(let turn, let next, let bars):
+                CanvasOverviewRow(turn: turn, next: next, bars: bars, model: model)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .foregroundStyle(style.foreground)
         .environment(\.colorScheme, style.scheme)
+        .environment(\.canvasScale, style.scale)
     }
 }
 
@@ -122,7 +124,7 @@ struct CanvasBlockView: View {
         switch block.kind {
         case .compactBand:
             Text(verbatim: "⇊ context compacted")
-                .font(.system(size: 11, weight: .medium))
+                .canvasFont(11, weight: .medium)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
                 .background(Color.secondary.opacity(0.14))
@@ -152,7 +154,7 @@ struct CanvasBlockView: View {
         let pinned = model.pins.contains { $0.id == block.id }
         if hovering || pinned {
             Button { model.pin(block.id) } label: {
-                Image(systemName: pinned ? "pin.fill" : "pin").font(.system(size: 8)).opacity(0.7)
+                Image(systemName: pinned ? "pin.fill" : "pin").canvasFont(8).opacity(0.7)
             }
             .buttonStyle(.plain)
             .padding(2)
@@ -192,7 +194,7 @@ struct CanvasBlockView: View {
     @ViewBuilder private var header: some View {
         let row = HStack(spacing: 6) {
             Text(verbatim: label)
-                .font(.system(size: 11, weight: .semibold))
+                .canvasFont(11, weight: .semibold)
                 .foregroundStyle(block.kind == .error ? CanvasPalette.failure : tint)
                 .lineLimit(1)
             if let ms = block.thinkingMs, ms > 0 {
@@ -204,10 +206,10 @@ struct CanvasBlockView: View {
             }
             Spacer(minLength: 4)
             if let time = block.time {
-                Text(time, format: .dateTime.hour().minute()).font(.system(size: 10)).opacity(0.5)
+                Text(time, format: .dateTime.hour().minute()).canvasFont(10).opacity(0.5)
             }
             if expandable {
-                Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 9, weight: .semibold)).opacity(0.5)
+                Image(systemName: expanded ? "chevron.up" : "chevron.down").canvasFont(9, weight: .semibold).opacity(0.5)
             }
         }
         if expandable {
@@ -266,7 +268,7 @@ struct CanvasBlockView: View {
         let words = block.kind == .command ? block.text ?? "" : [name, block.text].compactMap { $0 }.joined(separator: " ")
         return HStack(spacing: 6) {
             Text(verbatim: words)
-                .font(.system(size: 11, design: block.kind == .command ? .monospaced : .default))
+                .canvasFont(11, design: block.kind == .command ? .monospaced : .default)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .padding(.horizontal, 7)
@@ -290,22 +292,22 @@ struct CanvasWorkflowSteps: View {
         let steps = workflow.steps ?? []
         let shown = expanded ? steps : Array(steps.prefix(Self.collapsedSteps))
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: "\(workflow.name) · \(workflow.state)").font(.system(size: 11, weight: .medium))
+            Text(verbatim: "\(workflow.name) · \(workflow.state)").canvasFont(11, weight: .medium)
             ForEach(workflow.phases ?? [], id: \.title) { phase in
-                Text(verbatim: phase.title).font(.system(size: 11, weight: .semibold)).opacity(0.8)
+                Text(verbatim: phase.title).canvasFont(11, weight: .semibold).opacity(0.8)
                 ForEach(shown.filter { $0.phase == phase.title }, id: \.id) { row($0) }
             }
             let titles = Set((workflow.phases ?? []).map(\.title))
             ForEach(shown.filter { $0.phase.map { !titles.contains($0) } ?? true }, id: \.id) { row($0) }
             if shown.count < steps.count {
-                Text(verbatim: "+\(steps.count - shown.count)").font(.system(size: 10)).opacity(0.6)
+                Text(verbatim: "+\(steps.count - shown.count)").canvasFont(10).opacity(0.6)
             }
         }
     }
 
     private func row(_ step: ControlTranscriptWorkflowStep) -> some View {
         Text(verbatim: "\(Self.glyph(step.state)) \(step.label)")
-            .font(.system(size: 11))
+            .canvasFont(11)
             .lineLimit(1)
             .padding(.leading, 8)
     }

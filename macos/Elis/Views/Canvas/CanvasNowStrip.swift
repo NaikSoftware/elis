@@ -14,7 +14,7 @@ struct CanvasNowStrip: View {
 
     var body: some View {
         Group {
-            if let clock = model.replay?.clock {
+            if let clock = model.replayClock {
                 line(clock)
             } else if model.onScreen {
                 TimelineView(.periodic(from: .now, by: 1)) { line($0.date) }
@@ -22,7 +22,7 @@ struct CanvasNowStrip: View {
                 line(Date())
             }
         }
-        .font(.system(size: 11))
+        .canvasFont(11)
         .lineLimit(1)
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height, alignment: .leading)
