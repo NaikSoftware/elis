@@ -50,7 +50,7 @@ public enum PromptWrite: Sendable, Equatable { case key(PromptKey), text(String)
 public struct PromptStep: Sendable {
     public let write: PromptWrite
     public let why: String? // the stop reason when ready fails
-    public let ready: @Sendable (ScreenGrid) -> Bool // the state the write expects, checked right before it
+    public let ready: @Sendable (ScreenGrid) -> Bool // checked right before the write
     public let done: @Sendable (ScreenGrid) -> Bool // the change that ends the step
 }
 
@@ -426,7 +426,7 @@ private struct Plan: Sendable {
     func steps(_ a: PromptAnswer) throws(PromptKeysError) -> [PromptStep] {
         switch a {
         // its digit only focuses the field
-        case let .option(label) where same(label, Self.change): throw fail("\(Self.change) takes a PlanChange")
+        case let .option(label) where same(label, Self.change): throw fail("\(Self.change) takes a planChange")
         case let .option(label): return [try card.pick(label, keyable)]
         case let .planChange(text): return try changeSteps(text)
         default: throw fail("\(a.name) does not answer a plan prompt")

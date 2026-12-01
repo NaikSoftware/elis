@@ -23,6 +23,26 @@ struct PromptKeysTests {
         }
     }
 
+    @Test func errorsNameTheFault() throws {
+        #expect(try reason("card-ask-single-45", .ask([])) == "0 answers for 1 questions")
+        #expect(try reason("card-ask-single-45", .ask([.init(labels: ["Oil"], other: "x")]))
+            == "single choice takes one label or only other")
+        #expect(try reason("card-ask-multi-100", .ask([.init(labels: ["Nope"])])) == "no option Nope")
+        #expect(try reason("card-ask-single-45", .option("Yes")) == "option does not answer AskUserQuestion")
+    }
+
+    private func reason(_ grid: String, _ answer: PromptAnswer) throws -> String? {
+        let set = String(grid[..<grid.lastIndex(of: "-")!])
+        let state = PromptState.read(try #require(Self.grids[grid]), pending: Self.v.pending[set] ?? [])
+        guard case let .matched(m) = state else { return nil }
+        do {
+            _ = try PromptKeys.steps(m, answer: answer)
+            return nil
+        } catch {
+            return error.reason
+        }
+    }
+
     @Test func secondTapRows() {
         #expect(!PromptKeys.needsSecondTap(.permission, label: "Yes"))
         #expect(PromptKeys.needsSecondTap(.permission, label: "Yes, and don't ask again for ls commands"))
