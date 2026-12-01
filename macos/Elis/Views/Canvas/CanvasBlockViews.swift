@@ -6,7 +6,7 @@ enum CanvasElementContent: Equatable {
     case block(CanvasBlock, expanded: Bool, detail: CanvasBlockDetail)
     case strip(CanvasTurn)
     case seam(CanvasSeam)
-    case overviewRow(CanvasTurn)
+    case overviewRow(CanvasTurn, bars: [CanvasGanttBar])
 }
 
 /// The transcript fields a block view needs that `CanvasBlock` does not carry, read through the item index.
@@ -40,7 +40,10 @@ extension PaneCanvasModel {
             let open = level == .event || expanded.contains(id)
             return .block(block, expanded: open, detail: detail(block, expanded: open))
         case .strip(let id): return turn(id).map(CanvasElementContent.strip)
-        case .overviewRow(let id): return turn(id).map(CanvasElementContent.overviewRow)
+        case .overviewRow(let id):
+            guard let turn = self.turn(id) else { return nil }
+            let bars = CanvasGanttBar.bars(for: turn, end: self.turn(id + 1)?.start, rails: model.rails, now: replay?.clock ?? Date())
+            return .overviewRow(turn, bars: bars)
         case .seam(let index): return model.seams.indices.contains(index) ? .seam(model.seams[index]) : nil
         case .rail: return nil
         }
@@ -89,19 +92,16 @@ struct CanvasElementView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { onHeight($0) }
             case .strip(let turn):
-                CanvasTurnStrip(turn: turn)
+                CanvasTurnStrip(turn: turn, replay: turn.start == nil ? nil : { [model] in
+                    model.startReplay(turn: turn.id, speed: model.replay?.speed ?? 1)
+                })
             case .seam(let seam):
                 Text(verbatim: "paused " + CanvasTurnStrip.duration(ms: seam.gapMs))
                     .font(.system(size: 11))
                     .opacity(0.55)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .overviewRow(let turn):
-                HStack(spacing: 12) {
-                    CanvasTurnStrip(turn: turn).fixedSize(horizontal: true, vertical: false)
-                    Text(verbatim: turn.prompt.split(whereSeparator: \.isNewline).first.map(String.init) ?? "")
-                        .font(.system(size: 12))
-                        .lineLimit(1)
-                }
+            case .overviewRow(let turn, let bars):
+                CanvasOverviewRow(turn: turn, bars: bars, model: model)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -116,6 +116,7 @@ struct CanvasBlockView: View {
     let expanded: Bool
     let detail: CanvasBlockDetail
     let model: PaneCanvasModel
+    @State private var hovering = false
 
     var body: some View {
         switch block.kind {
@@ -146,6 +147,21 @@ struct CanvasBlockView: View {
         CanvasPalette.sender(block.color) ?? CanvasPalette.block(block.kind)
     }
 
+    /// Shown on hover, and always on a pinned block, in the card's corner padding.
+    @ViewBuilder private var pinButton: some View {
+        let pinned = model.pins.contains { $0.id == block.id }
+        if hovering || pinned {
+            Button { model.pin(block.id) } label: {
+                Image(systemName: pinned ? "pin.fill" : "pin").font(.system(size: 8)).opacity(0.7)
+            }
+            .buttonStyle(.plain)
+            .padding(2)
+            .help(pinned ? "Unpin" : "Pin to the header")
+            .accessibilityLabel(pinned ? "unpin" : "pin")
+            .accessibilityIdentifier("canvas-pin-\(block.id)")
+        }
+    }
+
     private var card: some View {
         VStack(alignment: .leading, spacing: 6) {
             header
@@ -168,6 +184,8 @@ struct CanvasBlockView: View {
                 UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 8).fill(tint).frame(width: 3)
             }
         }
+        .overlay(alignment: .topTrailing) { pinButton }
+        .onHover { hovering = $0 }
         .opacity(block.kind == .recap ? 0.6 : 1)
     }
 

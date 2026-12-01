@@ -854,6 +854,7 @@ final class SettingsModel {
 
     private func applyHtmlOverlayZoom() {
         HtmlOverlayRegistry.shared.setZoom(settings.effectiveHtmlOverlayZoom)
+        CanvasRegistry.shared.zoom = settings.effectiveHtmlOverlayZoom
     }
 
     private func applyAutoHideSidebarInactiveWindows() {

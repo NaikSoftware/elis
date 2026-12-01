@@ -76,8 +76,8 @@ extension ControlServer {
                 chosen = scratch
             }
             // after the pane checks, so a missing pane keeps its error, and before the realized one, since a
-            // page zooms without its terminal
-            if session.htmlHidesTerminal(pane) {
+            // page zooms without its terminal; the agent canvas scales by the same factor
+            if session.htmlHidesTerminal(pane) || (pane != .scratch && session.paneCanvasVisible(pane == .right ? .right : .left)) {
                 self.settingsModel.stepHtmlOverlayZoom(action)
                 return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
             }

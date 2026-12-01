@@ -2,21 +2,31 @@ import ElisCore
 import SwiftUI
 
 /// CanvasTurnStrip is a turn's one-line outcome; a part the turn lacks is left out, never shown as zero.
+/// With `replay`, its `N ▶` is the button that replays from the turn.
 struct CanvasTurnStrip: View {
     let turn: CanvasTurn
+    var replay: (() -> Void)?
     static let sequenceCap = 24
     static let denialOrder: [CanvasDenial] = [.hook, .auto, .rule, .user]
 
     var body: some View {
-        Text(Self.line(turn))
-            .font(.system(size: 11, design: .monospaced))
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .overlay(alignment: .bottom) { Rectangle().fill(Color.secondary.opacity(0.25)).frame(height: 1) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Self.parts(turn).map(\.text).joined(separator: ", "))
-            .accessibilityIdentifier("canvas-strip-\(turn.id)")
+        HStack(spacing: 0) {
+            if let replay {
+                Button(action: replay) { Text(verbatim: "\(turn.id) ▶") }
+                    .buttonStyle(.plain)
+                    .help("Replay from this turn")
+                    .accessibilityLabel("replay from turn \(turn.id)")
+                    .accessibilityIdentifier("canvas-replay-\(turn.id)")
+            }
+            Text(Self.line(turn, from: replay == nil ? 0 : 1))
+                .truncationMode(.tail)
+                .accessibilityLabel(Self.parts(turn).map(\.text).joined(separator: ", "))
+                .accessibilityIdentifier("canvas-strip-\(turn.id)")
+        }
+        .font(.system(size: 11, design: .monospaced))
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.secondary.opacity(0.25)).frame(height: 1) }
     }
 
     struct Part: Equatable {
@@ -46,10 +56,11 @@ struct CanvasTurnStrip: View {
         return parts
     }
 
-    private static func line(_ turn: CanvasTurn) -> AttributedString {
+    /// line is the strip as one attributed line, from part `first` on.
+    static func line(_ turn: CanvasTurn, from first: Int = 0) -> AttributedString {
         var line = AttributedString()
         let parts = parts(turn)
-        for (index, part) in parts.enumerated() {
+        for (index, part) in parts.enumerated() where index >= first {
             if index > 0 { line += AttributedString("  ") }
             let pieces = index == parts.count - 1 && !turn.sequence.isEmpty ? sequencePieces(turn.sequence) : [part]
             for piece in pieces {

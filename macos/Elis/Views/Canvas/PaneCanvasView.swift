@@ -24,14 +24,21 @@ struct PaneCanvasView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("canvas-empty")
             } else {
-                CanvasScrollView(model: model, revision: model.revision, foreground: foreground, onClick: onClick)
-                    .accessibilityIdentifier("canvas-scroll")
+                HStack(spacing: 0) {
+                    CanvasScrollView(model: model, revision: model.revision, foreground: foreground, zoom: CanvasRegistry.shared.zoom,
+                                     onClick: onClick)
+                        .accessibilityIdentifier("canvas-scroll")
+                    CanvasOrbit(model: model)
+                }
+                Rectangle().fill(foreground.opacity(0.10)).frame(height: 1)
+                CanvasNowStrip(model: model)
             }
         }
         .foregroundStyle(foreground)
         // opaque and hit-testable, so no click reaches the hidden terminal beneath
         .background { ZStack { background; CanvasKeySink(model: model, session: session, onClick: onClick) } }
         .onChange(of: CanvasRebuildKey(revision: model.feed.state.revision, level: level), initial: true) {
+            model.store = store
             model.rebuild(level: level)
         }
         .onChange(of: model.feed.agentItems) { model.rebuild(level: level) }
@@ -46,7 +53,8 @@ struct PaneCanvasView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Spacer(minLength: 8)
-                Picker("Level", selection: Binding(get: { level }, set: { store.setCanvasLevel($0, forSession: session.id) })) {
+                if let replay = model.replay { CanvasReplayControl(model: model, replay: replay) }
+                Picker("Level", selection: Binding(get: { level }, set: { model.setLevel($0, anchor: nil) })) {
                     Text("Overview").tag(CanvasLevel.overview)
                     Text("Turn").tag(CanvasLevel.turn)
                     Text("Event").tag(CanvasLevel.event)
@@ -63,9 +71,60 @@ struct PaneCanvasView: View {
                     .lineLimit(1)
                     .accessibilityIdentifier("canvas-notice")
             }
+            if !model.pins.isEmpty { shelf }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
+    }
+
+    /// The pinned blocks, one capsule each; a click scrolls back to the block.
+    private var shelf: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(model.pins) { pin in
+                    Button { model.scroll(toBlock: pin.id) } label: {
+                        Label { Text(verbatim: pin.title).lineLimit(1).truncationMode(.tail) } icon: { Image(systemName: "pin.fill") }
+                            .font(.system(size: 11))
+                            .frame(maxWidth: 220)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(foreground.opacity(0.10), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("canvas-pin-shelf-\(pin.id)")
+                }
+            }
+        }
+        .accessibilityIdentifier("canvas-pins")
+    }
+}
+
+/// The header's replay control while a replay runs: the speed and ■. It drives the replay clock, paused off screen.
+private struct CanvasReplayControl: View {
+    let model: PaneCanvasModel
+    let replay: CanvasReplay
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 30, paused: !model.onScreen)) { context in
+            HStack(spacing: 6) {
+                Text(verbatim: "replay \(replay.from) ▶").font(.system(size: 11)).opacity(0.7)
+                Picker("Speed", selection: Binding(get: { replay.speed }, set: { model.setReplaySpeed($0) })) {
+                    Text(verbatim: "1×").tag(1)
+                    Text(verbatim: "3×").tag(3)
+                    Text(verbatim: "10×").tag(10)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityIdentifier("canvas-replay-speed")
+                Button { model.stopReplay() } label: { Text(verbatim: "■") }
+                    .help("Stop the replay")
+                    .accessibilityLabel("stop replay")
+                    .accessibilityIdentifier("canvas-replay-stop")
+            }
+            .onChange(of: context.date) { _, date in model.tick(date, reduceMotion: reduceMotion) }
+        }
     }
 }
 
