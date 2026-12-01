@@ -15,58 +15,70 @@ enum CanvasFilePreview: @unchecked Sendable {
     }
 }
 
-/// The last 64 decoded previews by file size and host path; only the thumbnail or head is kept, never the file's
-/// bytes. A failed read is never cached, so a file written later shows on its next read.
+/// The last 64 preview reads by path, kept until a rebuild invalidates the path or `ttl` passes, so a remount reads
+/// nothing; only the thumbnail or head is kept, never the file's bytes.
 struct CanvasPreviewCache {
+    struct Entry {
+        var read: CanvasPreviewRead
+        var at: Date
+    }
+
     static let capacity = 64
-    private var entries: [String: CanvasFilePreview] = [:]
+    private var entries: [String: Entry] = [:]
     private var order: [String] = []
     var loading: [String: Task<CanvasPreviewRead, Never>] = [:]
 
-    static func key(_ file: ControlFileRead) -> String { "\(file.size)|\(file.path)" }
-
-    mutating func entry(_ key: String) -> CanvasFilePreview? {
-        guard let entry = entries[key] else { return nil }
-        order.removeAll { $0 == key }
-        order.append(key)
-        return entry
+    mutating func entry(_ path: String, ttl: TimeInterval, now: Date = Date()) -> CanvasPreviewRead? {
+        guard let entry = entries[path] else { return nil }
+        guard now.timeIntervalSince(entry.at) < ttl else {
+            remove(path)
+            return nil
+        }
+        order.removeAll { $0 == path }
+        order.append(path)
+        return entry.read
     }
 
-    mutating func insert(_ preview: CanvasFilePreview, for key: String) {
-        if entries.updateValue(preview, forKey: key) == nil { order.append(key) }
+    mutating func insert(_ read: CanvasPreviewRead, for path: String, now: Date = Date()) {
+        if entries.updateValue(Entry(read: read, at: now), forKey: path) == nil { order.append(path) }
         if order.count > Self.capacity { entries[order.removeFirst()] = nil }
+    }
+
+    mutating func remove(_ path: String) {
+        guard entries.removeValue(forKey: path) != nil else { return }
+        order.removeAll { $0 == path }
     }
 }
 
 /// One answered preview read; `path` is the host's absolute path, nil when the read failed.
-struct CanvasPreviewRead {
+struct CanvasPreviewRead: Sendable {
     var preview: CanvasFilePreview
     var path: String?
 }
 
 extension PaneCanvasModel {
-    /// preview reads `path` on the session's host through `session.file`, a remote row through its own routing,
-    /// and decodes a file not seen at that size off the main actor; reads of one path in flight are shared.
+    /// preview reads `path` on the session's host through `session.file`, a remote row through its own routing.
     func preview(for path: String) async -> CanvasFilePreview {
         await read(path).preview
     }
 
+    /// read answers `path` from the cache, else reads it and decodes the answer off the main actor; reads of one
+    /// path in flight are shared.
     func read(_ path: String) async -> CanvasPreviewRead {
+        if let hit = previews.entry(path, ttl: remoteHost ? 300 : 60) { return hit }
         if let running = previews.loading[path] { return await running.value }
         var args = ControlArgs(paneID: paneIdentity?.uuidString)
         args.path = path
         let request = ControlRequest(cmd: .sessionFile, target: sessionID.uuidString, args: args)
-        let task = Task { @MainActor [weak self] in
+        let task = Task { @MainActor in
             guard let file = await CanvasRegistry.shared.perform(request).result?.file else { return CanvasPreviewRead(preview: .missing) }
-            let key = CanvasPreviewCache.key(file)
-            if let hit = self?.previews.entry(key) { return CanvasPreviewRead(preview: hit, path: file.path) }
             let preview = await Task.detached(priority: .utility) { Self.decode(file) }.value
-            self?.previews.insert(preview, for: key)
             return CanvasPreviewRead(preview: preview, path: file.path)
         }
         previews.loading[path] = task
         let read = await task.value
         previews.loading[path] = nil
+        previews.insert(read, for: path)
         return read
     }
 
@@ -99,7 +111,7 @@ struct CanvasFileCards: View {
     let more: Int
     let patch: [ControlTranscriptHunk]?
     let patchPath: String?
-    /// False while a call of the block runs; settling reads every path again, since the call may have written one.
+    /// False while a call of the block runs; settling reads again what the rebuild invalidated.
     let settled: Bool
     let model: PaneCanvasModel
     @State private var previews: [String: CanvasPreviewRead] = [:]
@@ -125,10 +137,10 @@ struct CanvasFileCards: View {
             }
         }
         .task(id: CardsKey(paths: paths, settled: settled)) {
-            for path in paths {
-                let read = await model.read(path)
-                if Task.isCancelled { return }
-                previews[path] = read
+            let model = model
+            await withTaskGroup(of: (String, CanvasPreviewRead).self) { group in
+                for path in paths { group.addTask { (path, await model.read(path)) } }
+                for await (path, read) in group where !Task.isCancelled { previews[path] = read }
             }
         }
     }

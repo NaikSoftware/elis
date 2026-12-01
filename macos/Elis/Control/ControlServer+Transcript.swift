@@ -74,8 +74,11 @@ extension ControlServer {
         let deadline = command == .sessionFile ? Self.fileReadDeadline : Self.remoteTreeDeadline
         let result = await remoteRunner.run(argv, deadline: deadline)
         if result.refusedArguments { return tooOld }
+        // a file or transcript reply runs to megabytes, so it decodes off the main actor
+        let stdout = result.stdout
+        let decoded = await Task.detached(priority: .userInitiated) { try? JSONDecoder().decode(ControlResponse.self, from: Data(stdout.utf8)) }.value
         // a slow or offline host is a transient error, never "too old", which disables Chat on the phone
-        guard let reply = try? JSONDecoder().decode(ControlResponse.self, from: Data(result.stdout.utf8)) else {
+        guard let reply = decoded else {
             let stderr = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
             return ControlResponse(ok: false, error: "\(host) gave no answer\(stderr.isEmpty ? "" : " (\(stderr))")")
         }

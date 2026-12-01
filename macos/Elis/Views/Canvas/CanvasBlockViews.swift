@@ -16,7 +16,11 @@ struct CanvasBlockDetail: Equatable {
     var patchPath: String?
     var status: String?
     var workflow: ControlTranscriptWorkflow?
-    var images: [Int] = []
+    /// `CanvasText.preview` of the block's text, computed once per content.
+    var preview = ""
+    var clamped = false
+    /// True at event level, where every block is open and nothing toggles.
+    var fixed = false
 }
 
 /// One row of an expanded pile.
@@ -48,6 +52,8 @@ extension PaneCanvasModel {
 
     private func detail(_ block: CanvasBlock, expanded: Bool) -> CanvasBlockDetail {
         var detail = CanvasBlockDetail()
+        if let text = block.text { (detail.preview, detail.clamped) = CanvasText.preview(text) }
+        detail.fixed = level == .event
         let first = block.itemIDs.first.flatMap { items[$0] }
         switch block.kind {
         case .pile where expanded:
@@ -61,8 +67,6 @@ extension PaneCanvasModel {
             detail.status = first?.status
         case .workflow:
             detail.workflow = first?.id.flatMap { id in feed.state.meta?.workflows?.first { $0.id == id } }
-        case .prompt:
-            detail.images = pastedImages[block.id] ?? []
         default: break
         }
         return detail
@@ -130,8 +134,7 @@ struct CanvasBlockView: View {
     }
 
     private var expandable: Bool {
-        if block.kind == .pile || block.kind == .workflow { return true }
-        return block.text.map { CanvasText.preview($0).clamped } ?? false
+        !detail.fixed && (block.kind == .pile || block.kind == .workflow || detail.clamped)
     }
 
     private var toggle: () -> Void {
@@ -151,9 +154,9 @@ struct CanvasBlockView: View {
                 CanvasFileCards(paths: block.paths, more: block.morePaths, patch: detail.patch, patchPath: detail.patchPath,
                                 settled: !block.chips.contains(where: \.running), model: model)
             }
-            if !detail.images.isEmpty {
+            if !block.images.isEmpty {
                 CanvasFlow(spacing: 4) {
-                    ForEach(Array(detail.images.enumerated()), id: \.offset) { _, bytes in CanvasPastedImageChip(bytes: bytes) }
+                    ForEach(Array(block.images.enumerated()), id: \.offset) { _, bytes in CanvasPastedImageChip(bytes: bytes) }
                 }
             }
         }
@@ -235,7 +238,8 @@ struct CanvasBlockView: View {
 
     @ViewBuilder private var text: some View {
         if let text = block.text, !text.isEmpty {
-            CanvasTextBlock(text: text, expanded: expanded, toggle: toggle)
+            CanvasTextBlock(blockID: block.id, text: text, preview: detail.preview, clamped: detail.clamped, expanded: expanded,
+                            model: model, toggle: toggle)
         }
     }
 

@@ -25,8 +25,12 @@ extension Notification.Name {
     @ObservationIgnored weak var document: CanvasDocumentView?
     @ObservationIgnored private(set) var items: [String: ControlTranscriptItem] = [:]
     @ObservationIgnored private(set) var blockIndex: [String: Int] = [:]
-    /// Byte sizes of the images pasted with each prompt, by the prompt block's id.
-    @ObservationIgnored private(set) var pastedImages: [String: [Int]] = [:]
+    /// Blocks seen by the last rebuild, and those with a call running, so a new or settled block refreshes its previews.
+    @ObservationIgnored private var knownBlocks: Set<String> = []
+    @ObservationIgnored private var runningBlocks: Set<String> = []
+    /// The block the last `toggleExpanded` changed; the scroller keeps it in place instead of following the bottom.
+    @ObservationIgnored private(set) var toggled: String?
+    @ObservationIgnored var markdown = CanvasMarkdownCache()
     /// Measured block heights by lane width and block id; a rebuild re-applies them over the estimates.
     @ObservationIgnored private var measured: [String: Double] = [:]
     @ObservationIgnored var previews = CanvasPreviewCache()
@@ -57,7 +61,9 @@ extension Notification.Name {
         let state = feed.state
         model = CanvasBuilder.build(items: state.items, pending: state.pending, meta: state.meta, agentItems: feed.agentItems)
         self.level = level
+        toggled = nil
         index(state.items)
+        invalidatePreviews()
         var layout = CanvasLayout(model: model, level: level, width: 0, expanded: expanded, lanes: lanes)
         if level != .overview {
             for block in model.blocks {
@@ -70,6 +76,7 @@ extension Notification.Name {
 
     func toggleExpanded(_ blockID: String) {
         if expanded.remove(blockID) == nil { expanded.insert(blockID) }
+        toggled = blockID
         revision += 1
     }
 
@@ -96,22 +103,20 @@ extension Notification.Name {
         for lane in feed.agentItems.values { for item in lane { items[item.uuid] = item } }
         self.items = items
         blockIndex = Dictionary(model.blocks.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { _, last in last })
-        // an image block sits before or after its prompt's text in the same record
-        var images: [String: [Int]] = [:], waiting: [Int] = [], prompt: String?
-        for item in lead {
-            switch item.kind {
-            case "image":
-                if let prompt { images[prompt, default: []].append(item.bytes ?? 0) } else { waiting.append(item.bytes ?? 0) }
-            case "user":
-                prompt = item.uuid
-                if !waiting.isEmpty { images[item.uuid] = waiting }
-                waiting = []
-            default:
-                prompt = nil
-                waiting = []
+    }
+
+    /// A path a new block names, or a block whose calls just settled, may name a file written since it was read.
+    private func invalidatePreviews() {
+        var known: Set<String> = [], running: Set<String> = []
+        for block in model.blocks {
+            known.insert(block.id)
+            let runs = block.chips.contains(where: \.running)
+            if runs { running.insert(block.id) }
+            if !knownBlocks.contains(block.id) || (runningBlocks.contains(block.id) && !runs) {
+                for path in block.paths { previews.remove(path) }
             }
         }
-        pastedImages = images
+        (knownBlocks, runningBlocks) = (known, running)
     }
 }
 

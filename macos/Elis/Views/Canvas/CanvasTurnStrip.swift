@@ -41,7 +41,8 @@ struct CanvasTurnStrip: View {
             if let count = turn.denials[denial], count > 0 { parts.append(Part(text: "🔒 \(count) \(denial.rawValue)", color: CanvasPalette.denial)) }
         }
         if let pr = turn.pr { parts.append(Part(text: pr)) }
-        if let sequence = sequence(turn.sequence) { parts.append(Part(text: sequence)) }
+        let sequence = sequencePieces(turn.sequence)
+        if !sequence.isEmpty { parts.append(Part(text: sequence.map(\.text).joined())) }
         return parts
     }
 
@@ -50,35 +51,28 @@ struct CanvasTurnStrip: View {
         let parts = parts(turn)
         for (index, part) in parts.enumerated() {
             if index > 0 { line += AttributedString("  ") }
-            if index == parts.count - 1, !turn.sequence.isEmpty {
-                line += coloredSequence(turn.sequence)
-                continue
+            let pieces = index == parts.count - 1 && !turn.sequence.isEmpty ? sequencePieces(turn.sequence) : [part]
+            for piece in pieces {
+                var text = AttributedString(piece.text)
+                if let color = piece.color { text.foregroundColor = color }
+                line += text
             }
-            var piece = AttributedString(part.text)
-            if let color = part.color { piece.foregroundColor = color }
-            line += piece
         }
         return line
     }
 
-    private static func sequence(_ runs: [CanvasRun]) -> String? {
-        let glyphs = runs.flatMap { run in Array(repeating: glyph(run), count: run.count) }
-        guard !glyphs.isEmpty else { return nil }
-        return glyphs.prefix(sequenceCap).joined() + (glyphs.count > sequenceCap ? "…" : "")
-    }
-
-    private static func coloredSequence(_ runs: [CanvasRun]) -> AttributedString {
-        var out = AttributedString(), count = 0
+    /// The run-length sequence as coloured pieces, capped at `sequenceCap` glyphs, then `…`.
+    private static func sequencePieces(_ runs: [CanvasRun]) -> [Part] {
+        var pieces: [Part] = [], count = 0
         for run in runs {
             let take = min(run.count, sequenceCap - count)
             guard take > 0 else { break }
-            var piece = AttributedString(String(repeating: glyph(run), count: take))
-            piece.foregroundColor = run.failed && run.cls != .test ? CanvasPalette.failure : CanvasPalette.chip(run.cls)
-            out += piece
+            pieces.append(Part(text: String(repeating: glyph(run), count: take),
+                               color: run.failed ? CanvasPalette.failure : CanvasPalette.chip(run.cls)))
             count += take
         }
-        if runs.reduce(0, { $0 + $1.count }) > sequenceCap { out += AttributedString("…") }
-        return out
+        if runs.reduce(0, { $0 + $1.count }) > sequenceCap { pieces.append(Part(text: "…")) }
+        return pieces
     }
 
     static func glyph(_ run: CanvasRun) -> String {

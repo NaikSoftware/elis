@@ -6,8 +6,10 @@ import SwiftUI
 struct AssistantMarkdown: View {
     let text: String
     var directory = AssistantDirectory([])
+    /// Blocks parsed ahead, off the main actor; nil parses `text` in the body.
+    var parsed: [Block]?
 
-    struct Block: Identifiable {
+    struct Block: Identifiable, Sendable {
         enum Kind: Equatable { case paragraph, header, code, item(String) }
         let id: Int
         let kind: Kind
@@ -17,7 +19,7 @@ struct AssistantMarkdown: View {
     }
 
     var body: some View {
-        let blocks = Self.blocks(text, in: directory)
+        let blocks = parsed ?? Self.blocks(text, in: directory)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(blocks) { block in
                 view(block)
@@ -87,7 +89,7 @@ struct AssistantMarkdown: View {
 
     /// mentioning swaps the sessions plain text names for their tags, after parsing, so code and link
     /// destinations keep their ids verbatim; a link's visible text keeps them too, since a tag inside a link reads as one.
-    static func mentioning(_ parsed: AttributedString, in directory: AssistantDirectory) -> AttributedString {
+    nonisolated static func mentioning(_ parsed: AttributedString, in directory: AssistantDirectory) -> AttributedString {
         var result = AttributedString()
         for run in parsed.runs {
             let piece = AttributedString(parsed[run.range])
@@ -123,7 +125,7 @@ struct AssistantMarkdown: View {
         return Text("\(chipPad)\(tag.customAttribute(MentionChip()))\(chipPad)")
     }
 
-    static func blocks(_ source: String, in directory: AssistantDirectory = AssistantDirectory([])) -> [Block] {
+    nonisolated static func blocks(_ source: String, in directory: AssistantDirectory = AssistantDirectory([])) -> [Block] {
         guard var parsed = try? AttributedString(markdown: source, options: .init(interpretedSyntax: .full)) else {
             return [Block(id: 0, kind: .paragraph, list: nil, content: mentioning(AttributedString(source), in: directory))]
         }
@@ -150,7 +152,7 @@ struct AssistantMarkdown: View {
         return blocks
     }
 
-    private static func block(id: Int, intent: PresentationIntent?, content: AttributedString) -> Block {
+    nonisolated private static func block(id: Int, intent: PresentationIntent?, content: AttributedString) -> Block {
         let components = intent?.components ?? []
         var trimmed = content
         while trimmed.characters.last?.isNewline == true { trimmed.characters.removeLast() }
