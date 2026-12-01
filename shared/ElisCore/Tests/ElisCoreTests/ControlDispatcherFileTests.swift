@@ -70,6 +70,13 @@ struct ControlDispatcherFileTests {
         #expect(await dispatch(args(fixture.work + "/cafe\u{301}.txt"), fixture.lookup())?.error == "path is not in this session's transcript")
     }
 
+    @Test func aMentionWithANulIsRefusedBeforeOpen() async throws {
+        let fixture = try Fixture { [#"\#($0)/a\u0000.txt"#] }
+        try fixture.file("a", "secret")
+
+        #expect(await dispatch(args(fixture.work + "/a\u{0}.txt"), fixture.lookup())?.error == "path is not in this session's transcript")
+    }
+
     @Test func relativePathResolvesAgainstTheSourceCwd() async throws {
         let fixture = try Fixture { ["\($0)/a.txt"] }
         try fixture.file("a.txt", "rel")

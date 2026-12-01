@@ -119,10 +119,19 @@ struct ClaudeTranscriptPathsTests {
         #expect(!fixture.reader.mentions("/w/theirs.swift", sessionID: "s1"))
     }
 
+    @Test func aMentionWithANulIsNeverStored() throws {
+        let fixture = try Fixture([result("u1", content: #"read ~/.ssh/id_rsa\u0000.txt and /w/a\u0000.txt"#)])
+
+        #expect(!fixture.reader.mentions(home + "/.ssh/id_rsa\u{0}.txt", sessionID: "s1"))
+        #expect(!fixture.reader.mentions("/w/a\u{0}.txt", sessionID: "s1"))
+        #expect(ClaudeTranscriptPaths.normalized("/w/a\u{0}.txt", cwd: nil, home: "/h") == nil)
+    }
+
     @Test func fileScopeStandardizesBeforeMatching() {
         #expect(ClaudeTranscriptPaths.normalized("src/../a.swift", cwd: "/w", home: "/h") == "/w/a.swift")
         #expect(ClaudeTranscriptPaths.normalized("~/x", cwd: nil, home: "/h") == "/h/x")
         #expect(ClaudeTranscriptPaths.normalized("a.swift", cwd: nil, home: "/h") == nil)
+        #expect(ClaudeTranscriptPaths.normalized("x", cwd: "rel/dir", home: "/h") == nil)
         #expect(ClaudeTranscriptPaths.normalized("/w/d/../../etc/passwd", cwd: nil, home: "/h") == "/etc/passwd")
         #expect(ClaudeTranscriptPaths.normalized("/w/d/", cwd: nil, home: "/h") == "/w/d")
     }

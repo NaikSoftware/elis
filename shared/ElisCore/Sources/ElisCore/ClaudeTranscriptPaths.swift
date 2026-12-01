@@ -4,18 +4,20 @@ import Foundation
 /// ClaudeTranscriptPaths puts a requested path and a transcript's mentions in one form, so `session.file` compares them.
 public enum ClaudeTranscriptPaths {
     /// normalized expands `~`, joins a relative path to `cwd` and resolves `.` and `..` lexically, never touching the
-    /// filesystem; nil for a relative path without `cwd`.
+    /// filesystem; nil for a path with a NUL, or a relative path without an absolute `cwd`.
     /// Works on Unicode scalars and keeps every other byte: URL and String comparison both equate NFC with NFD,
     /// which name different files on ext4.
     public static func normalized(_ path: String, cwd: String?, home: String) -> String? {
         let scalars = path.unicodeScalars
+        // open() stops at a NUL, so a mention like `id_rsa\0.txt` would read `id_rsa`
+        guard !scalars.contains("\0") else { return nil }
         let absolute: String.UnicodeScalarView
         if scalars.first == "~", scalars.count == 1 || scalars.dropFirst().first == "/" {
             absolute = home.unicodeScalars + scalars.dropFirst()
         } else if scalars.first == "/" {
             absolute = scalars
         } else {
-            guard let cwd, !cwd.isEmpty else { return nil }
+            guard let cwd, cwd.unicodeScalars.first == "/", !cwd.unicodeScalars.contains("\0") else { return nil }
             absolute = cwd.unicodeScalars + "/".unicodeScalars + scalars
         }
         var parts: [Substring.UnicodeScalarView] = []
