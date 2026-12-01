@@ -9,9 +9,11 @@ public enum PathFinder {
         "conf", "ini", "cfg", "cmake", "gradle", "patch", "diff"
     ]
 
-    private static let startBoundary = Set("\"'`([<=:,".unicodeScalars)
-    private static let endBoundary = Set("\"'`)]>,".unicodeScalars)
+    private static let startBoundary = Set("\"'`([<=:;,*".unicodeScalars)
+    private static let endBoundary = Set("\"'`)]>,*".unicodeScalars)
+    private static let splitters = Set(":;".unicodeScalars)
     private static let trailing = Set(".:;".unicodeScalars)
+    private static let maxRun = 4096
 
     /// Absolute (`/…`) and home (`~/…`) paths in `text` with a known extension, as written, first appearance first, no duplicates.
     public static func paths(in text: String) -> [String] {
@@ -21,20 +23,23 @@ public enum PathFinder {
         var i = 0
         while i < s.count {
             guard startsPath(s, i) else { i += 1; continue }
-            var j = i
-            while j < s.count, !s[j].properties.isWhitespace, !endBoundary.contains(s[j]) { j += 1 }
-            if let path = trimmed(s[i..<j]) {
-                if seen.insert(path).inserted { found.append(path) }
-                i = j
-            } else {
-                i += 1
-            }
+            var j = i + 1
+            while j < s.count, !s[j].properties.isWhitespace, !endBoundary.contains(s[j]),
+                  !(splitters.contains(s[j]) && opens(s, j + 1)) { j += 1 }
+            // A rejected run is skipped whole, so the scan stays linear.
+            if j - i <= maxRun, let path = trimmed(s[i..<j]), seen.insert(path).inserted { found.append(path) }
+            i = j
         }
         return found
     }
 
     private static func startsPath(_ s: [Unicode.Scalar], _ i: Int) -> Bool {
         if i > 0, !s[i - 1].properties.isWhitespace, !startBoundary.contains(s[i - 1]) { return false }
+        return opens(s, i)
+    }
+
+    private static func opens(_ s: [Unicode.Scalar], _ i: Int) -> Bool {
+        guard i < s.count else { return false }
         let next: Unicode.Scalar? = i + 1 < s.count ? s[i + 1] : nil
         switch s[i] {
         case "/": return next != "/"

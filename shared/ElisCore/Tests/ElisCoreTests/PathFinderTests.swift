@@ -27,4 +27,18 @@ struct PathFinderTests {
     @Test func midWordSlashDoesNotStartAPath() { #expect(PathFinder.paths(in: "x/w/a.md") == []) }
     @Test func semicolonIsDroppedFromTheEnd() { #expect(PathFinder.paths(in: "/w/a.md; /w/b.md:") == ["/w/a.md", "/w/b.md"]) }
     @Test func doubleSlashDoesNotStartAPath() { #expect(PathFinder.paths(in: "//w/a.md") == []) }
+    @Test func colonOrSemicolonBeforeAPathEndsThePrevious() {
+        #expect(PathFinder.paths(in: "PATH=/a/b:/w/c.md") == ["/w/c.md"])
+        #expect(PathFinder.paths(in: "/w/a.md:/w/bin") == ["/w/a.md"])
+        #expect(PathFinder.paths(in: "/w/a.md;/w/b.md") == ["/w/a.md", "/w/b.md"])
+    }
+    @Test func asterisksAreBoundaries() { #expect(PathFinder.paths(in: "**/w/a.md**") == ["/w/a.md"]) }
+    @Test func degenerateInputs() {
+        for text in ["", "/", "~", "~/", "/w/a.md:abc"] { #expect(PathFinder.paths(in: text) == []) }
+        #expect(PathFinder.paths(in: "/w/a.swift:12") == ["/w/a.swift"])
+    }
+    @Test func longRunsAreRejectedAndScanStaysLinear() {
+        #expect(PathFinder.paths(in: String(repeating: ":/x", count: 350_000) + " /w/a.md") == ["/w/a.md"])
+        #expect(PathFinder.paths(in: "/" + String(repeating: "a", count: 5000) + ".md /w/b.md") == ["/w/b.md"])
+    }
 }
