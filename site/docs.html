@@ -2534,9 +2534,18 @@ elisctl session transcript --after 18234 --json --target &quot;$ID&quot;</code><
 <ul>
 <li>It reads the pane <code>tree</code> names in <code>agentPane</code>, the one running Claude Code, whichever pane has focus. A pane running the Antigravity CLI reads agy's conversation the same way, its <code>transcript</code> the agy conversation id. Any other pane answers <code>no adapter</code>.</li>
 <li>The first form prints the newest items and a <code>next</code> offset; pass it to <code>--after</code> to read only what was added since, and a page's <code>start</code> to <code>--before</code> to read older items.</li>
+<li><code>--agent ID</code> reads one subagent's conversation instead: the <code>agentId</code> from <code>meta.agents</code> or an Agent tool item, or a workflow step's <code>id</code>. <code>--detail</code> adds a <code>turn</code> item with each turn's duration and message count.</li>
+<li>An offset belongs to the page it came from: after switching between the lead and an agent, or turning <code>--detail</code> on or off, read again without <code>--after</code> or <code>--before</code>.</li>
 <li>It works on a session attached from another Mac and on an elis-server session, reading there. An Elis on that host too old for the command answers <code>the Elis on HOST is too old for session.transcript</code>.</li>
 </ul>
-<p>The command reference lists every field: <a href="commands.html#session">session transcript</a>.</p>
+<p>A script can also read a file the conversation mentions, such as a screenshot Claude took or a log it wrote:</p>
+<pre class="bash"><code>elisctl session file ~/shots/login.png --json --target &quot;$ID&quot;</code></pre>
+<ul>
+<li>Elis reads only a file that the session's Claude Code transcript, its subagents' included, names as an absolute or <code>~/</code> path with an image, text, source, config or log extension, in any text or tool output. Any other path answers <code>path is not in this session's transcript</code>. A relative path starts at the agent's folder.</li>
+<li>Text prints up to 2 MiB. With <code>--json</code> an image comes back in base64 up to 8 MiB. A larger file is marked <code>truncated</code>, and any other kind of file reports only its type and size.</li>
+<li>It works on a session attached from another Mac and on an elis-server session, reading there. The phone and pages cannot use it.</li>
+</ul>
+<p>The command reference lists every field: <a href="commands.html#session">session transcript</a>, <a href="commands.html#session">session file</a>.</p>
 <h3 id="status-tint">Row tint</h3>
 <p>A tint tells rows apart at a glance: red for production, green for development. Pick one from <strong>Tint</strong> in a session or workspace row menu: None or one of twelve colors (red, orange, yellow, green, blue, purple, gray, teal, pink, brown, indigo, mint) that follow light and dark mode. A tint colors the row's icon and name.</p>
 <pre class="bash"><code>elisctl session tint red --target &quot;$ELIS_SESSION_ID&quot;

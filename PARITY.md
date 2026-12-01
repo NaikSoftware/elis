@@ -35,6 +35,7 @@ Commands for these answer `<cmd> is not supported on this platform (<reason>)` o
 - The `zmx …` commands, Reset Live Sessions, `session restart` and `session lead`
   (a covered Live pane takes the lead back with a key).
 - Per-session background (`session background`): Konsole takes it from the profile.
+- `session file`: the agent canvas is not ported yet.
 - `surface cursor`, `config reload`, `session wait`, `clipboard set`, `terminfo`,
   `session new --wait|--after|--before`, per-call status colour, shape, sound and pane.
 - Global hotkey; keymap `--repeat` is parsed and not honoured.
@@ -71,6 +72,7 @@ Commands for these answer `<cmd> is not supported on this platform (<reason>)` o
 - Most mutations print nothing rather than `ok`.
 - On Wayland `window move` is refused and `window list` omits `x`/`y`.
 - `session attach` returns no `origin`.
+- The Linux `elisctl` has no `session transcript --agent|--detail`; the app serves both to a raw socket client.
 
 ## Decided differences
 

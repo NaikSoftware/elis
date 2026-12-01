@@ -57,6 +57,7 @@ These answer `<cmd> is not supported on this platform (<reason>)`:
 - quick terminal (`quick …`) and scratch terminal (`session scratch`);
 - every `zmx …` command, remote sessions, `session lead` (a covered pane takes the lead with a key), `session restart`;
 - `session background`, `surface cursor`, `config reload`;
+- `session file` (the agent canvas is not ported yet);
 - `session companion page attach` (a page shown on another Mac); without Qt WebEngine also every page:
   `--html`, `--url`, `--markdown`, `--image` and `--text` overlays, page sessions and companions
   (`overlay open --page|--companion`), the page bridge, the text-page commands and `browser …`.
@@ -64,7 +65,8 @@ These answer `<cmd> is not supported on this platform (<reason>)`:
 
 Also absent from the CLI: `session wait` (use `events`), `clipboard set` (use `wl-copy`/`xclip`), `terminfo`,
 per-call status colour, shape, sound and pane, and
-`session new --wait|--after|--before`.
+`session new --wait|--after|--before`, and `session transcript --agent|--detail` (the app serves both to a raw
+socket request).
 
 ## Keys
 

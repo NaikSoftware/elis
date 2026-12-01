@@ -204,7 +204,7 @@ renumbering. Do not reintroduce a count anywhere.
   `.expand`, `.tint`, `.folder`
 - `session.new`, `.duplicate`, `.companion.new`, `.companion.page`, `.companion.duplicate`, `.companion.convert`, `.companion.move`, `.companion.page.attach`, `.page`, `.collapse`, `.expand`, `.close`, `.terminate`, `.select`, `.rename`, `.reveal`, `.move`, `.type`, `.split`,
   `.split.close`, `.swap`, `.lead`,
-  `.scratch`, `.focus`, `.resize`, `.go`, `.copy`, `.paste`, `.selectall`, `.text`, `.transcript`, `.upload`, `.search`, `.status`,
+  `.scratch`, `.focus`, `.resize`, `.go`, `.copy`, `.paste`, `.selectall`, `.text`, `.transcript`, `.file`, `.upload`, `.search`, `.status`,
   `.grid`, `.scroll`, `.flag`, `.tint`, `.seen`, `.restore`, `.restart`, `.background`, `.overlay.open`, `.overlay.close`, `.overlay.resize`,
   `.overlay.reload`, `.overlay.navigate`,
   `.overlay.result`, `.overlay.submit`, `.overlay.copy`, `.overlay.text`, `.overlay.job.run`, `.overlay.page.serve`, `.overlay.hide`,
@@ -1637,14 +1637,15 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
 
 ## Claude transcript
 
-`site/commands.html#session` owns the user contract of `session.transcript`;
+`site/commands.html#session` owns the user contract of `session.transcript` and `session.file`;
 the spec `docs/superpowers/specs/2026-11-20-phone-chat-mode-design.md` owns the record allowlist and the caps.
 
 - The reader is `ClaudeTranscript` in `ElisCore` (index, items, command catalog), Linux-safe so elis-server runs it.
   `ClaudeTranscript.instance(directory:)` keeps one reader per Claude directory (`ClaudeHome`: an absolute
   `CLAUDE_CONFIG_DIR`, else `~/.claude`), which finds `projects/*/<id>.jsonl` once and extends its index per poll.
   No caller passes a path: the session id and every sidecar name read from a file pass
-  `SessionLauncher.plainSessionID`, and the `transcript` argument is only compared with the id read.
+  `SessionLauncher.plainSessionID`, as does the `agent` argument, and the `transcript` argument is only compared
+  with the id read.
 - The host names the source through `ControlActions.transcriptSource`, which resolves the session and calls
   `Session.transcriptSource`; the dispatcher does not read the tree, which a 700 ms phone poll would project
   whole, and the host owns its Claude directory, which tests point at a temp dir.
@@ -1684,8 +1685,27 @@ the spec `docs/superpowers/specs/2026-11-20-phone-chat-mode-design.md` owns the 
   head and tail of `subagents/workflows/<runId>/agent-<agentId>.jsonl` (all cached by mtime and size). A launched
   workflow ends on its `<task-notification>` or is left out once its journal and running agents are silent past
   `agentSilence`.
-- `PageSessionRefusal` refuses it on a page row. It is a read: no event, no `EventFormatter` entry, and the
-  tree's `agent`, `agentPane` and `agentSessionId` name what it reads.
+- `agent` pages `subagents/agent-<id>.jsonl`, else a workflow run's `subagents/workflows/<runId>/agent-<id>.jsonl`,
+  under the lead's id. Its cursors are that file's offsets, so a cursor belongs to its (transcript, agent, detail)
+  triple, and changing any of them needs a fresh tail page. Its `pending.source` is the agent id with no
+  `agentType`/`agentName`, and it has no `commands`. `detail` keeps the `turn` items (`turn_duration`) a page drops.
+- `session.file` (`ControlDispatcher+File`) checks scope before it touches the path.
+  `ClaudeTranscriptPaths.normalized` resolves it lexically against the agent's cwd, never the filesystem, so a
+  mentioned symlink reads its target. `ClaudeTranscript.mentions` compares its UTF-8 bytes with the paths
+  `PathFinder` finds in the lead, subagent and workflow-agent files: absolute or `~/` with a previewable extension.
+  Each file's mention set is cached by device/inode and scanned offset, LRU over `mentionCacheLimit` (256) files,
+  so a poll scans only appended whole lines; the first request, and one after a replaced or shrunk file, scans
+  the whole transcript. `SessionFile.read` then caps text at 2 MiB and images at 8 MiB.
+- An attached or server row forwards it as `transcriptRoute` does: `fileRoute` and `transcriptRoute` share
+  `forwardRoute`, with `FileForward.words`. The path is never a flag value: it travels as
+  `RemoteSession.controlCommand`'s operand after `--json --`, so a path starting with `-` stays a path.
+  The forwarded read gets `fileReadDeadline` (30 s, `ControlServer+Transcript.swift`) instead of the tree deadline:
+  an 8 MiB image is about 10.7 MiB of base64 on one ssh line.
+- The phone relay and `HtmlBridge` refuse `session.file` too: it reads past a page's grant and the pairing token's
+  authority. The Linux app refuses it as not ported.
+- `PageSessionRefusal` refuses both on a page row. Both are reads: no event, no `EventFormatter` entry, and no
+  tree read-back, a deliberate exemption from the state-setting read-back rule; the tree's `agent`, `agentPane`
+  and `agentSessionId` name what they read.
 
 ## Phone uploads
 
