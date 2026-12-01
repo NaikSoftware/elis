@@ -13,18 +13,32 @@ extension Notification.Name {
     /// The pane identity the feed reads; a canvas that moves to another pane gets a new model.
     let paneIdentity: UUID?
     let feed: CanvasFeed
+    /// Whether the row's panes run on another host, so a file card's click is forwarded there.
+    let remoteHost: Bool
     private(set) var model = CanvasModel()
     private(set) var layout = CanvasLayout(model: CanvasModel(), level: .turn, width: 0, expanded: [], lanes: [])
     var expanded: Set<String> = []
     var lanes: [String] = []
+    /// Bumped by every rebuild and expansion; the scroller re-reads its mounted blocks on a change.
+    private(set) var revision = 0
+    @ObservationIgnored private(set) var level = CanvasLevel.turn
+    @ObservationIgnored weak var document: CanvasDocumentView?
+    @ObservationIgnored private(set) var items: [String: ControlTranscriptItem] = [:]
+    @ObservationIgnored private(set) var blockIndex: [String: Int] = [:]
+    /// Byte sizes of the images pasted with each prompt, by the prompt block's id.
+    @ObservationIgnored private(set) var pastedImages: [String: [Int]] = [:]
+    /// Measured block heights by lane width and block id; a rebuild re-applies them over the estimates.
+    @ObservationIgnored private var measured: [String: Double] = [:]
+    @ObservationIgnored var previews = CanvasPreviewCache()
     @ObservationIgnored private var hosts = 0
     @ObservationIgnored weak var keySink: NSView?
     /// Set when focus was asked before the key sink reached a window; the sink takes it on arrival.
     @ObservationIgnored var focusPending = false
 
-    init(sessionID: UUID, paneIdentity: UUID?, remote: Bool, perform: @escaping CanvasFeed.Perform) {
+    init(sessionID: UUID, paneIdentity: UUID?, remote: Bool, remoteHost: Bool = false, perform: @escaping CanvasFeed.Perform) {
         self.sessionID = sessionID
         self.paneIdentity = paneIdentity
+        self.remoteHost = remoteHost
         feed = CanvasFeed(session: sessionID, paneID: paneIdentity, remote: remote, perform: perform)
     }
 
@@ -42,7 +56,62 @@ extension Notification.Name {
     func rebuild(level: CanvasLevel) {
         let state = feed.state
         model = CanvasBuilder.build(items: state.items, pending: state.pending, meta: state.meta, agentItems: feed.agentItems)
-        layout = CanvasLayout(model: model, level: level, width: 0, expanded: expanded, lanes: lanes)
+        self.level = level
+        index(state.items)
+        var layout = CanvasLayout(model: model, level: level, width: 0, expanded: expanded, lanes: lanes)
+        if level != .overview {
+            for block in model.blocks {
+                if let height = measured[Self.measureKey(block.id, width: laneWidth(block.lane))] { layout.setMeasuredHeight(height, of: block.id) }
+            }
+        }
+        self.layout = layout
+        revision += 1
+    }
+
+    func toggleExpanded(_ blockID: String) {
+        if expanded.remove(blockID) == nil { expanded.insert(blockID) }
+        revision += 1
+    }
+
+    func scroll(toBlock id: String) {
+        document?.scroll(toBlock: id)
+    }
+
+    func setMeasuredHeight(_ height: Double, of blockID: String, width: Double) {
+        measured[Self.measureKey(blockID, width: width)] = height
+        layout.setMeasuredHeight(height, of: blockID)
+    }
+
+    private static func measureKey(_ id: String, width: Double) -> String { "\(Int(width))|\(id)" }
+
+    private func laneWidth(_ lane: CanvasLane) -> Double {
+        let metrics = CanvasMetrics()
+        guard lane == .lead else { return metrics.agentWidth }
+        return level == .event ? metrics.eventWidth : metrics.leadWidth
+    }
+
+    private func index(_ lead: [ControlTranscriptItem]) {
+        var items: [String: ControlTranscriptItem] = [:]
+        for item in lead { items[item.uuid] = item }
+        for lane in feed.agentItems.values { for item in lane { items[item.uuid] = item } }
+        self.items = items
+        blockIndex = Dictionary(model.blocks.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { _, last in last })
+        // an image block sits before or after its prompt's text in the same record
+        var images: [String: [Int]] = [:], waiting: [Int] = [], prompt: String?
+        for item in lead {
+            switch item.kind {
+            case "image":
+                if let prompt { images[prompt, default: []].append(item.bytes ?? 0) } else { waiting.append(item.bytes ?? 0) }
+            case "user":
+                prompt = item.uuid
+                if !waiting.isEmpty { images[item.uuid] = waiting }
+                waiting = []
+            default:
+                prompt = nil
+                waiting = []
+            }
+        }
+        pastedImages = images
     }
 }
 
@@ -62,6 +131,7 @@ extension Notification.Name {
         models[session.id]?.feed.stop()
         let model = PaneCanvasModel(sessionID: session.id, paneIdentity: pane,
                                     remote: session.remoteHost != nil || session.remoteSessionID != nil,
+                                    remoteHost: session.remoteHost != nil,
                                     perform: { [unowned self] in await perform($0) })
         models[session.id] = model
         return model

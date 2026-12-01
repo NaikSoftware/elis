@@ -2,8 +2,8 @@ import AppKit
 import ElisCore
 import SwiftUI
 
-/// PaneCanvasView is the agent canvas standing in for a pane's terminal: its header and, until the agent's
-/// transcript arrives, the empty state.
+/// PaneCanvasView is the agent canvas standing in for a pane's terminal: its header and the scroller, or, until the
+/// agent's transcript arrives, the empty state.
 struct PaneCanvasView: View {
     let session: Session
     let model: PaneCanvasModel
@@ -24,7 +24,8 @@ struct PaneCanvasView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("canvas-empty")
             } else {
-                Spacer(minLength: 0)
+                CanvasScrollView(model: model, revision: model.revision, foreground: foreground, onClick: onClick)
+                    .accessibilityIdentifier("canvas-scroll")
             }
         }
         .foregroundStyle(foreground)

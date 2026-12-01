@@ -37,6 +37,24 @@ import SwiftUI
         }
     }
 
+    /// sender colours a teammate or subagent by its Claude Code colour name, or a hex colour; nil when it has none.
+    static func sender(_ name: String?) -> Color? {
+        switch name?.lowercased() {
+        case nil: nil
+        case "red": slot(1, .red)
+        case "green": slot(2, .green)
+        case "yellow": slot(3, .yellow)
+        case "blue": slot(4, .blue)
+        case "purple": slot(5, .purple)
+        case "cyan": slot(6, .cyan)
+        case "orange": .orange
+        case "pink": .pink
+        default: NSColor(elisHex: name).map { Color(nsColor: $0) }
+        }
+    }
+
+    static var thinking: Color { slot(5, .purple) }
+    static var success: Color { status(.completed) }
     static var failure: Color { slot(1, .red) }
     static var denial: Color { status(.blocked) }
 

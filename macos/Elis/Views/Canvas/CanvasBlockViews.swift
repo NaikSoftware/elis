@@ -1,0 +1,329 @@
+import ElisCore
+import SwiftUI
+
+/// What one mounted element shows; the scroller re-renders an element only when this changes.
+enum CanvasElementContent: Equatable {
+    case block(CanvasBlock, expanded: Bool, detail: CanvasBlockDetail)
+    case strip(CanvasTurn)
+    case seam(CanvasSeam)
+    case overviewRow(CanvasTurn)
+}
+
+/// The transcript fields a block view needs that `CanvasBlock` does not carry, read through the item index.
+struct CanvasBlockDetail: Equatable {
+    var calls: [CanvasCall] = []
+    var patch: [ControlTranscriptHunk]?
+    var patchPath: String?
+    var status: String?
+    var workflow: ControlTranscriptWorkflow?
+    var images: [Int] = []
+}
+
+/// One row of an expanded pile.
+struct CanvasCall: Equatable, Identifiable {
+    var id: String
+    var chip: CanvasChip
+    var arg: String?
+    var mark: String?
+}
+
+extension PaneCanvasModel {
+    func content(for element: CanvasElement) -> CanvasElementContent? {
+        switch element {
+        case .block(let id):
+            guard let index = blockIndex[id] else { return nil }
+            let block = model.blocks[index]
+            let open = level == .event || expanded.contains(id)
+            return .block(block, expanded: open, detail: detail(block, expanded: open))
+        case .strip(let id): return turn(id).map(CanvasElementContent.strip)
+        case .overviewRow(let id): return turn(id).map(CanvasElementContent.overviewRow)
+        case .seam(let index): return model.seams.indices.contains(index) ? .seam(model.seams[index]) : nil
+        case .rail: return nil
+        }
+    }
+
+    private func turn(_ id: Int) -> CanvasTurn? {
+        model.turns.indices.contains(id - 1) && model.turns[id - 1].id == id ? model.turns[id - 1] : nil
+    }
+
+    private func detail(_ block: CanvasBlock, expanded: Bool) -> CanvasBlockDetail {
+        var detail = CanvasBlockDetail()
+        let first = block.itemIDs.first.flatMap { items[$0] }
+        switch block.kind {
+        case .pile where expanded:
+            detail.calls = block.chips.map { chip in
+                CanvasCall(id: chip.id, chip: chip, arg: items[chip.id]?.arg, mark: items[chip.id]?.mark)
+            }
+        case .edit:
+            detail.patch = first?.patch
+            detail.patchPath = first?.file.flatMap { block.paths.contains($0) ? $0 : nil } ?? block.paths.first
+        case .taskEnd:
+            detail.status = first?.status
+        case .workflow:
+            detail.workflow = first?.id.flatMap { id in feed.state.meta?.workflows?.first { $0.id == id } }
+        case .prompt:
+            detail.images = pastedImages[block.id] ?? []
+        default: break
+        }
+        return detail
+    }
+}
+
+/// CanvasElementView is the root of one hosted element; a block reports its fitted height through `onHeight`.
+struct CanvasElementView: View {
+    let content: CanvasElementContent
+    let model: PaneCanvasModel
+    let style: CanvasStyle
+    let onHeight: (Double) -> Void
+
+    var body: some View {
+        Group {
+            switch content {
+            case .block(let block, let expanded, let detail):
+                CanvasBlockView(block: block, expanded: expanded, detail: detail, model: model)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { onHeight($0) }
+            case .strip(let turn):
+                CanvasTurnStrip(turn: turn)
+            case .seam(let seam):
+                Text(verbatim: "paused " + CanvasTurnStrip.duration(ms: seam.gapMs))
+                    .font(.system(size: 11))
+                    .opacity(0.55)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .overviewRow(let turn):
+                HStack(spacing: 12) {
+                    CanvasTurnStrip(turn: turn).fixedSize(horizontal: true, vertical: false)
+                    Text(verbatim: turn.prompt.split(whereSeparator: \.isNewline).first.map(String.init) ?? "")
+                        .font(.system(size: 12))
+                        .lineLimit(1)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .foregroundStyle(style.foreground)
+        .environment(\.colorScheme, style.scheme)
+    }
+}
+
+/// CanvasBlockView draws one block by its kind (the spec's Blocks table).
+struct CanvasBlockView: View {
+    let block: CanvasBlock
+    let expanded: Bool
+    let detail: CanvasBlockDetail
+    let model: PaneCanvasModel
+
+    var body: some View {
+        switch block.kind {
+        case .compactBand:
+            Text(verbatim: "⇊ context compacted")
+                .font(.system(size: 11, weight: .medium))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .background(Color.secondary.opacity(0.14))
+                .accessibilityIdentifier("canvas-compacted")
+        case .badge, .command:
+            badge
+        default:
+            card
+        }
+    }
+
+    private var expandable: Bool {
+        if block.kind == .pile || block.kind == .workflow { return true }
+        return block.text.map { CanvasText.preview($0).clamped } ?? false
+    }
+
+    private var toggle: () -> Void {
+        let (model, id) = (model, block.id)
+        return { model.toggleExpanded(id) }
+    }
+
+    private var tint: Color {
+        CanvasPalette.sender(block.color) ?? CanvasPalette.block(block.kind)
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            header
+            bodyContent
+            if !block.paths.isEmpty {
+                CanvasFileCards(paths: block.paths, more: block.morePaths, patch: detail.patch, patchPath: detail.patchPath, model: model)
+            }
+            if !detail.images.isEmpty {
+                CanvasFlow(spacing: 4) {
+                    ForEach(Array(detail.images.enumerated()), id: \.offset) { _, bytes in CanvasPastedImageChip(bytes: bytes) }
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(tint.opacity(block.kind == .error ? 0.16 : 0.07), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(alignment: .leading) {
+            if [.prompt, .agent, .message, .error].contains(block.kind) {
+                UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 8).fill(tint).frame(width: 3)
+            }
+        }
+        .opacity(block.kind == .recap ? 0.6 : 1)
+    }
+
+    @ViewBuilder private var header: some View {
+        let row = HStack(spacing: 6) {
+            Text(verbatim: label)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(block.kind == .error ? CanvasPalette.failure : tint)
+                .lineLimit(1)
+            if let ms = block.thinkingMs, ms > 0 {
+                Capsule()
+                    .fill(CanvasPalette.thinking)
+                    .frame(width: CanvasMetrics.tickWidth(durationMs: ms), height: 3)
+                    .help("thinking " + CanvasTurnStrip.duration(ms: ms))
+                    .accessibilityLabel("thinking " + CanvasTurnStrip.duration(ms: ms))
+            }
+            Spacer(minLength: 4)
+            if let time = block.time {
+                Text(time, format: .dateTime.hour().minute()).font(.system(size: 10)).opacity(0.5)
+            }
+            if expandable {
+                Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 9, weight: .semibold)).opacity(0.5)
+            }
+        }
+        if expandable {
+            Button(action: toggle) { row.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(label), \(expanded ? "collapse" : "expand")")
+        } else {
+            row
+        }
+    }
+
+    private var label: String {
+        switch block.kind {
+        case .prompt: "you"
+        case .reply: "reply"
+        case .pile: CanvasPileView.summary(block.chips)
+        case .edit: "edit"
+        case .agent: block.sender ?? "agent"
+        case .workflow: "workflow"
+        case .question: "question"
+        case .permission: "permission"
+        case .message: block.sender ?? "message"
+        case .taskEnd: detail.status == "failed" ? "■ failed" : "◆ completed"
+        case .recap: "recap"
+        case .error: "error"
+        case .badge, .command, .compactBand: ""
+        }
+    }
+
+    @ViewBuilder private var bodyContent: some View {
+        switch block.kind {
+        case .pile:
+            CanvasPileView(chips: block.chips, expanded: expanded, calls: detail.calls, toggle: toggle)
+        case .edit, .agent:
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                ForEach(block.chips) { CanvasChipView(chip: $0) }
+                text
+            }
+        case .workflow:
+            text
+            if let workflow = detail.workflow { CanvasWorkflowSteps(workflow: workflow, expanded: expanded) }
+        default:
+            text
+        }
+    }
+
+    @ViewBuilder private var text: some View {
+        if let text = block.text, !text.isEmpty {
+            CanvasTextBlock(text: text, expanded: expanded, toggle: toggle)
+        }
+    }
+
+    private var badge: some View {
+        let name = block.chips.first?.name
+        let words = block.kind == .command ? block.text ?? "" : [name, block.text].compactMap { $0 }.joined(separator: " ")
+        return HStack(spacing: 6) {
+            Text(verbatim: words)
+                .font(.system(size: 11, design: block.kind == .command ? .monospaced : .default))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(tint.opacity(0.18), in: Capsule())
+            if let ms = block.thinkingMs, ms > 0 {
+                Capsule().fill(CanvasPalette.thinking).frame(width: CanvasMetrics.tickWidth(durationMs: ms), height: 3)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A workflow's phases and their steps from `meta.workflows`; collapsed, the first six steps.
+struct CanvasWorkflowSteps: View {
+    let workflow: ControlTranscriptWorkflow
+    let expanded: Bool
+    static let collapsedSteps = 6
+
+    var body: some View {
+        let steps = workflow.steps ?? []
+        let shown = expanded ? steps : Array(steps.prefix(Self.collapsedSteps))
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: "\(workflow.name) · \(workflow.state)").font(.system(size: 11, weight: .medium))
+            ForEach(workflow.phases ?? [], id: \.title) { phase in
+                Text(verbatim: phase.title).font(.system(size: 11, weight: .semibold)).opacity(0.8)
+                ForEach(shown.filter { $0.phase == phase.title }, id: \.id) { row($0) }
+            }
+            let titles = Set((workflow.phases ?? []).map(\.title))
+            ForEach(shown.filter { $0.phase.map { !titles.contains($0) } ?? true }, id: \.id) { row($0) }
+            if shown.count < steps.count {
+                Text(verbatim: "+\(steps.count - shown.count)").font(.system(size: 10)).opacity(0.6)
+            }
+        }
+    }
+
+    private func row(_ step: ControlTranscriptWorkflowStep) -> some View {
+        Text(verbatim: "\(Self.glyph(step.state)) \(step.label)")
+            .font(.system(size: 11))
+            .lineLimit(1)
+            .padding(.leading, 8)
+    }
+
+    static func glyph(_ state: String) -> String {
+        switch state {
+        case "done": "✓"
+        case "failed": "✗"
+        case "running": "●"
+        default: "○"
+        }
+    }
+}
+
+/// CanvasFlow places its children in rows, wrapping at the proposed width.
+struct CanvasFlow: Layout {
+    var spacing: CGFloat = 2
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        arrange(width: proposal.width ?? .infinity, subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        for (index, point) in arrange(width: bounds.width, subviews).points.enumerated() {
+            subviews[index].place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
+        }
+    }
+
+    private func arrange(width: CGFloat, _ subviews: Subviews) -> (points: [CGPoint], size: CGSize) {
+        var points: [CGPoint] = []
+        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                (x, y, row) = (0, y + row + spacing, 0)
+            }
+            points.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            row = max(row, size.height)
+            widest = max(widest, x - spacing)
+        }
+        return (points, CGSize(width: widest, height: y + row))
+    }
+}
