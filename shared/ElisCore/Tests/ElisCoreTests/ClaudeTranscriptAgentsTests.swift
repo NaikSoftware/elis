@@ -89,6 +89,18 @@ struct ClaudeTranscriptAgentsTests {
         #expect(try fixture.agents == [agent])
     }
 
+    @Test func foregroundAndLaunchedAgentsCarryTheirAgentId() throws {
+        let fixture = try Fixture([
+            user("u1", parent: nil),
+            agentCall("a1", parent: "u1", id: "t1", input: #"{"description":"d"}"#),
+            agentResult("r1", parent: "a1", id: "t1", result: #"{"status":"completed","agentId":"f1"}"#),
+            agentCall("a2", parent: "r1", id: "t2", input: #"{"description":"d","run_in_background":true}"#),
+            agentResult("r2", parent: "a2", id: "t2", result: launched("b1")),
+        ])
+        try fixture.agentFile("b1", [Self.working, Self.request])
+        #expect(try fixture.agents.compactMap(\.agentId).sorted() == ["b1", "f1"])
+    }
+
     @Test func failedForegroundCallReadsFailed() throws {
         let fixture = try Fixture([
             user("u1", parent: nil),
@@ -204,6 +216,7 @@ struct ClaudeTranscriptAgentsTests {
         agent.agentType = "Explore"
         agent.name = "scout"
         agent.color = "green"
+        agent.agentId = "ascout-1"
         agent.description = "Scout"
         agent.startedAt = Self.start
         #expect(try fixture.agents == [agent])

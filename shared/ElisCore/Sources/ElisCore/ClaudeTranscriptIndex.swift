@@ -201,6 +201,15 @@ final class ClaudeTranscriptIndex {
         case "pr-link":
             meta.pr = ControlTranscriptPR(prNumber: object["prNumber"] as? Int, prRepository: object["prRepository"] as? String,
                                           prUrl: object["prUrl"] as? String)
+        case "cost-state":
+            var cost = ControlTranscriptCost()
+            cost.totalCostUSD = (object["totalCostUSD"] as? NSNumber)?.doubleValue
+            cost.totalDuration = (object["totalDuration"] as? NSNumber)?.intValue
+            cost.totalAPIDuration = (object["totalAPIDuration"] as? NSNumber)?.intValue
+            cost.totalToolDuration = (object["totalToolDuration"] as? NSNumber)?.intValue
+            cost.totalLinesAdded = (object["totalLinesAdded"] as? NSNumber)?.intValue
+            cost.totalLinesRemoved = (object["totalLinesRemoved"] as? NSNumber)?.intValue
+            meta.cost = cost
         case "queue-operation": foldQueue(object)
         case "attachment" where !sidechain:
             let attachment = object["attachment"] as? [String: Any]
@@ -285,6 +294,7 @@ final class ClaudeTranscriptIndex {
 
     private func foldAgentResult(_ id: String, block: [String: Any], object: [String: Any]) {
         let result = object["toolUseResult"] as? [String: Any]
+        agents[id]?.wire.agentId = result?["agentId"] as? String
         guard ["async_launched", "teammate_spawned"].contains(result?["status"] as? String) else {
             agents[id]?.ended = (block["is_error"] as? Bool == true ? "failed" : "done", object["timestamp"] as? String)
             return

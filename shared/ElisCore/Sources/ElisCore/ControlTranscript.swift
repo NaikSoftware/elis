@@ -134,6 +134,19 @@ public struct ControlTranscriptMeta: Codable, Sendable, Equatable {
     public var skillsAt: Int?
     public var agents: [ControlTranscriptAgent]?
     public var workflows: [ControlTranscriptWorkflow]?
+    public var cost: ControlTranscriptCost?
+
+    public init() {}
+}
+
+/// Claude Code's last `cost-state` record; durations are milliseconds as written.
+public struct ControlTranscriptCost: Codable, Sendable, Equatable {
+    public var totalCostUSD: Double?
+    public var totalDuration: Int?
+    public var totalAPIDuration: Int?
+    public var totalToolDuration: Int?
+    public var totalLinesAdded: Int?
+    public var totalLinesRemoved: Int?
 
     public init() {}
 }
@@ -147,6 +160,7 @@ public struct ControlTranscriptAgent: Codable, Sendable, Equatable {
     public var description: String?
     public var startedAt: String?
     public var state: String
+    public var agentId: String?
 
     public init(id: String, state: String) {
         self.id = id
