@@ -106,10 +106,17 @@ final class CanvasDocumentView: NSView {
         if model.revision != revision || restyle { stale = Set(mounted.keys) }
         revision = model.revision
         let bottom = atBottom
+        // the topmost lead element in view stays put while backfill or new heights move it in the layout
+        let anchor = bottom ? nil : mounted.filter { $0.value.frame.minX == Self.inset && $0.value.frame.maxY > visibleRect.minY }
+            .min { $0.value.frame.minY < $1.value.frame.minY }.map { ($0.key, $0.value.frame.minY) }
         resizeToContent()
         reconcile(visible: visibleRect)
         (stale, restyle) = ([], false)
-        if bottom { scrollToBottom() }
+        if bottom {
+            scrollToBottom()
+        } else if let (element, was) = anchor, let now = model.layout.frame(of: element), abs(now.y + Self.inset - was) > 0.5 {
+            scroll(NSPoint(x: visibleRect.minX, y: max(0, visibleRect.minY + now.y + Self.inset - was)))
+        }
     }
 
     /// reconcile mounts the elements near `visible` (document coordinates) and removes the rest; a mounted element

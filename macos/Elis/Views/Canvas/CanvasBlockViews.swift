@@ -148,7 +148,8 @@ struct CanvasBlockView: View {
             header
             bodyContent
             if !block.paths.isEmpty {
-                CanvasFileCards(paths: block.paths, more: block.morePaths, patch: detail.patch, patchPath: detail.patchPath, model: model)
+                CanvasFileCards(paths: block.paths, more: block.morePaths, patch: detail.patch, patchPath: detail.patchPath,
+                                settled: !block.chips.contains(where: \.running), model: model)
             }
             if !detail.images.isEmpty {
                 CanvasFlow(spacing: 4) {

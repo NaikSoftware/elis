@@ -15,65 +15,62 @@ enum CanvasFilePreview: @unchecked Sendable {
     }
 }
 
-/// The last 64 previews by path, each with the size and host path its read answered; only the derived thumbnail or
-/// head is kept, never the file's bytes. The size is unknown before the read, so it is recorded, not part of the key.
+/// The last 64 decoded previews by file size and host path; only the thumbnail or head is kept, never the file's
+/// bytes. A failed read is never cached, so a file written later shows on its next read.
 struct CanvasPreviewCache {
-    struct Entry {
-        var preview: CanvasFilePreview
-        var path: String?
-        var size: Int?
-    }
-
     static let capacity = 64
-    private var entries: [String: Entry] = [:]
+    private var entries: [String: CanvasFilePreview] = [:]
     private var order: [String] = []
-    var loading: [String: Task<Entry, Never>] = [:]
+    var loading: [String: Task<CanvasPreviewRead, Never>] = [:]
 
-    mutating func entry(_ path: String) -> Entry? {
-        guard let entry = entries[path] else { return nil }
-        order.removeAll { $0 == path }
-        order.append(path)
+    static func key(_ file: ControlFileRead) -> String { "\(file.size)|\(file.path)" }
+
+    mutating func entry(_ key: String) -> CanvasFilePreview? {
+        guard let entry = entries[key] else { return nil }
+        order.removeAll { $0 == key }
+        order.append(key)
         return entry
     }
 
-    mutating func insert(_ entry: Entry, for path: String) {
-        if entries.updateValue(entry, forKey: path) == nil { order.append(path) }
+    mutating func insert(_ preview: CanvasFilePreview, for key: String) {
+        if entries.updateValue(preview, forKey: key) == nil { order.append(key) }
         if order.count > Self.capacity { entries[order.removeFirst()] = nil }
     }
 }
 
+/// One answered preview read; `path` is the host's absolute path, nil when the read failed.
+struct CanvasPreviewRead {
+    var preview: CanvasFilePreview
+    var path: String?
+}
+
 extension PaneCanvasModel {
     /// preview reads `path` on the session's host through `session.file`, a remote row through its own routing,
-    /// and decodes the answer off the main actor; one read serves every card asking for the same path.
+    /// and decodes a file not seen at that size off the main actor; reads of one path in flight are shared.
     func preview(for path: String) async -> CanvasFilePreview {
-        await previewEntry(path).preview
+        await read(path).preview
     }
 
-    /// The host's absolute path for `path`, once a read answered it.
-    func hostPath(for path: String) -> String? {
-        previews.entry(path)?.path
-    }
-
-    private func previewEntry(_ path: String) async -> CanvasPreviewCache.Entry {
-        if let hit = previews.entry(path) { return hit }
+    func read(_ path: String) async -> CanvasPreviewRead {
         if let running = previews.loading[path] { return await running.value }
         var args = ControlArgs(paneID: paneIdentity?.uuidString)
         args.path = path
         let request = ControlRequest(cmd: .sessionFile, target: sessionID.uuidString, args: args)
-        let task = Task { @MainActor in
-            let file = await CanvasRegistry.shared.perform(request).result?.file
-            return await Task.detached(priority: .utility) { Self.decode(file) }.value
+        let task = Task { @MainActor [weak self] in
+            guard let file = await CanvasRegistry.shared.perform(request).result?.file else { return CanvasPreviewRead(preview: .missing) }
+            let key = CanvasPreviewCache.key(file)
+            if let hit = self?.previews.entry(key) { return CanvasPreviewRead(preview: hit, path: file.path) }
+            let preview = await Task.detached(priority: .utility) { Self.decode(file) }.value
+            self?.previews.insert(preview, for: key)
+            return CanvasPreviewRead(preview: preview, path: file.path)
         }
         previews.loading[path] = task
-        let entry = await task.value
+        let read = await task.value
         previews.loading[path] = nil
-        previews.insert(entry, for: path)
-        return entry
+        return read
     }
 
-    nonisolated private static func decode(_ file: ControlFileRead?) -> CanvasPreviewCache.Entry {
-        guard let file else { return CanvasPreviewCache.Entry(preview: .missing) }
-        let found = { (preview: CanvasFilePreview) in CanvasPreviewCache.Entry(preview: preview, path: file.path, size: file.size) }
+    nonisolated private static func decode(_ file: ControlFileRead) -> CanvasFilePreview {
         if let base64 = file.data, let data = Data(base64Encoded: base64), case .success = ImageProbe.probe(data, path: file.path),
            let source = CGImageSourceCreateWithData(data as CFData, nil),
            let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
@@ -81,19 +78,18 @@ extension PaneCanvasModel {
                kCGImageSourceCreateThumbnailWithTransform: true,
                kCGImageSourceThumbnailMaxPixelSize: 2 * CanvasFileCard.width,
            ] as CFDictionary) {
-            return found(.image(NSImage(cgImage: thumbnail, size: .zero), bytes: file.size))
+            return .image(NSImage(cgImage: thumbnail, size: .zero), bytes: file.size)
         }
         let head = (file.text ?? "").split(separator: "\n", maxSplits: CanvasFileCard.lines, omittingEmptySubsequences: false)
             .prefix(CanvasFileCard.lines).joined(separator: "\n")
-        return found(.text(head, patch: nil))
+        return .text(head, patch: nil)
     }
 
     /// openFile opens a card as a ⌘-click on its path would: a local row's image, markdown or text page, a remote
     /// row's click forwarded to the host the path names a file on.
     func openFile(_ path: String) {
         let origin: LinkPolicy.ClickOrigin = remoteHost ? .remotePane(sessionID) : .pane(sessionID)
-        LinkOpener.shared.follow(hostPath(for: path) ?? path, from: origin, pane: paneIdentity, cwd: nil, intent: .normal,
-                                 remote: remoteHost ? sessionID : nil)
+        LinkOpener.shared.follow(path, from: origin, pane: paneIdentity, cwd: nil, intent: .normal, remote: remoteHost ? sessionID : nil)
     }
 }
 
@@ -103,15 +99,20 @@ struct CanvasFileCards: View {
     let more: Int
     let patch: [ControlTranscriptHunk]?
     let patchPath: String?
+    /// False while a call of the block runs; settling reads every path again, since the call may have written one.
+    let settled: Bool
     let model: PaneCanvasModel
-    @State private var previews: [String: CanvasFilePreview] = [:]
+    @State private var previews: [String: CanvasPreviewRead] = [:]
 
     var body: some View {
-        let missing = paths.filter { previews[$0]?.isMissing == true }
+        let missing = paths.filter { previews[$0]?.preview.isMissing == true }
         VStack(alignment: .leading, spacing: 4) {
             CanvasFlow(spacing: 6) {
-                ForEach(paths.filter { previews[$0]?.isMissing != true }, id: \.self) { path in
-                    CanvasFileCard(path: path, preview: previews[path], patch: path == patchPath ? patch : nil) { model.openFile(path) }
+                ForEach(paths.filter { previews[$0]?.preview.isMissing != true }, id: \.self) { path in
+                    let read = previews[path]
+                    CanvasFileCard(path: path, preview: read?.preview, patch: path == patchPath ? patch : nil) {
+                        model.openFile(read?.path ?? path)
+                    }
                 }
                 if more > 0 {
                     Text(verbatim: "+\(more)").font(.system(size: 11)).opacity(0.7)
@@ -123,14 +124,19 @@ struct CanvasFileCards: View {
                 }
             }
         }
-        .task(id: paths) {
-            for path in paths where previews[path] == nil {
-                let preview = await model.preview(for: path)
+        .task(id: CardsKey(paths: paths, settled: settled)) {
+            for path in paths {
+                let read = await model.read(path)
                 if Task.isCancelled { return }
-                previews[path] = preview
+                previews[path] = read
             }
         }
     }
+}
+
+private struct CardsKey: Hashable {
+    let paths: [String]
+    let settled: Bool
 }
 
 /// One file card: a 148 × 104 pt thumbnail (the image, the call's patch, or the file's first 14 lines) and its name.
