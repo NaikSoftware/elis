@@ -3,7 +3,7 @@ public enum PromptGateOutcome: String, Sendable { case done, mismatch, timeout, 
 public struct PromptGateResult: Sendable, Equatable {
     public var outcome: PromptGateOutcome
     public var step: Int, total: Int
-    public var reason: String // '' only when done
+    public var reason: String // "" only when done
     public var ok: Bool { outcome == .done }
 
     public init(outcome: PromptGateOutcome, step: Int, total: Int, reason: String) {
@@ -45,6 +45,7 @@ public struct PromptGate: Sendable {
                       read: @Sendable () async -> ScreenGrid?,
                       write: @Sendable (PromptWrite) async -> Bool,
                       pasteSafe: @Sendable (String) -> Bool) async -> (PromptGateOutcome, String)? {
+        guard !Task.isCancelled else { return (.cancelled, "The answer was cancelled") }
         if let escape { try? await Task.sleep(until: escape, clock: .continuous) }
         guard let before = await read(), step.ready(before) else {
             return (.mismatch, step.why ?? "Claude's screen is not as expected")

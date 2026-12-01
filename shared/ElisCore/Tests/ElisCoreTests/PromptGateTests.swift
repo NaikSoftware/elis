@@ -111,29 +111,35 @@ struct PromptGateTests {
 
     @Test func cancelledRunWritesNothingMore() async throws {
         let s = Scripted(ScreenGrid(text: ""))
-        let r = await PromptGate(timeout: .seconds(30)).run([Self.step(.text("1")), Self.step(.text("2"))], read: s.grid,
-                                                            write: Self.cancelling(s), pasteSafe: Self.anyPaste)
+        let (r, _) = await Self.cancelAfterFirstWrite([Self.step(.text("1")), Self.step(.text("2"))], s)
         #expect(r.outcome == .cancelled && r.reason == "The answer was cancelled")
         #expect(await s.writes == [.text("1")])
     }
 
     @Test func cancelledRunStillWaitsOutTheEscapeGap() async throws {
         let s = Scripted(ScreenGrid(text: ""))
-        let r = await PromptGate(timeout: .seconds(30)).run([Self.step(.key(.escape)), Self.step(.text("1"))], read: s.grid,
-                                                            write: Self.cancelling(s), pasteSafe: Self.anyPaste)
-        let returned = ContinuousClock.now
+        let (r, returned) = await Self.cancelAfterFirstWrite([Self.step(.key(.escape)), Self.step(.text("1"))], s)
         #expect(r.outcome == .cancelled)
         let stamps = await s.stamps
         try #require(stamps.count == 1)
         #expect(returned - stamps[0] >= PromptKeys.escapeGap)
     }
 
-    /// Writes, then cancels the run's task, as a caller cancelling mid-run would.
-    private static func cancelling(_ s: Scripted) -> @Sendable (PromptWrite) async -> Bool {
-        { w in
-            let wrote = await s.write(w)
-            withUnsafeCurrentTask { $0?.cancel() }
-            return wrote
+    /// Runs the steps in a child task and cancels it while its first write is still in flight.
+    private static func cancelAfterFirstWrite(_ steps: [PromptStep], _ s: Scripted)
+        async -> (PromptGateResult, ContinuousClock.Instant) {
+        let (wrote, wroteIn) = AsyncStream<Void>.makeStream()
+        let run = Task {
+            let r = await PromptGate(timeout: .seconds(30)).run(steps, read: s.grid, write: { w in
+                let ok = await s.write(w)
+                wroteIn.yield()
+                try? await Task.sleep(for: .seconds(30)) // ends when the test cancels the run
+                return ok
+            }, pasteSafe: anyPaste)
+            return (r, ContinuousClock.now)
         }
+        for await _ in wrote { break }
+        run.cancel()
+        return await run.value
     }
 }
