@@ -75,7 +75,7 @@ struct Vectors: Decodable {
     }
 
     /// `kind` is none, unmatched or matched; the rest is set when matched.
-    struct State: Decodable {
+    struct State: Decodable, Equatable {
         var kind: String
         var call: String?
         var prompt: String?
@@ -133,7 +133,16 @@ enum ScreenVectors {
 
     static func load() throws -> Vectors {
         let data = try Data(contentsOf: repo.appendingPathComponent("shared/fixtures/claude-screen-vectors.json"))
-        return try JSONDecoder().decode(Vectors.self, from: data)
+        var v = try JSONDecoder().decode(Vectors.self, from: data)
+        // the vectors name a call by its ref, never by its tool id, which the mutated sets share
+        for (set, calls) in v.pending {
+            v.pending[set] = calls.enumerated().map { i, c in
+                var c = c
+                c.id = "\(set)#\(i)"
+                return c
+            }
+        }
+        return v
     }
 
     /// The grid an entry describes, built as the generator's `_build` does.
