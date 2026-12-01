@@ -230,6 +230,7 @@ struct ClaudeTranscriptItemsTests {
                                            extra: #","toolDenialKind":"permission-rule","permissionDecision":{"decision":"deny","source":"config"}"#))
         #expect(item.denial == "permission-rule")
         #expect(item.decisionSource == "config")
+        #expect(item.decision == "deny")
     }
 
     @Test func agentResultCarriesAgentId() {

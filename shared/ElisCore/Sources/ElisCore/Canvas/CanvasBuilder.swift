@@ -28,8 +28,8 @@ public enum CanvasBuilder {
     static let badgeTools: Set<String> = ["Skill", "EnterWorktree", "ExitWorktree"]
 
     static func denial(_ item: ControlTranscriptItem) -> CanvasDenial? {
-        // a hook denial may carry no toolDenialKind; a hook that allowed the call left no error
-        if item.decisionSource == "hook", item.denial != nil || item.isError == true { return .hook }
+        // a hook denial may carry no toolDenialKind; a call a hook allowed that then failed is an error, not a denial
+        if item.decisionSource == "hook", item.decision == "deny" { return .hook }
         guard let denial = item.denial else { return nil }
         switch denial {
         case "automode-blocked", "automode-unavailable": return .auto
@@ -157,6 +157,8 @@ struct CanvasBuild {
     var railTurn: [String: Int] = [:]
     var railBackground = Set<String>()
     var stepRails = Set<String>()
+    var finishedSteps = Set<String>()
+    var railTool: [String: String] = [:]
     var metaAgents: [String: ControlTranscriptAgent] = [:]
     var timed = false
     var servers: [String: Server] = [:]

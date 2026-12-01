@@ -238,7 +238,9 @@ enum ClaudeTranscriptItems {
             tool.durationMs = Int((end.timeIntervalSince(start) * 1000).rounded())
         }
         tool.denial = result?["toolDenialKind"] as? String
-        tool.decisionSource = (result?["permissionDecision"] as? [String: Any])?["source"] as? String
+        let decision = result?["permissionDecision"] as? [String: Any]
+        tool.decisionSource = decision?["source"] as? String
+        tool.decision = decision?["decision"] as? String
         let change = result?["toolUseResult"] as? [String: Any]
         if let task = change?["backgroundTaskId"] as? String { tool.taskId = task }
         if name == "Agent" || name == "Task" { tool.agentId = change?["agentId"] as? String }

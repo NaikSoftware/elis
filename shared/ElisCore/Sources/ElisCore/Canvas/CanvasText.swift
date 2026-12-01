@@ -29,15 +29,21 @@ public enum CanvasText {
     private static func strip(_ line: Substring) -> String? {
         var rest = line.drop(while: \.isWhitespace)
         if rest.hasPrefix("```") || rest.hasPrefix("~~~") { return nil }
+        if rest.allSatisfy({ "*_-".contains($0) || $0.isWhitespace }) { return nil }
         while let next = dropMarker(rest) { rest = next.drop(while: \.isWhitespace) }
         let trimmed = unemphasized(rest).trimmingCharacters(in: .whitespaces)
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// Up to `lineLimit` characters without backticks and without `*`/`_` runs that open or close emphasis, a run with a
-    /// word character on exactly one side; `snake_case` and `src/**/*.swift` keep theirs.
+    private enum Side { case space, word, punct }
+
+    /// Up to `lineLimit` characters without backticks and without `*`/`_` runs that open or close emphasis: a run whose
+    /// two neighbours differ in class. `snake_case`, `src/**/*.swift` and `a * 2` keep theirs.
     private static func unemphasized(_ text: Substring) -> String {
-        func isWord(_ char: Character?) -> Bool { char.map { $0.isLetter || $0.isNumber } ?? false }
+        func side(_ char: Character?) -> Side {
+            guard let char, !char.isWhitespace else { return .space }
+            return char.isLetter || char.isNumber ? .word : .punct
+        }
         var out = "", count = 0, previous: Character?
         var at = text.startIndex
         while at < text.endIndex, count < lineLimit {
@@ -52,7 +58,7 @@ public enum CanvasText {
                 continue
             }
             let end = text[at...].firstIndex { $0 != char } ?? text.endIndex
-            if isWord(previous) == isWord(end < text.endIndex ? text[end] : nil) {
+            if side(previous) == side(end < text.endIndex ? text[end] : nil) {
                 out += text[at..<end]
                 count += text.distance(from: at, to: end)
             }

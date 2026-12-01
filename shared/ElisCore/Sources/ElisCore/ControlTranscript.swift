@@ -43,6 +43,8 @@ public struct ControlTranscriptItem: Codable, Sendable, Equatable {
     public var taskId: String?
     public var denial: String?
     public var decisionSource: String?
+    /// The permission decision `decisionSource` made: `allow` or `deny`.
+    public var decision: String?
     public var messageCount: Int?
     public var agentId: String?
     public var runId: String?

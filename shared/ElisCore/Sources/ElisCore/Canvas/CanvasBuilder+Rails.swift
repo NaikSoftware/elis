@@ -24,6 +24,7 @@ extension CanvasBuild {
                                   end: state == "running" || item.background == true ? nil : date(item.doneTime), state: state)
             addRail(rail, tool: item.id, background: true)
             stepRails.insert(step.id)
+            if workflow.state != "running" { finishedSteps.insert(step.id) }
         }
     }
 
@@ -32,7 +33,10 @@ extension CanvasBuild {
         let index = model.rails.count - 1
         railByID[rail.id] = index
         railByName[rail.name] = index
-        if let tool { railByTool[tool, default: []].append(index) }
+        if let tool {
+            railByTool[tool, default: []].append(index)
+            railTool[rail.id] = tool
+        }
         railTurn[rail.id] = turnID
         if background { railBackground.insert(rail.id) }
     }
@@ -138,13 +142,23 @@ extension CanvasBuild {
             if let name = agent.name { model.rails[index].name = name }
             if let color = agent.color { model.rails[index].color = color }
             model.rails[index].state = Self.railState(agent.state)
-            if agent.state == "running" { model.rails[index].end = nil }
+            if agent.state == "running" { model.rails[index].end = nil } else { stopCall(of: index) }
         }
-        for index in model.rails.indices where model.rails[index].state == "running" && !listed.contains(index)
-            && !stepRails.contains(model.rails[index].id) {
+        for index in model.rails.indices {
+            let id = model.rails[index].id
+            // a lost notification must not hold a column forever
+            if finishedSteps.contains(id) { model.rails[index].end = model.rails[index].end ?? lastEnd }
+            guard model.rails[index].state == "running", !listed.contains(index), !stepRails.contains(id) else { continue }
             model.rails[index].state = "done"
             model.rails[index].end = model.rails[index].end ?? lastEnd
+            stopCall(of: index)
         }
+    }
+
+    /// The Agent chip of a rail that ended without a notification stops running too.
+    mutating func stopCall(of rail: Int) {
+        guard let tool = railTool[model.rails[rail].id], let found = backgroundByID[tool] else { return }
+        model.blocks[backgrounds[found].block].chips[backgrounds[found].chip].running = false
     }
 
     /// Each rail takes the lowest column whose previous rail ended by its start; a rail without an end holds its column.

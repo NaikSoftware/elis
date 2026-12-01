@@ -112,6 +112,7 @@ struct CanvasBuilderTests {
                 $0.isError = true
                 $0.denial = denial
                 $0.decisionSource = source
+                if source != nil { $0.decision = "deny" }
             }
         }
         let model = build([
@@ -125,14 +126,16 @@ struct CanvasBuilderTests {
             denied(7, "something-new"),
             denied(8, nil, source: "hook"),
             item(kind: "tool", at: 9, name: "Bash") {
-                $0.command = "ls"
+                $0.command = "false"
                 $0.decisionSource = "hook"
+                $0.decision = "allow"
+                $0.isError = true
             },
         ])
         let chips = model.blocks[1].chips
         #expect(chips.map(\.denial) == [.hook, .rule, .auto, .auto, .user, .user, .rule, .hook, nil])
-        #expect(chips.allSatisfy { !$0.failed })
-        #expect(model.turns[0].errors == 0)
+        #expect(chips.map(\.failed) == Array(repeating: false, count: 8) + [true])
+        #expect(model.turns[0].errors == 1)
         #expect(model.turns[0].denials == [.hook: 2, .rule: 2, .auto: 2, .user: 2])
     }
 
@@ -429,6 +432,9 @@ struct CanvasBuilderTests {
         #expect(model.rails.map(\.state) == ["running", "done", "running", "running"])
         #expect(model.rails[0].end == nil)
         #expect(model.rails[1].end == Self.date(5))
+        let chips = model.blocks.flatMap(\.chips)
+        #expect(chips.first { $0.id == "u1" }?.running == true)
+        #expect(chips.first { $0.id == "u2" }?.running == false)
         #expect(model.blocks.first { $0.id == "u3" }?.color == "blue")
         #expect(model.now.agents == 2)
     }
@@ -458,5 +464,7 @@ struct CanvasBuilderTests {
         }], meta: meta)
         #expect(ended.rails.map(\.end) == [Self.date(9), Self.date(9)])
         #expect(ended.rails.map(\.state) == ["done", "done"])
+        meta.workflows?[0].state = "done"
+        #expect(build(launched, meta: meta).rails.map(\.end) == [Self.date(1), Self.date(1)])
     }
 }

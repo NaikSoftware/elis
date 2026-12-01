@@ -22,6 +22,15 @@ struct CanvasTextTests {
         #expect(CanvasText.preview("#123 is an issue\n__init__ * 2") == ("#123 is an issue\ninit * 2", true))
     }
 
+    @Test func emphasisGoesWhereItsNeighboursDiffer() {
+        let text = "**Note:** text\n**Done.** and (**x**) and _it_, ok\nsnake_case src/**/*.swift a * 2"
+        #expect(CanvasText.preview(text) == ("Note: text\nDone. and (x) and it, ok\nsnake_case src/**/*.swift a * 2", true))
+    }
+
+    @Test func aRuleLineIsNotText() {
+        #expect(CanvasText.preview("***\n---\n*\n_ _\nfirst\nsecond") == ("first\nsecond", true))
+    }
+
     @Test func aPreviewIsNeverEmptyAndNeverOverThreeLines() {
         let inputs = [
             "```\n```\n***",
