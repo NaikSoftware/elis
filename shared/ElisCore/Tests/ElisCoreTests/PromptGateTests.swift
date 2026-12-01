@@ -111,11 +111,29 @@ struct PromptGateTests {
 
     @Test func cancelledRunWritesNothingMore() async throws {
         let s = Scripted(ScreenGrid(text: ""))
-        _ = await PromptGate(timeout: .seconds(30)).run([Self.step(.text("1")), Self.step(.text("2"))], read: s.grid,
-                                                        write: { w in
-                                                            withUnsafeCurrentTask { $0?.cancel() }
-                                                            return await s.write(w)
-                                                        }, pasteSafe: Self.anyPaste)
+        let r = await PromptGate(timeout: .seconds(30)).run([Self.step(.text("1")), Self.step(.text("2"))], read: s.grid,
+                                                            write: Self.cancelling(s), pasteSafe: Self.anyPaste)
+        #expect(r.outcome == .cancelled && r.reason == "The answer was cancelled")
         #expect(await s.writes == [.text("1")])
+    }
+
+    @Test func cancelledRunStillWaitsOutTheEscapeGap() async throws {
+        let s = Scripted(ScreenGrid(text: ""))
+        let r = await PromptGate(timeout: .seconds(30)).run([Self.step(.key(.escape)), Self.step(.text("1"))], read: s.grid,
+                                                            write: Self.cancelling(s), pasteSafe: Self.anyPaste)
+        let returned = ContinuousClock.now
+        #expect(r.outcome == .cancelled)
+        let stamps = await s.stamps
+        try #require(stamps.count == 1)
+        #expect(returned - stamps[0] >= PromptKeys.escapeGap)
+    }
+
+    /// Writes, then cancels the run's task, as a caller cancelling mid-run would.
+    private static func cancelling(_ s: Scripted) -> @Sendable (PromptWrite) async -> Bool {
+        { w in
+            let wrote = await s.write(w)
+            withUnsafeCurrentTask { $0?.cancel() }
+            return wrote
+        }
     }
 }

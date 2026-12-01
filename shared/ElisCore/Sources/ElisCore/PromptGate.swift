@@ -1,4 +1,4 @@
-public enum PromptGateOutcome: String, Sendable { case done, mismatch, timeout, writeFailed }
+public enum PromptGateOutcome: String, Sendable { case done, mismatch, timeout, writeFailed, cancelled }
 
 public struct PromptGateResult: Sendable, Equatable {
     public var outcome: PromptGateOutcome
@@ -37,7 +37,7 @@ public struct PromptGate: Sendable {
                 break
             }
         }
-        if let escape { try? await Task.sleep(until: escape, clock: .continuous) }
+        if let escape { await Task { try? await Task.sleep(until: escape, clock: .continuous) }.value }
         return result
     }
 
@@ -50,13 +50,15 @@ public struct PromptGate: Sendable {
             return (.mismatch, step.why ?? "Claude's screen is not as expected")
         }
         if case let .paste(text) = step.write, !pasteSafe(text) { return (.mismatch, "Claude is not accepting pastes") }
-        guard !Task.isCancelled else { return (.writeFailed, "The key did not reach the computer") }
+        guard !Task.isCancelled else { return (.cancelled, "The answer was cancelled") }
+        let wrote = await write(step.write)
         if step.write == .key(.escape) { escape = .now + PromptKeys.escapeGap }
-        guard await write(step.write) else { return (.writeFailed, "The key did not reach the computer") }
+        guard wrote else { return (.writeFailed, "The key did not reach the computer") }
         let deadline = ContinuousClock.now + timeout
         while true {
             if let g = await read(), step.done(g) { return nil }
-            guard ContinuousClock.now < deadline, !Task.isCancelled else { return (.timeout, "Claude's screen did not change") }
+            guard !Task.isCancelled else { return (.cancelled, "The answer was cancelled") }
+            guard ContinuousClock.now < deadline else { return (.timeout, "Claude's screen did not change") }
             try? await Task.sleep(for: poll)
         }
     }
