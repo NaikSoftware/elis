@@ -15,8 +15,6 @@ public struct CanvasPrefixSums: Sendable {
     public var count: Int { values.count }
     public var total: Double { sum(upTo: values.count) }
 
-    public func value(_ index: Int) -> Double { values[index] }
-
     public mutating func set(_ index: Int, _ value: Double) {
         let delta = value - values[index]
         values[index] = value

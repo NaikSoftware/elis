@@ -207,7 +207,7 @@ public struct CanvasLayout: Sendable {
         }
         return model.rails.map { rail in
             RailSpan(id: rail.id, column: rail.column, start: rail.start.flatMap(nearest) ?? (leadBlocks.isEmpty ? nil : 0),
-                     end: rail.end.flatMap(nearest), running: rail.end == nil)
+                     end: rail.end.flatMap(nearest), running: rail.state == "running")
         }
     }
 
@@ -247,8 +247,8 @@ public struct CanvasLayout: Sendable {
     private func frame(lane: Int, index: Int) -> CanvasRect {
         let stack = lanes[lane]
         let y = origin(of: lane) + stack.sums.sum(upTo: index)
-        if case .block = stack.elements[index] { return CanvasRect(x: stack.x, y: y, width: stack.width, height: stack.heights[index]) }
-        return CanvasRect(x: 0, y: y, width: contentWidth, height: stack.heights[index])
+        if case .overviewRow = stack.elements[index] { return CanvasRect(x: 0, y: y, width: contentWidth, height: stack.heights[index]) }
+        return CanvasRect(x: stack.x, y: y, width: stack.width, height: stack.heights[index])
     }
 
     private func railFrame(_ rail: Int) -> CanvasRect {

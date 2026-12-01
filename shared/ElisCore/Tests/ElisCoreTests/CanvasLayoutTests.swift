@@ -49,8 +49,33 @@ struct CanvasLayoutTests {
         let found = layout.elements(in: rect, margin: margin)
         #expect(!found.isEmpty)
         #expect(found.count < 60)
-        for element in found { #expect(layout.frame(of: element)?.intersects(grown) == true) }
-        #expect(found.contains(.block("b600")) == false)
+        let model = CanvasFixtures.model(blocks: 1000, turns: 50, seamsAfter: [300])
+        let every = model.blocks.map { CanvasElement.block($0.id) } + model.turns.map { .strip($0.id) } + model.seams.indices.map { .seam($0) }
+        #expect(Set(found) == Set(every.filter { layout.frame(of: $0)?.intersects(grown) == true }))
+    }
+
+    @Test func stripsAndSeamsNeverCoverAnExpandedAgentLane() throws {
+        var model = CanvasFixtures.model(blocks: 40, turns: 4, seamsAfter: [15])
+        model.rails = [CanvasRail(id: "x", name: "x", start: CanvasFixtures.base.addingTimeInterval(2), state: "running")]
+        model.blocks += (0..<30).map { CanvasBlock(id: "x/\($0)", kind: .reply, turn: 1, lane: .agent("x"), at: $0, text: "agent step \($0)") }
+        let layout = layout(model, lanes: ["x"])
+        let agentFrames = (0..<30).compactMap { layout.frame(of: .block("x/\($0)")) }
+        let lastAgent = try #require(agentFrames.last)
+        #expect(lastAgent.y > layout.y(ofTurn: 2) ?? .infinity)
+        for element in model.turns.map({ CanvasElement.strip($0.id) }) + [.seam(0)] {
+            let frame = try #require(layout.frame(of: element))
+            #expect(!agentFrames.contains { $0.intersects(frame) })
+        }
+    }
+
+    @Test func aCollapsedBlockIsAtMostThreeLinesAndAChipRow() {
+        var block = CanvasBlock(id: "b", kind: .pile, turn: 1, lane: .lead, at: 0, text: String(repeating: "word ", count: 2000))
+        block.chips = (0..<200).map { CanvasChip(id: "c\($0)", cls: .read, name: "Read") }
+        var metrics = CanvasMetrics()
+        #expect(metrics.estimatedHeight(block, level: .turn, expanded: false) <= 2 * 14 + 16 * 4)
+        #expect(metrics.estimatedHeight(block, level: .turn, expanded: true) > 2 * 14 + 16 * 4)
+        metrics.scale = 2
+        #expect(metrics.estimatedHeight(block, level: .turn, expanded: false) == 2 * 14 + 32 * 4)
     }
 
     @Test func aMeasuredHeightMovesEverythingBelowIt() throws {
@@ -91,6 +116,7 @@ struct CanvasLayoutTests {
         model.rails = [
             CanvasRail(id: "a", name: "a", start: CanvasFixtures.base.addingTimeInterval(5.2), end: CanvasFixtures.base.addingTimeInterval(11.9), state: "done"),
             CanvasRail(id: "b", name: "b", start: CanvasFixtures.base.addingTimeInterval(20), state: "running"),
+            CanvasRail(id: "c", name: "c", start: CanvasFixtures.base.addingTimeInterval(20), state: "done"),
         ]
         model.rails[1].column = 1
         let layout = layout(model)
@@ -103,6 +129,9 @@ struct CanvasLayoutTests {
         let running = try #require(layout.frame(of: .rail("b")))
         #expect(running.x == rail.x + 20)
         #expect(running.y + running.height == layout.contentSize.height)
+        let unended = try #require(layout.frame(of: .rail("c")))
+        #expect(unended.y == running.y)
+        #expect(unended.height == 0)
     }
 
     @Test func anEmptyModelHasAZeroContentSize() {

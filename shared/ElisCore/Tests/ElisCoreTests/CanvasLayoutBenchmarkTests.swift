@@ -20,8 +20,10 @@ struct CanvasLayoutBenchmarkTests {
     @Test func aThousandScrollStepsStayUnderTheCeiling() {
         let fixture = CanvasFixtures.synthetic(items: 5000)
         let model = CanvasBuilder.build(items: fixture.items, pending: [], meta: nil, agentItems: fixture.agentItems)
-        var layout = CanvasLayout(model: model, level: .turn, width: 1200, expanded: [], lanes: ["agent-0", "agent-40"])
-        let ids = model.blocks.map(\.id)
+        let lanes = ["agent-0", "agent-40"]
+        var layout = CanvasLayout(model: model, level: .turn, width: 1200, expanded: [], lanes: lanes)
+        let shown = Set([CanvasLane.lead] + lanes.map(CanvasLane.agent))
+        let ids = model.blocks.filter { shown.contains($0.lane) }.map(\.id)
         let height = layout.contentSize.height
         var seen = 0
         let elapsed = ContinuousClock().measure {
