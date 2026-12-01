@@ -134,6 +134,32 @@ struct CanvasLayoutTests {
         #expect(unended.height == 0)
     }
 
+    @Test func anExpandedLaneHasItsOwnColumnFromWhereItsRailStarts() throws {
+        let fixture = CanvasFixtures.synthetic(items: 1000)
+        let model = CanvasBuilder.build(items: fixture.items, pending: [], meta: nil, agentItems: fixture.agentItems)
+        let layout = layout(model, lanes: ["agent-0", "agent-3"])
+        let lane = try #require(layout.laneFrame("agent-3"))
+        let first = try #require(model.blocks.first { $0.lane == .agent("agent-3") })
+        let block = try #require(layout.frame(of: .block(first.id)))
+        // the lane's header row sits between where its rail starts and its first block
+        #expect(lane.x == block.x && lane.width == block.width && lane.y + CanvasMetrics().laneHeader == block.y)
+        #expect(lane.y == layout.frame(of: .rail("agent-3"))?.y)
+        #expect(lane.maxY <= layout.contentSize.height)
+        #expect(lane.x > (layout.laneFrame("agent-0")?.maxX ?? .infinity))
+        #expect(layout.laneFrame("agent-1") == nil)
+        #expect(self.layout(model, level: .overview, lanes: ["agent-3"]).laneFrame("agent-3") == nil)
+        #expect(layout.railsLeft >= lane.maxX)
+    }
+
+    @Test func aScaledMetricWidensTheLanesItsTextFills() {
+        let metrics = CanvasMetrics(scale: 1.5)
+        #expect(metrics.scale == 1.5)
+        #expect(metrics.leadWidth == 480 && metrics.eventWidth == 900 && metrics.agentWidth == 345)
+        #expect(metrics.overviewRow == 42 && metrics.stripHeight == 36)
+        #expect(metrics.laneHeader == 27)
+        #expect(metrics.railWidth == CanvasMetrics().railWidth)
+    }
+
     @Test func anEmptyModelHasAZeroContentSize() {
         for level in CanvasLevel.allCases {
             let size = layout(CanvasModel(), level: level).contentSize

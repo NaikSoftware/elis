@@ -30,12 +30,27 @@ public struct CanvasMetrics: Sendable {
     public var seamHeight = 22.0
     public var bandHeight = 30.0
     public var overviewRow = 28.0
+    /// The row above an expanded agent lane's first block that names the lane.
+    public var laneHeader = 18.0
     public var lineHeight = 16.0
     public var blockPadding = 14.0
     public var chipCap = 40
     public var scale = 1.0
 
     public init() {}
+
+    /// A text scale widens the lanes and the text rows with it, so a block wraps as it does at 1 and only grows.
+    public init(scale: Double) {
+        self.scale = scale
+        leadWidth *= scale
+        eventWidth *= scale
+        agentWidth *= scale
+        stripHeight *= scale
+        seamHeight *= scale
+        bandHeight *= scale
+        overviewRow *= scale
+        laneHeader *= scale
+    }
 
     public static func chipWidth(durationMs: Int?) -> Double {
         guard let ms = durationMs else { return 14 }
@@ -215,7 +230,7 @@ public struct CanvasLayout: Sendable {
 
     private func origin(of lane: Int) -> Double {
         guard lane > 0 else { return 0 }
-        return lanes[lane].rail.map { railY($0).top } ?? 0
+        return (lanes[lane].rail.map { railY($0).top } ?? 0) + metrics.laneHeader
     }
 
     private func end(of lane: Int) -> Double {
@@ -260,6 +275,17 @@ public struct CanvasLayout: Sendable {
         if case .rail(let id) = element { return rails.firstIndex { $0.id == id }.map(railFrame) }
         return position[element].map { frame(lane: $0.lane, index: $0.index) }
     }
+
+    /// The column an expanded agent lane fills, from where its rail starts to its last block; nil when it is not laid out.
+    public func laneFrame(_ agentID: String) -> CanvasRect? {
+        guard let lane = lanes.indices.dropFirst().first(where: { index in lanes[index].rail.map { rails[$0].id == agentID } ?? false })
+        else { return nil }
+        let top = origin(of: lane) - metrics.laneHeader
+        return CanvasRect(x: lanes[lane].x, y: top, width: lanes[lane].width, height: end(of: lane) - top)
+    }
+
+    /// Where the rail columns begin; the overview's rows stop short of it.
+    public var railsLeft: Double { railsX }
 
     public func elements(in rect: CanvasRect, margin: Double) -> [CanvasElement] {
         let grown = CanvasRect(x: rect.x - margin, y: rect.y - margin, width: rect.width + 2 * margin, height: rect.height + 2 * margin)
