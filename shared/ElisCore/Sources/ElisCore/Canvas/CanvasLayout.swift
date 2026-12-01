@@ -340,3 +340,15 @@ public struct CanvasLayout: Sendable {
         return turnIDs[max(0, low - 1)]
     }
 }
+
+public enum CanvasFlightPath {
+    /// Where an MCP flight leaves, in the scroller's visible coordinates (`viewport` is the visible layout rect): the
+    /// centre of the part of its block the scroller shows, else the scroller's right edge at the planet's height.
+    /// The centre, not the right edge, because a lead block that fills the viewport ends next to the orbit column.
+    public static func start(block: CanvasRect?, viewport: CanvasRect, planetY: Double) -> (x: Double, y: Double) {
+        guard let block, block.intersects(viewport) else { return (viewport.width, planetY) }
+        let x = (max(block.x, viewport.x) + min(block.maxX, viewport.maxX)) / 2
+        let y = (max(block.y, viewport.y) + min(block.maxY, viewport.maxY)) / 2
+        return (x - viewport.x, y - viewport.y)
+    }
+}

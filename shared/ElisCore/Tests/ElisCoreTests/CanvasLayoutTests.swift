@@ -192,3 +192,28 @@ struct CanvasLayoutTests {
         }
     }
 }
+
+struct CanvasFlightPathTests {
+    private let viewport = CanvasRect(x: 0, y: 1000, width: 800, height: 600)
+
+    @Test func aFlightLeavesTheCentreOfItsBlockInView() {
+        let block = CanvasRect(x: 0, y: 1100, width: 500, height: 80)
+        let start = CanvasFlightPath.start(block: block, viewport: viewport, planetY: 30)
+        #expect(start.x == 250 && start.y == 140)
+    }
+
+    @Test func aPartlyVisibleBlockStartsFromItsVisiblePart() {
+        let block = CanvasRect(x: 0, y: 900, width: 1200, height: 140)
+        let scrolled = CanvasRect(x: 200, y: 1000, width: 800, height: 600)
+        let start = CanvasFlightPath.start(block: block, viewport: scrolled, planetY: 30)
+        #expect(start.x == 400 && start.y == 20)
+    }
+
+    @Test func aBlockOffScreenOrMissingStartsAtTheScrollersEdgeAtThePlanetsHeight() {
+        let below = CanvasRect(x: 0, y: 1700, width: 500, height: 80)
+        for block in [below, nil] {
+            let start = CanvasFlightPath.start(block: block, viewport: viewport, planetY: 30)
+            #expect(start.x == 800 && start.y == 30)
+        }
+    }
+}

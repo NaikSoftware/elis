@@ -2,8 +2,8 @@ import ElisCore
 import SwiftUI
 
 /// CanvasOrbit is the MCP column: one planet per server sized by its share of the busiest server's calls, a satellite
-/// while a call is in flight, and each settled call flying to its planet and back. At overview, or with Reduce Motion,
-/// it shows counts only.
+/// while a call is in flight, and a flare where a failed call lands; `CanvasFlights` draws the calls flying in. At
+/// overview, or with Reduce Motion, it shows counts only.
 struct CanvasOrbit: View {
     let model: PaneCanvasModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -18,11 +18,14 @@ struct CanvasOrbit: View {
     }
 
     /// The column's width, which its text scales with.
-    private var width: Double { CanvasMetrics().orbitWidth * scale }
+    static func width(scale: Double) -> Double { CanvasMetrics().orbitWidth * scale }
+    private var width: Double { Self.width(scale: scale) }
     private var label: Double { 16 * scale }
 
-    private func slots(_ servers: [CanvasServer]) -> [Slot] {
+    /// The planets in the column's coordinates.
+    static func slots(_ servers: [CanvasServer], scale: Double) -> [Slot] {
         let busiest = Double(max(1, servers.map(\.calls).max() ?? 1))
+        let (width, label) = (width(scale: scale), 16 * scale)
         var top = Self.spacing
         return servers.map { server in
             let diameter = 18 + 26 * Double(server.calls) / busiest
@@ -42,7 +45,7 @@ struct CanvasOrbit: View {
                 .padding(.top, Self.spacing)
                 .accessibilityIdentifier("canvas-orbit")
         } else {
-            orbit(slots(servers))
+            orbit(Self.slots(servers, scale: scale))
         }
     }
 
@@ -68,20 +71,14 @@ struct CanvasOrbit: View {
                             gc.fill(Circle().path(in: CGRect(x: at.x - 2.5, y: at.y - 2.5, width: 5, height: 5)), with: .color(planet))
                         }
                     }
-                    for flight in flights {
+                    // a failed call flares at the planet instead of flying back
+                    for flight in flights where flight.failed {
                         guard let slot = slots.first(where: { $0.server.id == flight.server }) else { continue }
-                        let progress = (context.date.timeIntervalSince(flight.start)) / (2 * flight.duration)
-                        guard progress >= 0, progress < 1 else { continue }
-                        // out to the planet in the first half, back in the second; a failed call flares at the planet
-                        let reach = progress < 0.5 ? progress * 2 : 2 - progress * 2
-                        let x = reach * (slot.center.x - slot.diameter / 2)
-                        if flight.failed, progress >= 0.5 {
-                            let flare = slot.diameter / 2 + 10 * (progress - 0.5) * 2
-                            let rect = CGRect(x: slot.center.x - flare, y: slot.center.y - flare, width: 2 * flare, height: 2 * flare)
-                            gc.stroke(Circle().path(in: rect), with: .color(failure.opacity(2 - progress * 2)), lineWidth: 2)
-                        } else {
-                            gc.fill(Circle().path(in: CGRect(x: x - 3, y: slot.center.y - 3, width: 6, height: 6)), with: .color(planet))
-                        }
+                        let progress = context.date.timeIntervalSince(flight.start) / (2 * flight.duration)
+                        guard progress >= 0.5, progress < 1 else { continue }
+                        let flare = slot.diameter / 2 + 10 * (progress - 0.5) * 2
+                        let rect = CGRect(x: slot.center.x - flare, y: slot.center.y - flare, width: 2 * flare, height: 2 * flare)
+                        gc.stroke(Circle().path(in: rect), with: .color(failure.opacity(2 - progress * 2)), lineWidth: 2)
                     }
                 }
             }
@@ -107,5 +104,40 @@ struct CanvasOrbit: View {
         if server.errors > 0 { parts.append(server.errors == 1 ? "1 error" : "\(server.errors) errors") }
         if let median = server.medianMs { parts.append("median " + CanvasTurnStrip.duration(ms: median)) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// CanvasFlights draws each settled MCP call flying from its block in the scroller to its planet in the orbit column and
+/// back, over both so neither clips it. It lies over the scroller and the orbit side by side, the orbit at the right.
+struct CanvasFlights: View {
+    let model: PaneCanvasModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.canvasScale) private var scale
+
+    var body: some View {
+        let flights = model.onScreen && !reduceMotion && model.level != .overview ? model.flights : []
+        if !flights.isEmpty {
+            let slots = CanvasOrbit.slots(model.model.servers, scale: scale)
+            let (orbit, planet) = (CanvasOrbit.width(scale: scale), CanvasPalette.chip(.mcp))
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                // the block can scroll mid-flight, so each frame asks where it is
+                let paths = flights.compactMap { flight in
+                    slots.first { $0.server.id == flight.server }.map { (flight, $0, model.flightStart(flight.blockID, planetY: $0.center.y)) }
+                }
+                Canvas { gc, size in
+                    for (flight, slot, start) in paths {
+                        let progress = context.date.timeIntervalSince(flight.start) / (2 * flight.duration)
+                        guard progress >= 0, progress < 1, !(flight.failed && progress >= 0.5) else { continue }
+                        // out to the planet in the first half, back in the second
+                        let reach = progress < 0.5 ? progress * 2 : 2 - progress * 2
+                        let end = CGPoint(x: size.width - orbit + slot.center.x - slot.diameter / 2, y: slot.center.y)
+                        let at = CGPoint(x: start.x + reach * (end.x - start.x), y: start.y + reach * (end.y - start.y))
+                        gc.fill(Circle().path(in: CGRect(x: at.x - 3, y: at.y - 3, width: 6, height: 6)), with: .color(planet))
+                    }
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 }

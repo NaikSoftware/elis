@@ -32,6 +32,7 @@ struct PaneCanvasView: View {
                             .accessibilityIdentifier("canvas-scroll")
                         CanvasOrbit(model: model)
                     }
+                    .overlay { CanvasFlights(model: model) }
                 }
                 CanvasPromptBlock(model: model, session: session, store: store, foreground: foreground)
                 CanvasComposer(model: model, session: session, store: store, foreground: foreground)

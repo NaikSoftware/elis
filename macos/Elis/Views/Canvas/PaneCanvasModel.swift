@@ -21,15 +21,17 @@ struct CanvasPin: Equatable, Identifiable {
     var title: String
 }
 
-/// One MCP call flying to its server's planet and back, started when the call settles in view.
+/// One MCP call flying from its block to its server's planet and back, started when the call settles in view.
 struct CanvasFlight: Equatable {
     var server: String
+    var blockID: String
     var start: Date
     var duration: Double
     var failed: Bool
 
-    init(server: String, durationMs: Int, failed: Bool, start: Date) {
+    init(server: String, blockID: String, durationMs: Int, failed: Bool, start: Date) {
         self.server = server
+        self.blockID = blockID
         self.start = start
         duration = min(1.8, max(0.25, Double(durationMs) / 1000))
         self.failed = failed
@@ -376,7 +378,7 @@ enum CanvasPrompt: Equatable {
                 if chip.running {
                     running.insert(chip.id)
                 } else if animates, fresh || runningCalls.contains(chip.id), let server = chip.server {
-                    flights.append(CanvasFlight(server: server, durationMs: chip.durationMs ?? 0, failed: chip.failed, start: now))
+                    flights.append(CanvasFlight(server: server, blockID: block.id, durationMs: chip.durationMs ?? 0, failed: chip.failed, start: now))
                 }
             }
         }
@@ -402,6 +404,14 @@ enum CanvasPrompt: Equatable {
 
     func scroll(toBlock id: String) {
         document?.scroll(toBlock: id)
+    }
+
+    /// Where a flight from `blockID` leaves, in the scroller's visible coordinates; see `CanvasFlightPath`.
+    func flightStart(_ blockID: String, planetY: Double) -> CGPoint {
+        guard let viewport = document?.viewport else { return CGPoint(x: 0, y: planetY) }
+        let visible = CanvasRect(x: viewport.minX, y: viewport.minY, width: viewport.width, height: viewport.height)
+        let start = CanvasFlightPath.start(block: layout.frame(of: .block(blockID)), viewport: visible, planetY: planetY)
+        return CGPoint(x: start.x, y: start.y)
     }
 
     func setMeasuredHeight(_ height: Double, of blockID: String, width: Double) {
