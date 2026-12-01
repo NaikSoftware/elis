@@ -22,6 +22,17 @@ struct ScreenGridTests {
     @Test func everyVectorGridLoads() throws {
         let v = try ScreenVectors.load()
         #expect(v.grids.count >= 171)   // 84 captures, 84 ~text twins, 2 .txt, the uk grid
-        for entry in v.grids { _ = try ScreenVectors.grid(entry) }
+        for entry in v.grids {
+            let g = try ScreenVectors.grid(entry)
+            #expect(g.colours == entry.colours, "\(entry.name)")
+            for (key, row) in entry.rows ?? [:] {
+                let k = try #require(Int(key))
+                #expect(g.text(k) == row.replacing(/\s+$/, with: ""), "\(entry.name) row \(k)")
+            }
+            // a cursor walk rewrites its earlier pairs, so only the last one must show
+            if let to = entry.retext?.last?[1] {
+                #expect(g.rows.indices.contains { g.text($0).contains(to) }, "\(entry.name) \(to)")
+            }
+        }
     }
 }

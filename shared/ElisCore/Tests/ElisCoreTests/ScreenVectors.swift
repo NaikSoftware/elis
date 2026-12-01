@@ -162,6 +162,7 @@ enum ScreenVectors {
             let count = from.utf16.count
             let cells = g.rows[r]
             let style = cells[at]
+            // shortcut: a non-BMP `to` becomes U+FFFD (Dart keeps lone surrogates), fix when a vector retexts one
             let replaced = to.utf16.enumerated().map { i, unit in
                 ScreenCell(String(decoding: [unit], as: UTF16.self), fg: (i < count ? cells[at + i] : style).fg,
                            bold: style.bold, faint: style.faint, spacer: style.spacer)

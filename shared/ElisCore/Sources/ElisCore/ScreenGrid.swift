@@ -1,6 +1,5 @@
 import Foundation
 
-/// One terminal cell: a grapheme cluster and the styles the Claude screen readers look at.
 public struct ScreenCell: Sendable, Equatable {
     /// The grapheme cluster, "" for an empty cell.
     public var text: String
@@ -19,7 +18,6 @@ public struct ScreenCell: Sendable, Equatable {
     }
 }
 
-/// An inclusive row range.
 public struct ScreenRows: Sendable, Equatable {
     public var start: Int
     public var end: Int
@@ -31,7 +29,6 @@ public struct ScreenRows: Sendable, Equatable {
 }
 
 /// The screen Claude's live state is read from: styled rows, or plain screen text lines without styles.
-/// A port of the phone's `mobile/lib/chat/grid.dart`.
 public struct ScreenGrid: Sendable, Equatable {
     public let rows: [[ScreenCell]]
     public let colours: Bool
@@ -46,7 +43,6 @@ public struct ScreenGrid: Sendable, Equatable {
         self.init(rows: Self.lines(text).map { $0.map { ScreenCell(String($0)) } }, colours: false)
     }
 
-    // Claude writes U+00A0 after its `❯`; anchors compare plain spaces
     /// Row `row` as text, spacers skipped and trailing blanks trimmed.
     public func text(_ row: Int) -> String { render(row) { $0.text.isEmpty } }
 
@@ -61,7 +57,6 @@ public struct ScreenGrid: Sendable, Equatable {
     /// `s` with all whitespace removed: the comparison form of every anchor, so wrapping never matters.
     public static func norm(_ s: String) -> String { s.replacing(whitespace, with: "") }
 
-    /// A pattern with Dart's classes: ASCII `\w` and `\d`, `\s` with U+00A0, matched per Unicode scalar.
     static func regex(_ pattern: String, multiline: Bool = false) -> Regex<AnyRegexOutput> {
         do {
             let r = try Regex(pattern).matchingSemantics(.unicodeScalar).asciiOnlyWordCharacters().asciiOnlyDigits()
@@ -81,11 +76,11 @@ public struct ScreenGrid: Sendable, Equatable {
         for c in rows[row] where !c.spacer {
             s.append(contentsOf: blank(c) ? " ".unicodeScalars : c.text.unicodeScalars)
         }
+        // Claude writes U+00A0 after its `❯`; anchors compare plain spaces
         let trimmed = s.reversed().drop { Self.dartSpace($0) }.reversed().map { $0 == "\u{00A0}" ? " " : $0 }
         return String(String.UnicodeScalarView(trimmed))
     }
 
-    /// Dart's `trimRight` set: Unicode White_Space plus U+FEFF.
     private static func dartSpace(_ c: Unicode.Scalar) -> Bool { c.properties.isWhitespace || c == "\u{FEFF}" }
 }
 
