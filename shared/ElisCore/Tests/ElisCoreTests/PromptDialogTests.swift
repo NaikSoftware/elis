@@ -29,4 +29,21 @@ struct PromptDialogTests {
         #expect(d.options.compactMap { $0.number == nil ? nil : $0.label }.prefix(3)
             == ["Північ 🍎", "Harbour light on the long southern breakwater", "Острів"])
     }
+
+    @Test func cursorAndNumberedPickTheirOptions() throws {
+        let v = try ScreenVectors.load()
+        let entry = try #require(v.grids.first { $0.name == "card-bash-100" })
+        let d = try #require(PromptDialog.read(try ScreenVectors.grid(entry)))
+        #expect(d.cursorOption?.number == 1)
+        #expect(d.numbered("Yes")?.number == 1)
+        #expect(d.numbered("No")?.number == 4)
+    }
+
+    @Test func numberedComparesCodeUnits() {
+        let option = DialogOption(number: 1, label: "\u{0439}", checked: nil, cursor: false, belowRule: false, row: 0, lastRow: 0)
+        let d = PromptDialog(top: 0, header: "", body: "", boxed: "", question: "", footer: "", options: [option], review: false,
+                             preview: false, answers: [], reviewQuestions: [])
+        #expect(d.numbered("\u{0439}") != nil)
+        #expect(d.numbered("\u{0438}\u{0306}") == nil)
+    }
 }

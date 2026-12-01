@@ -27,7 +27,7 @@ public struct PromptDialog: Sendable, Equatable {
     public var cursorOption: DialogOption? { options.first { $0.cursor } }
 
     public func numbered(_ label: String) -> DialogOption? {
-        options.first { $0.number != nil && ScreenGrid.norm($0.label) == ScreenGrid.norm(label) }
+        options.first { $0.number != nil && ScreenGrid.norm($0.label).utf16.elementsEqual(ScreenGrid.norm(label).utf16) }
     }
 
     /// Nil when the grid has no numbered option row below the conversation.
@@ -106,9 +106,12 @@ public struct PromptDialog: Sendable, Equatable {
 
     private static func readOptions(_ s: Rows, first: Int, end b: Int, digitCol: Int) -> [DialogOption]? {
         let g = s.g
-        let firstCells = cells(g.rows[first])
-        guard digitCol < firstCells.count else { return nil }
-        let dim = g.colours ? firstCells[digitCol].fg : nil
+        var dim: Int?
+        if g.colours {
+            let firstCells = cells(g.rows[first])
+            guard digitCol < firstCells.count else { return nil }
+            dim = firstCells[digitCol].fg
+        }
         var options: [OptionReader] = []
         var current: OptionReader?
         var inList = true, belowRule = false
