@@ -336,10 +336,11 @@ public enum TranscriptForward {
     }
 }
 
-/// FileForward is a `session.file` read as the remote host's own `elisctl` arguments; the path follows `--`.
+/// FileForward is a `session.file` read as the remote host's own `elisctl` arguments; the path is not among them, it
+/// goes as `RemoteSession.controlCommand`'s operand, after `--json` and `--`.
 public enum FileForward {
     public static func words(session: String, paneID: String?, pane: StatusPane?, arguments: SessionFileArguments) -> [String] {
         ["session", "file", "--target", session] + TranscriptForward.paneWords(paneID: paneID, pane: pane)
-            + (arguments.maxBytes.map { ["--max-bytes=\($0)"] } ?? []) + ["--", arguments.path]
+            + (arguments.maxBytes.map { ["--max-bytes=\($0)"] } ?? [])
     }
 }

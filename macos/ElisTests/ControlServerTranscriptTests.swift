@@ -212,7 +212,7 @@ final class ControlServerTranscriptTests: XCTestCase {
 
         XCTAssertEqual(reply.result?.file?.text, "hi")
         let line = Runner.line(try XCTUnwrap(runner.reads.first))
-        XCTAssertTrue(line.contains("session file --target origin-1 --pane-id=\(originLeft.uuidString) -- /w/a.txt"), line)
+        XCTAssertTrue(line.hasSuffix("session file --target origin-1 --pane-id=\(originLeft.uuidString) --json -- /w/a.txt"), line)
     }
 
     func testServerRowForwardsFile() async throws {
@@ -226,7 +226,18 @@ final class ControlServerTranscriptTests: XCTestCase {
         XCTAssertEqual(reply.result?.file?.text, "ok", reply.error ?? "")
         let argv = try XCTUnwrap(runner.reads.first)
         XCTAssertTrue(argv.contains { $0.hasPrefix("ControlPath=") })
-        XCTAssertTrue(Runner.line(argv).contains("session file --target \(rowID.uuidString) -- /srv/b.txt"), Runner.line(argv))
+        XCTAssertTrue(Runner.line(argv).hasSuffix("session file --target \(rowID.uuidString) --json -- /srv/b.txt"), Runner.line(argv))
+    }
+
+    func testFilePathStartingWithDashFollowsDoubleDash() async throws {
+        runner.reply = #"{"ok":true,"result":{"file":{"path":"-odd.txt","size":0,"mimeType":"text/plain","text":""}}}"#
+        var args = ControlArgs()
+        args.path = "-odd.txt"
+
+        _ = await server.dispatch(ControlRequest(cmd: .sessionFile, target: try attachedRow().id.uuidString, args: args))
+
+        let line = Runner.line(try XCTUnwrap(runner.reads.first))
+        XCTAssertTrue(line.hasSuffix("session file --target origin-1 --json -- -odd.txt"), line)
     }
 
     func testOriginTooOldForFileIsNamed() async throws {

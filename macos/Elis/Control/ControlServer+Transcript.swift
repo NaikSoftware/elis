@@ -27,13 +27,12 @@ extension ControlServer {
 
     /// fileRoute sends `session.file` on an attached or server row to the host whose transcript names the path.
     func fileRoute(_ request: ControlRequest) -> RemoteRoute? {
-        forwardRoute(request, parse: ControlDispatcher.fileArguments, paneID: \.paneID) {
-            FileForward.words(session: $1, paneID: $2, pane: $0.pane, arguments: $0)
-        }
+        forwardRoute(request, parse: ControlDispatcher.fileArguments, paneID: \.paneID, operands: { [$0.path] },
+                     words: { FileForward.words(session: $1, paneID: $2, pane: $0.pane, arguments: $0) })
     }
 
     private func forwardRoute<Arguments>(_ request: ControlRequest, parse: (ControlArgs?) -> Result<Arguments, ControlResponse>,
-                                         paneID: (Arguments) -> String?,
+                                         paneID: (Arguments) -> String?, operands: (Arguments) -> [String] = { _ in [] },
                                          words: (Arguments, String, String?) -> [String]) -> RemoteRoute? {
         guard case .success(let (store, id)) = resolver.resolveSessionTarget(request.target, window: request.args?.window),
               let row = store.session(withID: id) else { return nil }
@@ -47,7 +46,8 @@ extension ControlServer {
         case .success(let parsed): arguments = parsed
         }
         guard let origin else {
-            return .transcript(host: host, row: id, words: words(arguments, id.uuidString, paneID(arguments)), command: request.cmd)
+            return .transcript(host: host, row: id, words: words(arguments, id.uuidString, paneID(arguments)),
+                               operands: operands(arguments), command: request.cmd)
         }
         var mappedPaneID: String?
         if let token = paneID(arguments).flatMap({ $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }) {
@@ -57,17 +57,18 @@ extension ControlServer {
             }
             mappedPaneID = mapped
         }
-        return .transcript(host: host, row: id, words: words(arguments, origin.session, mappedPaneID), command: request.cmd)
+        return .transcript(host: host, row: id, words: words(arguments, origin.session, mappedPaneID),
+                           operands: operands(arguments), command: request.cmd)
     }
 
     /// runTranscript runs a forwarded read on a pooled ssh channel and answers the host's reply unchanged.
-    func runTranscript(host: String, row: UUID, words: [String], command: Command) async -> ControlResponse {
+    func runTranscript(host: String, row: UUID, words: [String], operands: [String], command: Command) async -> ControlResponse {
         let tooOld = ControlResponse(ok: false, error: "the Elis on \(host) is too old for \(command.rawValue)")
         let pool = catalogPool(forSession: row) ?? attachedTranscriptPool(host)
         let (user, path) = pool.leaseOnce()
         defer { pool.release(user) }
         guard await pool.ready(path) else { return ControlResponse(ok: false, error: "\(host) did not answer") }
-        guard let argv = try? RemoteSession.controlCommand(host: host, arguments: words, controlPath: path) else {
+        guard let argv = try? RemoteSession.controlCommand(host: host, arguments: words, operands: operands, controlPath: path) else {
             return ControlResponse(ok: false, error: "\(host) cannot be addressed")
         }
         let deadline = command == .sessionFile ? Self.fileReadDeadline : Self.remoteTreeDeadline

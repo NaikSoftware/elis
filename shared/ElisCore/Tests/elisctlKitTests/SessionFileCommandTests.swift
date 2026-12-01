@@ -23,13 +23,14 @@ struct SessionFileCommandTests {
         args.path = "-a.txt"
         args.maxBytes = 9
         let arguments = try ControlDispatcher.fileArguments(args).get()
-        #expect(try request(FileForward.words(session: "s1", paneID: "-p", pane: nil, arguments: arguments))
+        // controlCommand's tail: `--json`, then `--` and the operands
+        #expect(try request(FileForward.words(session: "s1", paneID: "-p", pane: nil, arguments: arguments) + ["--json", "--", "-a.txt"])
                 == ControlRequest(cmd: .sessionFile, target: "s1", args: args))
 
         var plain = ControlArgs(pane: "right")
         plain.path = "/a.txt"
         let words = FileForward.words(session: "s1", paneID: nil, pane: .right, arguments: try ControlDispatcher.fileArguments(plain).get())
-        #expect(try request(words) == ControlRequest(cmd: .sessionFile, target: "s1", args: plain))
+        #expect(try request(words + ["--json", "--", "/a.txt"]) == ControlRequest(cmd: .sessionFile, target: "s1", args: plain))
     }
 
     @Test func humanOutputPrintsTextOrKind() {
