@@ -111,16 +111,19 @@ diff -ruN zmx-orig/src/main.zig zmx/src/main.zig
              } else if (session_name == null) {
                  session_name = arg;
              }
-@@ -271,7 +274,7 @@
+@@ -271,7 +274,10 @@
              error.OutOfMemory => return err,
          };
          defer gpa.free(socket_path);
 -        if (std.mem.eql(u8, cmd, "screen")) return screen(gpa, io, sesh, socket_path, mode);
-+        if (std.mem.eql(u8, cmd, "screen")) return screen(gpa, io, sesh, socket_path, mode, vt);
++        if (std.mem.eql(u8, cmd, "screen")) {
++            if (vt and mode == .all) return printError(io, "screen: --vt reads the active screen only and takes no --all", .{});
++            return screen(gpa, io, sesh, socket_path, mode, vt);
++        }
          return typeInto(gpa, io, sesh, socket_path);
      } else if (std.mem.eql(u8, cmd, "print") or std.mem.eql(u8, cmd, "p")) {
          const session_name = args.next() orelse "";
-@@ -547,7 +550,7 @@
+@@ -547,7 +553,7 @@
          \\  print-env [-s] <name> [key]                 Print tracked environment variables
          \\  [k]ill <name>... [--force]                  Kill session and all attached clients
          \\  [hi]story <name> [--vt|--html]              Output session scrollback
@@ -129,7 +132,7 @@ diff -ruN zmx-orig/src/main.zig zmx/src/main.zig
          \\  type <name>                                 Type stdin as keys (CR is Return) without taking the lead
          \\  [w]ait <name>...                            Wait for session tasks to complete
          \\  [t]ail <name>...                            Follow session output
-@@ -1833,10 +1836,11 @@
+@@ -1833,10 +1839,11 @@
  const QUERY_TIMEOUT_MS = 2000;
  
  /// Prints `revision cols rows cursor_x cursor_y alternate` on the first line,
@@ -145,7 +148,7 @@ diff -ruN zmx-orig/src/main.zig zmx/src/main.zig
          return printError(io, "screen failed for \"{s}\": {s}", .{ session_name, @errorName(err) });
      };
      defer alloc.free(reply);
-@@ -1847,10 +1851,11 @@
+@@ -1847,10 +1854,11 @@
  
      var buf: [4096]u8 = undefined;
      var w = std.Io.File.stdout().writer(io, &buf);
@@ -195,7 +198,7 @@ diff -ruN zmx-orig/src/util.zig zmx/src/util.zig
  /// Formats a session entry for list output (only the name when `short` is
  /// true), adding a prefix to indicate the current session, if there is one.
  pub fn writeSessionLine(
-@@ -2074,6 +2101,58 @@
+@@ -2074,6 +2101,86 @@
  
      try expectScreensMatch(alloc, &inner, &client);
      try expectCursorAt(&client, inner_cursor_y, inner_cursor_x);
@@ -240,6 +243,34 @@ diff -ruN zmx-orig/src/util.zig zmx/src/util.zig
 +    defer alloc.free(body);
 +
 +    try testing.expectEqualStrings("0123456789\nabc\n", body);
++}
++
++test "screen vt keeps a blank middle row" {
++    const alloc = testing.allocator;
++    var term = try ghostty_vt.Terminal.init(testing.io, alloc, .{ .cols = 10, .rows = 3 });
++    defer term.deinit(alloc);
++    var stream = term.vtStream();
++    defer stream.deinit();
++
++    stream.nextSlice("a\r\n\r\nb");
++    const body = try serializeScreenVT(alloc, &term);
++    defer alloc.free(body);
++
++    try testing.expectEqualStrings("a\n\nb", body);
++}
++
++test "screen vt of a full screen has no trailing newline" {
++    const alloc = testing.allocator;
++    var term = try ghostty_vt.Terminal.init(testing.io, alloc, .{ .cols = 10, .rows = 3 });
++    defer term.deinit(alloc);
++    var stream = term.vtStream();
++    defer stream.deinit();
++
++    stream.nextSlice("one\r\ntwo\r\nthree");
++    const body = try serializeScreenVT(alloc, &term);
++    defer alloc.free(body);
++
++    try testing.expectEqualStrings("one\ntwo\nthree", body);
 +}
 +
 +test "screen vt of a blank screen is one empty line per row" {
