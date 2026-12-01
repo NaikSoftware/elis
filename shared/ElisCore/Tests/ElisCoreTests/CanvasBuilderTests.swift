@@ -106,7 +106,7 @@ struct CanvasBuilderTests {
     }
 
     @Test func aDenialIsNotAnError() {
-        func denied(_ at: Int, _ denial: String, source: String? = nil) -> ControlTranscriptItem {
+        func denied(_ at: Int, _ denial: String?, source: String? = nil) -> ControlTranscriptItem {
             item(kind: "tool", at: at, name: "Bash") {
                 $0.command = "rm -rf build"
                 $0.isError = true
@@ -123,12 +123,17 @@ struct CanvasBuilderTests {
             denied(5, "user-rejected"),
             denied(6, "interrupted"),
             denied(7, "something-new"),
+            denied(8, nil, source: "hook"),
+            item(kind: "tool", at: 9, name: "Bash") {
+                $0.command = "ls"
+                $0.decisionSource = "hook"
+            },
         ])
         let chips = model.blocks[1].chips
-        #expect(chips.map(\.denial) == [.hook, .rule, .auto, .auto, .user, .user, .rule])
+        #expect(chips.map(\.denial) == [.hook, .rule, .auto, .auto, .user, .user, .rule, .hook, nil])
         #expect(chips.allSatisfy { !$0.failed })
         #expect(model.turns[0].errors == 0)
-        #expect(model.turns[0].denials == [.hook: 1, .rule: 2, .auto: 2, .user: 2])
+        #expect(model.turns[0].denials == [.hook: 2, .rule: 2, .auto: 2, .user: 2])
     }
 
     @Test func aBackgroundCallRunsUntilItsTaskNotification() {
@@ -157,7 +162,7 @@ struct CanvasBuilderTests {
                 $0.id = "toolu_1"
                 $0.status = "completed"
             },
-            item(kind: "tool", at: 5, name: "TaskStop") { $0.output = "Successfully stopped task: b2" },
+            item(kind: "tool", at: 5, name: "TaskStop") { $0.taskId = "b2" },
         ])
         #expect(notified.blocks[1].chips.map(\.running) == [false, false])
         #expect(notified.blocks.contains { $0.kind == .taskEnd })
@@ -288,7 +293,7 @@ struct CanvasBuilderTests {
         #expect(model.rails.map(\.id) == ["a"])
         #expect(model.rails[0].state == "running")
         #expect(model.rails[0].marks.map(\.kind) == [.testFail])
-        #expect(model.now.agents == 2)
+        #expect(model.now.agents == 1)
         #expect(model.now.background.isEmpty)
         #expect(model.turns[0].end == .running)
     }
@@ -344,6 +349,7 @@ struct CanvasBuilderTests {
         #expect(model.rails == [])
         #expect(model.blocks.flatMap(\.chips).allSatisfy { $0.durationMs == nil })
         #expect(model.blocks.last?.chips.first?.cls == .other)
+        #expect(model.turns.map(\.durationMs) == [nil, nil])
     }
 
     @Test func upsertedItemsRebuildToTheSameModel() {
@@ -372,5 +378,85 @@ struct CanvasBuilderTests {
         ], meta: meta)
         #expect(model.turns.map(\.pr) == [nil, "PR #50", nil])
         #expect(model.costUSD == 1.5)
+    }
+
+    @Test func aFailedBackgroundCallCountsInItsTurn() {
+        let model = build([
+            item(kind: "user", at: 0, text: "go"),
+            item(kind: "tool", at: 1, name: "Bash") {
+                $0.command = "./serve.sh"
+                $0.background = true
+                $0.taskId = "b1"
+            },
+            item(kind: "user", at: 2, text: "next"),
+            item(kind: "message", at: 3, text: "crashed") {
+                $0.channel = "task"
+                $0.id = "toolu_1"
+                $0.status = "failed"
+            },
+        ])
+        #expect(model.blocks[1].chips[0].failed)
+        #expect(model.turns[0].errors == 1)
+        #expect(model.turns[0].sequence == [CanvasRun(cls: .run, count: 1, failed: true)])
+        #expect(model.turns[1].errors == 0)
+    }
+
+    @Test func metaAgentsRefineRailsAndEndPhantoms() {
+        var meta = ControlTranscriptMeta()
+        var teammate = ControlTranscriptAgent(id: "toolu_1", state: "running")
+        teammate.agentId = "t"
+        var foreground = ControlTranscriptAgent(id: "toolu_3", state: "running")
+        foreground.agentId = "f"
+        foreground.color = "blue"
+        var waiting = ControlTranscriptAgent(id: "toolu_4", state: "running")
+        waiting.agentId = "w"
+        meta.agents = [teammate, foreground, waiting]
+        let model = build([
+            item(kind: "user", at: 0, time: 0, text: "go"),
+            item(kind: "tool", at: 1, time: 1, name: "Agent") {
+                $0.agentId = "t"
+                $0.background = true
+                $0.doneTime = Self.stamp(2)
+            },
+            item(kind: "tool", at: 2, time: 3, name: "Agent") {
+                $0.agentId = "p"
+                $0.background = true
+            },
+            item(kind: "tool", at: 3, time: 4, name: "Agent") { $0.running = true },
+            item(kind: "tool", at: 4, time: 5, name: "Agent") { $0.running = true },
+        ], pending: [ControlTranscriptPending(id: "toolu_4", uuid: "u4", source: "main", name: "Agent")], meta: meta)
+        #expect(model.rails.map(\.id) == ["t", "p", "f", "w"])
+        #expect(model.rails.map(\.state) == ["running", "done", "running", "running"])
+        #expect(model.rails[0].end == nil)
+        #expect(model.rails[1].end == Self.date(5))
+        #expect(model.blocks.first { $0.id == "u3" }?.color == "blue")
+        #expect(model.now.agents == 2)
+    }
+
+    @Test func workflowStepsBecomeRailsThatEndWithTheWorkflow() {
+        var meta = ControlTranscriptMeta()
+        meta.workflows = [ControlTranscriptWorkflow(id: "toolu_1", name: "flow", state: "running", runId: "r1", steps: [
+            ControlTranscriptWorkflowStep(id: "s1", label: "plan", state: "done", startedAt: Self.stamp(2)),
+            ControlTranscriptWorkflowStep(id: "s2", label: "build", state: "running", startedAt: Self.stamp(3)),
+        ])]
+        let launched = [
+            item(kind: "user", at: 0, time: 0, text: "go"),
+            item(kind: "tool", at: 1, time: 1, name: "Workflow") {
+                $0.runId = "r1"
+                $0.background = true
+                $0.doneTime = Self.stamp(1)
+            },
+        ]
+        let running = build(launched, meta: meta)
+        #expect(running.rails.map(\.id) == ["s1", "s2"])
+        #expect(running.rails.map(\.end) == [nil, nil])
+        #expect(running.rails.map(\.state) == ["done", "running"])
+        let ended = build(launched + [item(kind: "message", at: 2, time: 9, text: "done") {
+            $0.channel = "task"
+            $0.id = "toolu_1"
+            $0.status = "completed"
+        }], meta: meta)
+        #expect(ended.rails.map(\.end) == [Self.date(9), Self.date(9)])
+        #expect(ended.rails.map(\.state) == ["done", "done"])
     }
 }

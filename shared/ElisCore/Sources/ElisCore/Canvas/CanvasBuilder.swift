@@ -26,11 +26,11 @@ public enum CanvasBuilder {
     static let outcomeBytes = 65_536
     static let editTools: Set<String> = ["Edit", "Write", "MultiEdit", "NotebookEdit"]
     static let badgeTools: Set<String> = ["Skill", "EnterWorktree", "ExitWorktree"]
-    static let stopTools: Set<String> = ["TaskStop", "KillShell", "KillBash"]
 
     static func denial(_ item: ControlTranscriptItem) -> CanvasDenial? {
+        // a hook denial may carry no toolDenialKind; a hook that allowed the call left no error
+        if item.decisionSource == "hook", item.denial != nil || item.isError == true { return .hook }
         guard let denial = item.denial else { return nil }
-        if item.decisionSource == "hook" { return .hook }
         switch denial {
         case "automode-blocked", "automode-unavailable": return .auto
         case "user-rejected", "interrupted": return .user
@@ -67,7 +67,7 @@ public enum CanvasBuilder {
     static func bash(_ item: ControlTranscriptItem) -> (CanvasChipClass, TestOutcome?) {
         let cls = CanvasChipClass(rawValue: BashAction.classify(item.command ?? "").rawValue) ?? .other
         // a background launch acknowledgement and a denied call carry no run to judge
-        if item.running == true || item.background == true || item.denial != nil { return (cls, nil) }
+        if item.running == true || item.background == true || denial(item) != nil { return (cls, nil) }
         let output = item.output.map(tail)
         if cls == .test { return (cls, TestOutcome.parse(output: output, exitCode: item.exitCode ?? (item.isError == true ? 1 : 0))) }
         guard [.run, .build, .other].contains(cls), let found = TestOutcome.parse(output: output, exitCode: nil) else { return (cls, nil) }
@@ -126,7 +126,8 @@ struct CanvasBuild {
     struct Background {
         var block: Int
         var chip: Int
-        var taskId: String?
+        var turn: Int
+        var run: Int?
     }
 
     let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
@@ -155,7 +156,9 @@ struct CanvasBuild {
     var railByName: [String: Int] = [:]
     var railTurn: [String: Int] = [:]
     var railBackground = Set<String>()
-    var foregroundAgents: [Int: Int] = [:]
+    var stepRails = Set<String>()
+    var metaAgents: [String: ControlTranscriptAgent] = [:]
+    var timed = false
     var servers: [String: Server] = [:]
     var serverOrder: [String] = []
 
@@ -163,6 +166,7 @@ struct CanvasBuild {
         pendingIDs = Set(pending.map(\.id))
         self.meta = meta
         model.costUSD = meta?.cost?.totalCostUSD
+        for agent in meta?.agents ?? [] { metaAgents[agent.id] = agent }
         if let number = meta?.pr?.prNumber {
             prNumber = number
             prNeedles = ["/pull/\(number)", "PR #\(number)"]
@@ -183,6 +187,8 @@ struct CanvasBuild {
             }
         }
         if let end = date(item.doneTime) ?? time { lastEnd = max(lastEnd ?? end, end) }
+        // thinking durations predate the canvas fields, so they do not mark a host that writes them
+        if item.kind == "turn" || item.doneTime != nil || (item.kind == "tool" && item.durationMs != nil) { timed = true }
         if item.kind == "user" { startTurn(item, time) }
         if item.kind == "turn" {
             if turnID > 0, let ms = item.durationMs { model.turns[turnID - 1].durationMs = ms }
@@ -277,7 +283,7 @@ struct CanvasBuild {
             index = newBlock(kind, item, time: time, text: item.arg)
             if kind == .agent {
                 model.blocks[index].sender = item.agentName ?? item.agentType
-                model.blocks[index].color = item.agentColor
+                model.blocks[index].color = item.agentColor ?? item.id.flatMap { metaAgents[$0]?.color }
             }
         } else if let open = pile {
             index = open
@@ -291,7 +297,7 @@ struct CanvasBuild {
         model.blocks[index].chips.append(chip)
         addPaths(index, [item.arg, item.args, item.file, item.command])
         noteChip(chip, item, block: index, time: time)
-        if CanvasBuilder.stopTools.contains(name) { stop(item) }
+        if ClaudeTranscriptItems.stopTools.contains(name) { stop(item) }
         guard lane == .lead else { return }
         if name == "Agent" || name == "Task" { agentRail(item, time: time) }
         if name == "Workflow" { workflowRails(item, time: time) }
@@ -303,10 +309,6 @@ struct CanvasBuild {
             servers[server, default: Server()].calls += 1
             if chip.failed { servers[server]?.errors += 1 }
             if chip.running { servers[server]?.inFlight += 1 } else if let ms = chip.durationMs { servers[server]?.durations.append(ms) }
-        }
-        if chip.background, chip.running {
-            backgrounds.append(Background(block: block, chip: model.blocks[block].chips.count - 1, taskId: item.taskId))
-            for key in [item.id, item.taskId].compactMap({ $0 }) { backgroundByID[key] = backgrounds.count - 1 }
         }
         if let outcome = chip.outcome { mark(outcome.ok ? .testOk : .testFail, time) } else if chip.failed { mark(.error, time) }
         if chip.denial != nil { mark(.denial, time) }
@@ -324,6 +326,12 @@ struct CanvasBuild {
             } else {
                 turn.sequence.append(CanvasRun(cls: chip.cls, count: 1, failed: chip.failed))
             }
+        }
+        if chip.background, chip.running {
+            let counted = lane == .lead && turnID > 0
+            let run = counted && isPile ? model.turns[turnID - 1].sequence.count - 1 : nil
+            backgrounds.append(Background(block: block, chip: model.blocks[block].chips.count - 1, turn: counted ? turnID : 0, run: run))
+            for key in [item.id, item.taskId].compactMap({ $0 }) { backgroundByID[key] = backgrounds.count - 1 }
         }
     }
 
@@ -359,15 +367,16 @@ struct CanvasBuild {
         guard let found = backgroundByID[id] else { return }
         let background = backgrounds[found]
         model.blocks[background.block].chips[background.chip].running = false
-        if failed { model.blocks[background.block].chips[background.chip].failed = true }
+        guard failed, !model.blocks[background.block].chips[background.chip].failed else { return }
+        model.blocks[background.block].chips[background.chip].failed = true
+        guard background.turn > 0 else { return }
+        model.turns[background.turn - 1].errors += 1
+        if let run = background.run { model.turns[background.turn - 1].sequence[run].failed = true }
     }
 
-    /// A TaskStop names the stopped task only in its arguments or its output.
+    /// A TaskStop's `taskId` is the task it stops.
     mutating func stop(_ item: ControlTranscriptItem) {
-        let texts = [item.arg, item.output].compactMap { $0 }
-        for background in backgrounds {
-            guard let taskId = background.taskId, texts.contains(where: { CanvasBuilder.mentions($0, taskId) }) else { continue }
-            model.blocks[background.block].chips[background.chip].running = false
-        }
+        guard let taskId = item.taskId, let found = backgroundByID[taskId] else { return }
+        model.blocks[backgrounds[found].block].chips[backgrounds[found].chip].running = false
     }
 }

@@ -30,14 +30,45 @@ public enum CanvasText {
         var rest = line.drop(while: \.isWhitespace)
         if rest.hasPrefix("```") || rest.hasPrefix("~~~") { return nil }
         while let next = dropMarker(rest) { rest = next.drop(while: \.isWhitespace) }
-        let cut = String(rest.lazy.filter { !"*_`".contains($0) }.prefix(lineLimit))
-        let trimmed = cut.trimmingCharacters(in: .whitespaces)
+        let trimmed = unemphasized(rest).trimmingCharacters(in: .whitespaces)
         return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// Up to `lineLimit` characters without backticks and without `*`/`_` runs that open or close emphasis, a run with a
+    /// word character on exactly one side; `snake_case` and `src/**/*.swift` keep theirs.
+    private static func unemphasized(_ text: Substring) -> String {
+        func isWord(_ char: Character?) -> Bool { char.map { $0.isLetter || $0.isNumber } ?? false }
+        var out = "", count = 0, previous: Character?
+        var at = text.startIndex
+        while at < text.endIndex, count < lineLimit {
+            let char = text[at]
+            guard char == "*" || char == "_" else {
+                if char != "`" {
+                    out.append(char)
+                    count += 1
+                }
+                previous = char
+                at = text.index(after: at)
+                continue
+            }
+            let end = text[at...].firstIndex { $0 != char } ?? text.endIndex
+            if isWord(previous) == isWord(end < text.endIndex ? text[end] : nil) {
+                out += text[at..<end]
+                count += text.distance(from: at, to: end)
+            }
+            previous = char
+            at = end
+        }
+        return String(out.prefix(lineLimit))
     }
 
     private static func dropMarker(_ text: Substring) -> Substring? {
         guard let first = text.first else { return nil }
-        if first == "#" || first == ">" { return text.dropFirst() }
+        if first == ">" { return text.dropFirst() }
+        if first == "#" {
+            let rest = text.drop { $0 == "#" }
+            return rest.first.map(\.isWhitespace) ?? true ? rest : nil
+        }
         if "-*+".contains(first), text.dropFirst().first?.isWhitespace == true { return text.dropFirst() }
         let digits = text.prefix(while: \.isASCII).prefix(while: \.isNumber)
         guard !digits.isEmpty, digits.count < 10 else { return nil }

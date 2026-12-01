@@ -16,6 +16,12 @@ struct CanvasTextTests {
         #expect(CanvasText.preview(long) == (String(repeating: "b", count: 240), true))
     }
 
+    @Test func emphasisAndHeadingMarkersGoButIdentifiersAndIssueNumbersStay() {
+        let text = "## Heading\nsnake_case and src/**/*.swift stay\n**bold** and _it_, done\n#123 is an issue"
+        #expect(CanvasText.preview(text) == ("Heading\nsnake_case and src/**/*.swift stay\nbold and it, done", true))
+        #expect(CanvasText.preview("#123 is an issue\n__init__ * 2") == ("#123 is an issue\ninit * 2", true))
+    }
+
     @Test func aPreviewIsNeverEmptyAndNeverOverThreeLines() {
         let inputs = [
             "```\n```\n***",

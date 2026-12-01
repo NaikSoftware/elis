@@ -5,9 +5,7 @@ extension CanvasBuild {
 
     /// A background agent's `doneTime` is its launch acknowledgement, so its rail ends at the task notification instead.
     mutating func agentRail(_ item: ControlTranscriptItem, time: Date?) {
-        // a foreground agent's id arrives with its result, so while it runs it is counted, not railed
-        if item.agentId == nil, item.running == true { foregroundAgents[turnID, default: 0] += 1 }
-        guard let id = item.agentId, railByID[id] == nil else { return }
+        guard let id = item.agentId ?? item.id.flatMap({ metaAgents[$0]?.agentId }), railByID[id] == nil else { return }
         let background = item.background == true
         let state = item.running == true || background ? "running" : item.isError == true ? "failed" : "done"
         let rail = CanvasRail(id: id, name: item.agentName ?? item.arg ?? item.agentType ?? "agent", color: item.agentColor,
@@ -23,8 +21,9 @@ extension CanvasBuild {
         for step in workflow.steps ?? [] where railByID[step.id] == nil {
             let state = Self.railState(step.state)
             let rail = CanvasRail(id: step.id, name: step.label, start: date(step.startedAt) ?? time,
-                                  end: state == "running" ? nil : date(item.doneTime), state: state)
+                                  end: state == "running" || item.background == true ? nil : date(item.doneTime), state: state)
             addRail(rail, tool: item.id, background: true)
+            stepRails.insert(step.id)
         }
     }
 
@@ -86,10 +85,11 @@ extension CanvasBuild {
                                     medianMs: sorted.isEmpty ? nil : sorted[(sorted.count - 1) / 2], inFlight: server.inFlight)
             }
         }
-        let runningAgents = model.rails.filter { $0.state == "running" }.count
+        let waitingRails = Set(pendingIDs.flatMap { railByTool[$0] ?? [] })
+        let runningAgents = model.rails.indices.filter { model.rails[$0].state == "running" && !waitingRails.contains($0) }.count
         for index in model.turns.indices { settle(turn: index, waiting: waiting, runningAgents: runningAgents) }
         model.now.waiting = waiting
-        model.now.agents = runningAgents + (model.turns.last.map { foregroundAgents[$0.id] ?? 0 } ?? 0)
+        model.now.agents = runningAgents
         if let last = model.turns.last {
             model.now.turn = last.id
             model.now.turnStart = last.start
@@ -120,20 +120,30 @@ extension CanvasBuild {
         } else {
             turn.end = turnLastKind[index] == "error" ? .failed : .done
         }
-        if turn.durationMs == nil, !isLast || turn.end == .done || turn.end == .failed,
+        if turn.durationMs == nil, timed, !isLast || turn.end == .done || turn.end == .failed,
            let start = turn.start, let end = turnLastTime[index] {
             turn.durationMs = Int((end.timeIntervalSince(start) * 1000).rounded())
         }
         model.turns[index] = turn
     }
 
-    /// `meta.agents` lists only running agents and the latest finished ones, so it refines rails and never adds one.
+    /// `meta.agents` lists every running agent and the latest finished ones, so it refines rails and never adds one,
+    /// and a rail still running that it does not list has ended unseen.
     mutating func refineRails() {
-        for agent in meta?.agents ?? [] {
+        guard let meta else { return }
+        var listed = Set<Int>()
+        for agent in meta.agents ?? [] {
             guard let index = agent.agentId.flatMap({ railByID[$0] }) ?? railByTool[agent.id]?.first else { continue }
+            listed.insert(index)
             if let name = agent.name { model.rails[index].name = name }
             if let color = agent.color { model.rails[index].color = color }
             model.rails[index].state = Self.railState(agent.state)
+            if agent.state == "running" { model.rails[index].end = nil }
+        }
+        for index in model.rails.indices where model.rails[index].state == "running" && !listed.contains(index)
+            && !stepRails.contains(model.rails[index].id) {
+            model.rails[index].state = "done"
+            model.rails[index].end = model.rails[index].end ?? lastEnd
         }
     }
 
