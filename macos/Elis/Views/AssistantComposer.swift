@@ -27,11 +27,35 @@ final class AssistantComposerState {
     @ObservationIgnored weak var textView: AssistantComposerTextView?
 }
 
+/// The one seam between the composer's text view and what it talks to: the assistant, or a canvas pane.
+struct AssistantComposerDriver {
+    var placeholder: String
+    var identifier: String
+    var focusName: Notification.Name
+    var focusObject: AnyObject
+    var mayFocus: @MainActor () -> Bool
+    var directory: @MainActor () -> AssistantDirectory? // nil turns tags and `@` completion off
+    var send: @MainActor (String) async -> Bool // true clears the field
+
+    static func assistant(model: AssistantModel, store: AppStore) -> Self {
+        Self(placeholder: "Message Elis…  @ to tag, or drag a row from the sidebar", identifier: "assistant-composer",
+             focusName: .elisFocusAssistantComposer, focusObject: store,
+             mayFocus: { [weak model, weak store] in store.map { model?.mayFocus($0) ?? false } ?? false },
+             directory: { [weak model] in model?.directory() },
+             send: { [weak model] body in
+                 var args = ControlArgs()
+                 args.text = body
+                 return await model?.perform(ControlRequest(cmd: .assistantAsk, args: args)).ok ?? false
+             })
+    }
+}
+
 /// AssistantComposer hosts the composer's text view, sized by `state.lines`.
 struct AssistantComposer: NSViewRepresentable {
-    let model: AssistantModel
+    let driver: AssistantComposerDriver
     let store: AppStore
     let state: AssistantComposerState
+    var editable = true
 
     func makeNSView(context _: Context) -> NSScrollView {
         let scroll = NSScrollView()
@@ -39,29 +63,30 @@ struct AssistantComposer: NSViewRepresentable {
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
-        let textView = AssistantComposerTextView(model: model, store: store, state: state)
+        let textView = AssistantComposerTextView(driver: driver, store: store, state: state)
         textView.autoresizingMask = [.width]
         scroll.documentView = textView
         return scroll
     }
 
-    func updateNSView(_: NSScrollView, context _: Context) {}
+    func updateNSView(_ scroll: NSScrollView, context _: Context) {
+        (scroll.documentView as? NSTextView)?.isEditable = editable
+    }
 }
 
 /// The composer's text: tags drawn as chips in place, `@` completion, sidebar-row drops, Return to send.
 final class AssistantComposerTextView: NSTextView {
     static let lineHeight: CGFloat = 22
     static let maxLines = 8
-    static let placeholder = "Message Elis…  @ to tag, or drag a row from the sidebar"
     private static let tokenPattern = try! NSRegularExpression(pattern: #"(?:^|\s)(@[^\s@]*)$"#) // swiftlint:disable:this force_try
 
-    let model: AssistantModel
+    let driver: AssistantComposerDriver
     let store: AppStore
     let state: AssistantComposerState
     private var known: Set<String> = []
 
-    init(model: AssistantModel, store: AppStore, state: AssistantComposerState) {
-        self.model = model
+    init(driver: AssistantComposerDriver, store: AppStore, state: AssistantComposerState) {
+        self.driver = driver
         self.store = store
         self.state = state
         let storage = NSTextStorage()
@@ -85,9 +110,9 @@ final class AssistantComposerTextView: NSTextView {
         font = AssistantTagStyle.font
         typingAttributes = Self.baseAttributes
         updateDragTypeRegistration()
-        setAccessibilityIdentifier("assistant-composer")
-        setAccessibilityPlaceholderValue(Self.placeholder)
-        NotificationCenter.default.addObserver(self, selector: #selector(focusRequested), name: .elisFocusAssistantComposer, object: store)
+        setAccessibilityIdentifier(driver.identifier)
+        setAccessibilityPlaceholderValue(driver.placeholder)
+        NotificationCenter.default.addObserver(self, selector: #selector(focusRequested), name: driver.focusName, object: driver.focusObject)
     }
 
     @available(*, unavailable)
@@ -100,7 +125,7 @@ final class AssistantComposerTextView: NSTextView {
     @objc private func focusRequested() { takeFocus() }
 
     func takeFocus() {
-        guard model.mayFocus(store) else { return }
+        guard driver.mayFocus() else { return }
         window?.makeFirstResponder(self)
     }
 
@@ -169,13 +194,9 @@ final class AssistantComposerTextView: NSTextView {
     func send() {
         let body = string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty else { return }
-        var args = ControlArgs()
-        args.text = body
-        let request = ControlRequest(cmd: .assistantAsk, args: args)
-        Task { [weak self, model] in
-            let response = await model.perform(request)
+        Task { [weak self, driver] in
             // a refused message stays in the field, so nothing typed is lost
-            guard response.ok, let self, self.string.trimmingCharacters(in: .whitespacesAndNewlines) == body else { return }
+            guard await driver.send(body), let self, self.string.trimmingCharacters(in: .whitespacesAndNewlines) == body else { return }
             self.replace(with: "")
         }
     }
@@ -208,10 +229,10 @@ final class AssistantComposerTextView: NSTextView {
         updateLines()
     }
 
-    private var directory: AssistantDirectory { model.directory() }
+    private var directory: AssistantDirectory? { driver.directory() }
 
     private func refreshKnown() {
-        known = AssistantTagStyle.knownTags(directory)
+        known = directory.map(AssistantTagStyle.knownTags) ?? []
         restyle()
     }
 
@@ -265,7 +286,7 @@ final class AssistantComposerTextView: NSTextView {
 
     /// The rows Linux offers, in its order: `@all`, then each workspace's tag followed by its sessions.
     func completionRows() -> [AssistantCompletionRow] {
-        let directory = directory
+        guard let directory else { return [] }
         var rows = [AssistantCompletionRow(tag: "@all", name: "every agent session", icon: .all)]
         var workspace: String?
         for peer in directory.peers {
@@ -318,7 +339,7 @@ final class AssistantComposerTextView: NSTextView {
     override func draw(_ dirtyRect: NSRect) {
         if string.isEmpty {
             let origin = NSPoint(x: textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0), y: textContainerOrigin.y)
-            NSAttributedString(string: Self.placeholder, attributes: Self.baseAttributes.merging(
+            NSAttributedString(string: driver.placeholder, attributes: Self.baseAttributes.merging(
                 [.foregroundColor: NSColor.placeholderTextColor]) { $1 })
                 .draw(at: origin)
         }
@@ -340,8 +361,8 @@ final class AssistantComposerTextView: NSTextView {
 
     /// The tags a sidebar drag adds: nil for a drag that is not a sidebar row, empty for one with no local peer.
     func sidebarTags(_ pasteboard: NSPasteboard) -> [String]? {
+        guard let directory else { return nil }
         let types = pasteboard.types ?? []
-        let directory = directory
         if types.contains(sessionPasteboardType) {
             let strings = pasteboard.pasteboardItems?.compactMap { $0.string(forType: sessionPasteboardType) } ?? []
             let ids = strings.flatMap { $0.split(whereSeparator: \.isNewline).map(String.init) }

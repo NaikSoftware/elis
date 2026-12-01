@@ -31,8 +31,10 @@ struct PaneCanvasView: View {
                         .accessibilityIdentifier("canvas-scroll")
                     CanvasOrbit(model: model)
                 }
+                CanvasPromptBlock(model: model, session: session, store: store, foreground: foreground)
+                CanvasComposer(model: model, session: session, store: store, foreground: foreground)
                 Rectangle().fill(foreground.opacity(0.10)).frame(height: 1)
-                CanvasNowStrip(model: model)
+                CanvasNowStrip(model: model, statusLine: model.statusLine, limitBanner: model.limit)
             }
         }
         .environment(\.canvasScale, zoom)
@@ -139,7 +141,7 @@ private struct CanvasRebuildKey: Equatable {
     let zoom: Double
 }
 
-/// CanvasKeySink is the canvas's first responder until the composer exists, so the hidden terminal never keeps it.
+/// CanvasKeySink is the canvas's first responder when the composer cannot take it, so the hidden terminal never keeps it.
 private struct CanvasKeySink: NSViewRepresentable {
     let model: PaneCanvasModel
     let session: Session

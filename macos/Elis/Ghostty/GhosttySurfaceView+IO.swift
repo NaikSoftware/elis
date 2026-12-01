@@ -189,11 +189,31 @@ extension GhosttySurfaceView {
         return pid > 0 ? pid_t(pid) : nil
     }
 
+    /// One press and release of `key` on the keyboard's own path, for a canvas prompt answer; `inject(text:)`
+    /// cannot carry Escape or an arrow. False when the surface is not created yet.
+    @discardableResult
+    func sendKey(_ key: PromptKey) -> Bool {
+        guard let surface else { return false }
+        commitOrDiscardComposition()
+        let code: UInt32 = switch key {
+        case .escape: 53
+        case .tab: 48
+        case .enter: 36
+        case .arrowUp: 126
+        case .arrowDown: 125
+        case .arrowRight: 124
+        }
+        press(code, on: surface)
+        return true
+    }
+
     /// Synthesizes a Return keypress (press + release) via the keyboard's own key path, so the shell treats it
     /// as Enter. Keycode 36 is the macOS virtual keycode for Return.
-    private func sendReturn(to surface: ghostty_surface_t) {
+    private func sendReturn(to surface: ghostty_surface_t) { press(36, on: surface) }
+
+    private func press(_ keycode: UInt32, on surface: ghostty_surface_t) {
         var ke = ghostty_input_key_s()
-        ke.keycode = 36
+        ke.keycode = keycode
         ke.mods = GHOSTTY_MODS_NONE
         ke.consumed_mods = GHOSTTY_MODS_NONE
         ke.composing = false

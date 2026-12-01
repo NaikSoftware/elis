@@ -6,6 +6,10 @@ import ElisCore
 protocol SessionTyping: AnyObject {
     func typeLine(_ line: String, into sessionID: UUID, store: AppStore) async -> Bool
     func typeAgentRename(_ input: AgentRenameInput, into sessionID: UUID, store: AppStore)
+    /// One prompt write into `pane`: a text run, a single key, or a bracketed paste. False when it did not go out.
+    func write(_ write: PromptWrite, into sessionID: UUID, pane: StatusPane, store: AppStore) async -> Bool
+    /// Why `pane` takes no input from this Mac now; nil when it does.
+    func inputRefusal(for sessionID: UUID, pane: StatusPane, store: AppStore) -> String?
 }
 
 /// The launchers the workspace row's "+" menu and the phone's New session offer: Terminal plus the agents found on the

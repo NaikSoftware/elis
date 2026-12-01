@@ -352,7 +352,7 @@ private struct AssistantComposerBox: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            AssistantComposer(model: model, store: store, state: state)
+            AssistantComposer(driver: .assistant(model: model, store: store), store: store, state: state)
                 .frame(height: CGFloat(state.lines) * AssistantComposerTextView.lineHeight)
             HStack(spacing: 4) {
                 providerButton

@@ -149,6 +149,8 @@ public struct CanvasFeedState: Equatable, Sendable {
     @ObservationIgnored private var unchangedPolls = 0
     /// Bumped by `stop` and by a new lead transcript, so an agent load begun before either is dropped.
     @ObservationIgnored private var generation = 0
+    /// Counts a reset page or a new held transcript (`PromptLedger.feed`'s `switched`).
+    @ObservationIgnored public private(set) var switches = 0
 
     public init(session: UUID, paneID: UUID?, remote: Bool, perform: @escaping Perform,
                 sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
@@ -208,6 +210,7 @@ public struct CanvasFeedState: Equatable, Sendable {
         let advanced = (updated.next ?? 0) > (state.next ?? 0) && !(response.result?.items ?? []).isEmpty
         if updated.held != state.held || response.result?.reset == true {
             generation += 1
+            switches += 1
             agents = [:]
             if !agentItems.isEmpty { agentItems = [:] }
         }

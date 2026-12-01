@@ -675,7 +675,7 @@ final class ControlServer {
             let deadline = DispatchTime.now() + .seconds(writeDeadlineSeconds)
             while offset < data.count {
                 if DispatchTime.now() > deadline { return false }
-                let n = write(conn, base + offset, data.count - offset)
+                let n = Darwin.write(conn, base + offset, data.count - offset)
                 if n < 0 {
                     if errno == EINTR { continue } // retry an interrupted write
                     return false

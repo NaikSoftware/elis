@@ -13,6 +13,7 @@ extension ControlServer {
         }
         model.onScreen = { [weak self] in self?.assistantOnScreen() ?? false }
         model.mayFocus = { [weak self] store in self?.actions.composerMayTakeFocus(in: store) ?? true }
+        installCanvas()
         // a reply that arrived while no chat window was key is seen once one becomes key
         model.keyWindowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil,
                                                                          queue: .main) { [weak model] _ in

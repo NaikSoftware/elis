@@ -26,7 +26,8 @@ final class AssistantComposerTests: XCTestCase {
         server.installAssistant()
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        composer = AssistantComposerTextView(model: actions.assistant, store: try store(), state: AssistantComposerState())
+        composer = AssistantComposerTextView(driver: .assistant(model: actions.assistant, store: try store()), store: try store(),
+                                             state: AssistantComposerState())
         composer.frame = NSRect(x: 0, y: 0, width: 600, height: 22)
         window.contentView?.addSubview(composer)
     }

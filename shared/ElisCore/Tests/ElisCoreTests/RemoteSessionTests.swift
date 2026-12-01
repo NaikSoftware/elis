@@ -61,6 +61,15 @@ struct RemoteSessionTests {
         #expect(try RemoteSession.screenCommand(host: "box", endpoint: endpoint, daemon: daemon).last?.contains("--all") == false)
     }
 
+    @Test func screenCommandVtGoesInsideTheRemoteLine() throws {
+        let endpoint = ControlZmxEndpoint(executable: "/opt/zmx", socketDirectory: "/run/zmx")
+        let daemon = ZmxSupport.daemonName(for: UUID())
+        #expect(try RemoteSession.zmxScreenArguments(endpoint: endpoint, daemon: daemon, vt: true).last == "--vt")
+        let argv = try RemoteSession.screenCommand(host: "box", endpoint: endpoint, daemon: daemon, vt: true)
+        #expect(argv.count == 3 && argv.last?.contains("--vt") == true)
+        #expect(try RemoteSession.screenCommand(host: "box", endpoint: endpoint, daemon: daemon).last?.contains("--vt") == false)
+    }
+
     @Test func treeIsNonInteractiveAndBounded() throws {
         let argv = try RemoteSession.treeCommand(host: "buildbox", connectTimeout: 12)
         #expect(argv.prefix(7) == ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=12", "buildbox"])
