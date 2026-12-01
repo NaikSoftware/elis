@@ -1,0 +1,27 @@
+import ElisCore
+import Testing
+
+struct ScreenGridTests {
+    @Test func ansiCaptureKeepsDimCells() throws {
+        let g = try ScreenVectors.capture("idle-placeholder-45")
+        let r = try #require(g.rows.indices.last { g.text($0).hasPrefix("❯ ") })
+        #expect(g.text(r).hasPrefix("❯ Try"))
+        #expect(g.bright(r).trimmingCharacters(in: .whitespaces) == "❯")
+    }
+
+    @Test func textGridHasNoColours() {
+        let g = ScreenGrid(text: "a\n❯ hi")
+        #expect(!g.colours)
+        #expect(g.bright(1) == "❯ hi")
+    }
+
+    @Test func normDropsAllWhitespace() { #expect(ScreenGrid.norm(" a b\n c \u{00A0}") == "abc") }
+
+    @Test func nbspReadsAsSpace() { #expect(ScreenGrid(text: "❯\u{00A0}hi").text(0) == "❯ hi") }
+
+    @Test func everyVectorGridLoads() throws {
+        let v = try ScreenVectors.load()
+        #expect(v.grids.count >= 171)   // 84 captures, 84 ~text twins, 2 .txt, the uk grid
+        for entry in v.grids { _ = try ScreenVectors.grid(entry) }
+    }
+}
