@@ -8,9 +8,9 @@ extension Session {
         return canvas.pane == splitPaneIdentity ? .right : nil
     }
 
-    /// restoreCanvas sets a saved canvas awaiting its agent; one whose pane the row no longer has is dropped.
+    /// restoreCanvas sets a saved canvas awaiting its agent; nil, or one whose pane the row no longer has, clears it.
     func restoreCanvas(_ saved: CanvasSnapshot?) {
-        guard let saved, saved.pane == paneIdentity || saved.pane == splitPaneIdentity else { return }
+        guard let saved, saved.pane == paneIdentity || saved.pane == splitPaneIdentity else { return canvas = nil }
         canvas = SessionCanvas(pane: saved.pane, level: saved.level, awaitingAgent: true)
     }
 

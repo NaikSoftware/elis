@@ -60,6 +60,9 @@ struct SessionCanvasPersistenceTests {
         #expect(RemoteWindowViewState.SessionView(canvas: nil).isEmpty)
         #expect(!RemoteWindowViewState.SessionView(canvas: CanvasSnapshot(pane: UUID(), level: .turn)).isEmpty)
         #expect(RemoteWindowViewState.SessionView(of: terminal).canvas == nil)
+        terminal.canvas = SessionCanvas(pane: terminal.paneIdentity)
+        RemoteWindowViewState.SessionView(of: Session(id: UUID(), initialCwd: "/tmp")).apply(to: terminal)
+        #expect(terminal.canvas == nil)
     }
 
     @Test func anAttachedRowKeepsItsCanvasAcrossARelaunch() throws {
