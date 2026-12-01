@@ -294,14 +294,3 @@ public struct ClaudeScreen: Sendable, Equatable {
 
     private static func group(_ m: Regex<AnyRegexOutput>.Match, _ i: Int) -> String? { m.output[i].substring.map(String.init) }
 }
-
-private extension String {
-    var trimmed: String { trimmedLeft.trimmedRight }
-    var trimmedLeft: String { String(String.UnicodeScalarView(unicodeScalars.drop { ScreenGrid.dartSpace($0) })) }
-    var trimmedRight: String {
-        String(String.UnicodeScalarView(unicodeScalars.reversed().drop { ScreenGrid.dartSpace($0) }.reversed()))
-    }
-    func begins(_ p: String) -> Bool { unicodeScalars.starts(with: p.unicodeScalars) }
-    func ends(_ p: String) -> Bool { unicodeScalars.reversed().starts(with: p.unicodeScalars.reversed()) }
-    func has(_ p: String) -> Bool { unicodeScalars.firstRange(of: p.unicodeScalars) != nil }
-}

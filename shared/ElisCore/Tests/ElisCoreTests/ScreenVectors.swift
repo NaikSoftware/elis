@@ -57,7 +57,7 @@ struct Vectors: Decodable {
         }
     }
 
-    struct Dialog: Decodable {
+    struct Dialog: Decodable, Equatable {
         var top: Int
         var header: String, body: String, boxed: String, question: String, footer: String
         var review: Bool, preview: Bool
@@ -66,7 +66,7 @@ struct Vectors: Decodable {
         var options: [Option]
     }
 
-    struct Option: Decodable {
+    struct Option: Decodable, Equatable {
         var number: Int?
         var label: String
         var checked: Bool?

@@ -86,3 +86,14 @@ public struct ScreenGrid: Sendable, Equatable {
 }
 
 private nonisolated(unsafe) let whitespace = ScreenGrid.regex(#"\s"#)
+
+extension String {
+    var trimmed: String { trimmedLeft.trimmedRight }
+    var trimmedLeft: String { String(String.UnicodeScalarView(unicodeScalars.drop { ScreenGrid.dartSpace($0) })) }
+    var trimmedRight: String {
+        String(String.UnicodeScalarView(unicodeScalars.reversed().drop { ScreenGrid.dartSpace($0) }.reversed()))
+    }
+    func begins(_ p: String) -> Bool { unicodeScalars.starts(with: p.unicodeScalars) }
+    func ends(_ p: String) -> Bool { unicodeScalars.reversed().starts(with: p.unicodeScalars.reversed()) }
+    func has(_ p: String) -> Bool { unicodeScalars.firstRange(of: p.unicodeScalars) != nil }
+}
