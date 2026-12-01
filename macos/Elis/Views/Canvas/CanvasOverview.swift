@@ -29,7 +29,7 @@ struct CanvasGanttBar: Equatable {
 }
 
 /// CanvasOverviewRow draws a turn in one `Canvas`: its strip, the prompt's first line and the agent gantt.
-/// A click opens the turn at turn level in place.
+/// A click opens the turn at detail level in place.
 struct CanvasOverviewRow: View {
     let turn: CanvasTurn
     /// The next turn's start, where this one ends when it has no duration.

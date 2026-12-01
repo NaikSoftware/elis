@@ -18,12 +18,12 @@ struct SessionCanvasPersistenceTests {
     @Test func aCanvasRoundTripsThroughTheSessionSnapshot() throws {
         let store = makeStore()
         let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/tmp"))
-        store.setCanvas(SessionCanvas(pane: session.paneIdentity, level: .event), of: session)
+        store.setCanvas(SessionCanvas(pane: session.paneIdentity, level: .detail), of: session)
 
         let data = try JSONEncoder().encode(store.snapshot())
         let (_, copy) = restored(try JSONDecoder().decode(Snapshot.self, from: data).workspaces[0].sessions[0])
 
-        #expect(copy.canvas == SessionCanvas(pane: session.paneIdentity, level: .event, awaitingAgent: true))
+        #expect(copy.canvas == SessionCanvas(pane: session.paneIdentity, level: .detail, awaitingAgent: true))
     }
 
     @Test func aSnapshotWithoutCanvasDecodesAsTerminal() throws {
@@ -36,7 +36,7 @@ struct SessionCanvasPersistenceTests {
 
     @Test func aCanvasForAPaneTheRowNoLongerHasIsIgnored() {
         let snapshot = SessionSnapshot(id: UUID(), paneIdentity: UUID(), customName: nil, cwd: "/tmp",
-                                       canvas: CanvasSnapshot(pane: UUID(), level: .turn))
+                                       canvas: CanvasSnapshot(pane: UUID(), level: .detail))
         #expect(restored(snapshot).1.canvas == nil)
     }
 
@@ -58,7 +58,7 @@ struct SessionCanvasPersistenceTests {
     @Test func anEmptyRemoteViewStaysEmptyWithoutACanvas() {
         let terminal = Session(id: UUID(), initialCwd: "/tmp")
         #expect(RemoteWindowViewState.SessionView(canvas: nil).isEmpty)
-        #expect(!RemoteWindowViewState.SessionView(canvas: CanvasSnapshot(pane: UUID(), level: .turn)).isEmpty)
+        #expect(!RemoteWindowViewState.SessionView(canvas: CanvasSnapshot(pane: UUID(), level: .detail)).isEmpty)
         #expect(RemoteWindowViewState.SessionView(of: terminal).canvas == nil)
         terminal.canvas = SessionCanvas(pane: terminal.paneIdentity)
         RemoteWindowViewState.SessionView(of: Session(id: UUID(), initialCwd: "/tmp")).apply(to: terminal)
@@ -84,6 +84,18 @@ struct SessionCanvasPersistenceTests {
         #expect(snapshot.canvas == nil)
     }
 
+    @Test func aSavedTurnLevelRestoresAsDetail() throws {
+        let json = #"{"id":"00000000-0000-0000-0000-000000000001","cwd":"/tmp","canvas":{"pane":"00000000-0000-0000-0000-000000000002","level":"turn"}}"#
+        let snapshot = try JSONDecoder().decode(SessionSnapshot.self, from: Data(json.utf8))
+        #expect(snapshot.canvas?.level == .detail)
+    }
+
+    @Test func aSavedEventLevelRestoresAsDetail() throws {
+        let json = #"{"fontSize":14,"canvas":{"pane":"00000000-0000-0000-0000-000000000001","level":"event"}}"#
+        let view = try JSONDecoder().decode(RemoteWindowViewState.SessionView.self, from: Data(json.utf8))
+        #expect(view.canvas?.level == .detail)
+    }
+
     @Test func aMalformedRemoteCanvasKeepsTheRestOfTheViewState() throws {
         let json = #"{"fontSize":14,"canvas":{"pane":"00000000-0000-0000-0000-000000000001","level":"bogus"}}"#
         let view = try JSONDecoder().decode(RemoteWindowViewState.SessionView.self, from: Data(json.utf8))
@@ -95,11 +107,11 @@ struct SessionCanvasPersistenceTests {
         let id = UUID()
         let pane = UUID()
         let (store, session) = restored(SessionSnapshot(id: id, paneIdentity: pane, customName: nil, cwd: "/tmp",
-                                                        canvas: CanvasSnapshot(pane: pane, level: .event)))
+                                                        canvas: CanvasSnapshot(pane: pane, level: .detail)))
 
         store.applyAgentSamples([AgentPaneSample(pane: .left, agent: .claude, claudeSessionJSON: nil)],
                                 focused: .left, forSession: id)
 
-        #expect(session.canvas == SessionCanvas(pane: pane, level: .event, awaitingAgent: false))
+        #expect(session.canvas == SessionCanvas(pane: pane, level: .detail, awaitingAgent: false))
     }
 }

@@ -20,7 +20,7 @@ public struct CanvasRect: Equatable, Sendable {
 
 public struct CanvasMetrics: Sendable {
     public var leadWidth = 320.0
-    public var eventWidth = 600.0
+    public var detailWidth = 600.0
     public var agentWidth = 230.0
     public var gap = 10.0
     public var railWidth = 14.0
@@ -43,7 +43,7 @@ public struct CanvasMetrics: Sendable {
     public init(scale: Double) {
         self.scale = scale
         leadWidth *= scale
-        eventWidth *= scale
+        detailWidth *= scale
         agentWidth *= scale
         stripHeight *= scale
         seamHeight *= scale
@@ -61,18 +61,17 @@ public struct CanvasMetrics: Sendable {
         min(60, max(3, 14 * log10(Double(durationMs) / 100 + 1)))
     }
 
-    /// The lead lane fills what the agent lanes and the rails leave of `viewport`, never narrower than the level's
-    /// fixed width; the overview keeps the fixed width.
+    /// At detail the lead lane fills what the agent lanes and the rails leave of `viewport`, never narrower than
+    /// `detailWidth`; the overview keeps `leadWidth`.
     public func leadLaneWidth(_ level: CanvasLevel, viewport: Double, agentLanes: Int, railColumns: Int) -> Double {
-        let floor = level == .event ? eventWidth : leadWidth
-        guard level != .overview else { return floor }
+        guard level == .detail else { return leadWidth }
         let rails = railColumns > 0 ? gap + Double(railColumns) * (railWidth + railGap) - railGap : 0
-        return max(floor, viewport - Double(agentLanes) * (gap + agentWidth) - rails)
+        return max(detailWidth, viewport - Double(agentLanes) * (gap + agentWidth) - rails)
     }
 
-    /// A first guess until the view measures the block: wrapped text, chip rows and, expanded, one line per path.
+    /// A first guess until the view measures the block: wrapped text, chip rows and one line per path.
     /// `leadWidth` is the layout's lead lane width; nil takes the level's fixed width.
-    public func estimatedHeight(_ block: CanvasBlock, level: CanvasLevel, expanded: Bool, leadWidth: Double? = nil) -> Double {
+    public func estimatedHeight(_ block: CanvasBlock, level: CanvasLevel, leadWidth: Double? = nil) -> Double {
         if level == .overview { return overviewRow }
         if block.kind == .compactBand { return bandHeight }
         let width = block.lane == .lead ? leadWidth ?? leadLaneWidth(level, viewport: 0, agentLanes: 0, railColumns: 0) : agentWidth
@@ -86,12 +85,8 @@ public struct CanvasMetrics: Sendable {
             }
         }
         let chipsWidth = block.chips.prefix(chipCap).reduce(0.0) { $0 + Self.chipWidth(durationMs: $1.durationMs) + 2 }
-        var chipRows = Int((chipsWidth / inner).rounded(.up))
-        if !expanded {
-            textLines = min(textLines, 3)
-            chipRows = min(chipRows, 1)
-        }
-        let lines = textLines + chipRows + (expanded ? block.paths.count : 0)
+        let chipRows = Int((chipsWidth / inner).rounded(.up))
+        let lines = textLines + chipRows + block.paths.count
         return 2 * blockPadding + lineHeight * scale * Double(max(1, lines))
     }
 }
@@ -138,8 +133,8 @@ public struct CanvasLayout: Sendable {
     /// The lead lane's width, which a hosted lead block is measured at.
     public let leadWidth: Double
 
-    /// `width` is the viewport's; at turn and event levels the lead lane widens to fill it.
-    public init(model: CanvasModel, level: CanvasLevel, width: Double, expanded: Set<String>, lanes: [String], metrics: CanvasMetrics = .init()) {
+    /// `width` is the viewport's; at detail level the lead lane widens to fill it.
+    public init(model: CanvasModel, level: CanvasLevel, width: Double, lanes: [String], metrics: CanvasMetrics = .init()) {
         self.level = level
         self.metrics = metrics
         turnIDs = model.turns.map(\.id)
@@ -151,7 +146,7 @@ public struct CanvasLayout: Sendable {
         self.leadWidth = leadWidth
         var lead = Lane(x: 0, width: leadWidth, gap: level == .overview ? 0 : metrics.gap)
         let estimate = { (block: CanvasBlock) in
-            metrics.estimatedHeight(block, level: level, expanded: level == .event || expanded.contains(block.id), leadWidth: leadWidth)
+            metrics.estimatedHeight(block, level: level, leadWidth: leadWidth)
         }
         if level == .overview {
             Self.stackOverview(model, into: &lead, metrics: metrics)

@@ -10,7 +10,7 @@ extension AppActions {
         canvasViewChanged(session)
     }
 
-    /// stepCanvasLevel moves the shown canvas toward `event` for a positive step, toward `overview` for a negative one.
+    /// stepCanvasLevel moves the shown canvas toward `detail` for a positive step, toward `overview` for a negative one.
     func stepCanvasLevel(_ step: Int) {
         guard uiActionsEnabled, let store, let session = store.activeSession else { return }
         store.stepCanvasLevel(step, forSession: session.id)

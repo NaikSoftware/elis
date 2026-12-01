@@ -9,7 +9,7 @@ struct CanvasLayoutBenchmarkTests {
         var model = CanvasModel()
         let build = clock.measure { model = CanvasBuilder.build(items: fixture.items, pending: [], meta: nil, agentItems: fixture.agentItems) }
         var layout: CanvasLayout?
-        let lay = clock.measure { layout = CanvasLayout(model: model, level: .turn, width: 1200, expanded: [], lanes: ["agent-0", "agent-40"]) }
+        let lay = clock.measure { layout = CanvasLayout(model: model, level: .detail, width: 1200, lanes: ["agent-0", "agent-40"]) }
         print("canvas benchmark: \(model.blocks.count) blocks, \(model.rails.count) rails; build \(build), layout \(lay)")
         #expect(model.turns.count == 40)
         #expect(model.rails.count == 85)
@@ -21,7 +21,7 @@ struct CanvasLayoutBenchmarkTests {
         let fixture = CanvasFixtures.synthetic(items: 5000)
         let model = CanvasBuilder.build(items: fixture.items, pending: [], meta: nil, agentItems: fixture.agentItems)
         let lanes = ["agent-0", "agent-40"]
-        var layout = CanvasLayout(model: model, level: .turn, width: 1200, expanded: [], lanes: lanes)
+        var layout = CanvasLayout(model: model, level: .detail, width: 1200, lanes: lanes)
         let shown = Set([CanvasLane.lead] + lanes.map(CanvasLane.agent))
         let ids = model.blocks.filter { shown.contains($0.lane) }.map(\.id)
         let height = layout.contentSize.height

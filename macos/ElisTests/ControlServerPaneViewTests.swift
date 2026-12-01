@@ -50,7 +50,7 @@ final class ControlServerPaneViewTests: XCTestCase {
         XCTAssertTrue(response.ok, response.error ?? "")
         XCTAssertEqual(response.result?.id, session.id.uuidString)
         XCTAssertEqual(response.result?.text, "canvas")
-        XCTAssertEqual(response.result?.level, "turn")
+        XCTAssertEqual(response.result?.level, "detail")
         XCTAssertEqual(response.result?.pane, "left")
         XCTAssertEqual(session.canvasPane, .left)
 
@@ -74,7 +74,7 @@ final class ControlServerPaneViewTests: XCTestCase {
 
     func testViewTerminalWithALevelIsRefused() throws {
         let (_, session) = try session()
-        XCTAssertEqual(view(makeServer(), session, .terminal, level: .event),
+        XCTAssertEqual(view(makeServer(), session, .terminal, level: .detail),
                        ControlResponse(ok: false, error: "session.view terminal takes no --level"))
     }
 

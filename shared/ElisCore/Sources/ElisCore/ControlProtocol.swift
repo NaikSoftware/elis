@@ -277,7 +277,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// `session.background` (`image|text|color|clear`), `session.restore` (`set|none|clear` — pin
     /// `command`, pin nothing, or drop the pin), `session.context` (`set|clear`), and `session.view` (`terminal|canvas|toggle`).
     public var mode: String?
-    /// level is the agent canvas level `session.view` shows: `overview`, `turn` or `event`.
+    /// level is the agent canvas level `session.view` shows: `overview` or `detail`.
     public var level: String?
     /// Optional divider direction for `session.split`: `vertical` (left/right) or `horizontal` (top/bottom).
     /// Omitted preserves the original axis-agnostic show/hide behavior.

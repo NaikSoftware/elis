@@ -1,12 +1,9 @@
 import ElisCore
 import SwiftUI
 
-/// CanvasPileView is a run of tool calls: chips in order up to `chipCap`, or, expanded, one row per call.
+/// CanvasPileView is a run of tool calls, one row per call.
 struct CanvasPileView: View {
-    let chips: [CanvasChip]
-    let expanded: Bool
     let calls: [CanvasCall]
-    let toggle: () -> Void
 
     /// The header: the call count and the first three distinct tool names.
     static func summary(_ chips: [CanvasChip]) -> String {
@@ -20,23 +17,8 @@ struct CanvasPileView: View {
     }
 
     var body: some View {
-        if expanded {
-            VStack(alignment: .leading, spacing: 3) {
-                ForEach(calls) { row($0) }
-            }
-        } else {
-            let cap = CanvasMetrics().chipCap
-            Button(action: toggle) {
-                CanvasFlow(spacing: 2) {
-                    ForEach(chips.prefix(cap)) { CanvasChipView(chip: $0) }
-                    if chips.count > cap {
-                        Text(verbatim: "+\(chips.count - cap)").canvasFont(10).opacity(0.7)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(Self.summary(chips)), show each call")
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(calls) { row($0) }
         }
     }
 

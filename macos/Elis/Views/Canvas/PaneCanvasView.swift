@@ -12,7 +12,7 @@ struct PaneCanvasView: View {
     let foreground: Color
     var onClick: (() -> Void)?
 
-    private var level: CanvasLevel { session.canvas?.level ?? .turn }
+    private var level: CanvasLevel { session.canvas?.level ?? .detail }
     /// The canvas text scale is the page zoom ⌘+/⌘− and `font.*` step, which `canvas.zoom` reports.
     private var zoom: Double { HtmlOverlayRegistry.shared.zoom }
 
@@ -72,8 +72,7 @@ struct PaneCanvasView: View {
                 if model.replay != nil { CanvasReplayControl(model: model) }
                 Picker("Level", selection: Binding(get: { level }, set: { model.setLevel($0, anchor: nil) })) {
                     Text("Overview").tag(CanvasLevel.overview)
-                    Text("Turn").tag(CanvasLevel.turn)
-                    Text("Event").tag(CanvasLevel.event)
+                    Text("Detail").tag(CanvasLevel.detail)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()

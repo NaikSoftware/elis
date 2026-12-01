@@ -28,7 +28,7 @@ extension AppStore {
         guard session.canvasAvailable, let agentPane = session.agentPane, let identity = session.identity(of: agentPane)
         else { return .failure(.noAdapter) }
         if let pane, pane != agentPane { return .failure(.notAgentPane(agentPane)) }
-        let canvas = SessionCanvas(pane: identity, level: level ?? .turn)
+        let canvas = SessionCanvas(pane: identity, level: level ?? .detail)
         setCanvas(canvas, of: session)
         return .success(canvas)
     }
@@ -40,7 +40,7 @@ extension AppStore {
         setCanvas(canvas, of: session)
     }
 
-    /// stepCanvasLevel moves the level `step` places toward `event`, a negative step toward `overview`, clamped.
+    /// stepCanvasLevel moves the level `step` places toward `detail`, a negative step toward `overview`, clamped.
     public func stepCanvasLevel(_ step: Int, forSession id: UUID) {
         guard let level = session(withID: id)?.canvas?.level, let index = CanvasLevel.allCases.firstIndex(of: level)
         else { return }

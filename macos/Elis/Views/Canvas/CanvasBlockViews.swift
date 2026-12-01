@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What one mounted element shows; the scroller re-renders an element only when this changes.
 enum CanvasElementContent: Equatable {
-    case block(CanvasBlock, expanded: Bool, detail: CanvasBlockDetail)
+    case block(CanvasBlock, detail: CanvasBlockDetail)
     case strip(CanvasTurn)
     case seam(CanvasSeam)
     case overviewRow(CanvasTurn, next: Date?, bars: [CanvasGanttBar])
@@ -19,8 +19,6 @@ struct CanvasBlockDetail: Equatable {
     /// `CanvasText.preview` of the block's text, computed once per content.
     var preview = ""
     var clamped = false
-    /// True at event level, where every block is open and nothing toggles.
-    var fixed = false
 }
 
 /// One row of an expanded pile.
@@ -37,8 +35,7 @@ extension PaneCanvasModel {
         case .block(let id):
             guard let index = blockIndex[id] else { return nil }
             let block = model.blocks[index]
-            let open = level == .event || expanded.contains(id)
-            return .block(block, expanded: open, detail: detail(block, expanded: open))
+            return .block(block, detail: detail(block))
         case .strip(let id): return turn(id).map(CanvasElementContent.strip)
         case .overviewRow(let id):
             guard let turn = self.turn(id) else { return nil }
@@ -54,13 +51,12 @@ extension PaneCanvasModel {
         model.turns.indices.contains(id - 1) && model.turns[id - 1].id == id ? model.turns[id - 1] : nil
     }
 
-    private func detail(_ block: CanvasBlock, expanded: Bool) -> CanvasBlockDetail {
+    private func detail(_ block: CanvasBlock) -> CanvasBlockDetail {
         var detail = CanvasBlockDetail()
         if let text = block.text { (detail.preview, detail.clamped) = CanvasText.preview(text) }
-        detail.fixed = level == .event
         let first = block.itemIDs.first.flatMap { items[$0] }
         switch block.kind {
-        case .pile where expanded:
+        case .pile:
             detail.calls = block.chips.map { chip in
                 CanvasCall(id: chip.id, chip: chip, arg: items[chip.id]?.arg, mark: items[chip.id]?.mark)
             }
@@ -87,8 +83,8 @@ struct CanvasElementView: View {
     var body: some View {
         Group {
             switch content {
-            case .block(let block, let expanded, let detail):
-                CanvasBlockView(block: block, expanded: expanded, detail: detail, model: model)
+            case .block(let block, let detail):
+                CanvasBlockView(block: block, detail: detail, model: model)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { onHeight($0) }
@@ -115,7 +111,6 @@ struct CanvasElementView: View {
 /// CanvasBlockView draws one block by its kind (the spec's Blocks table).
 struct CanvasBlockView: View {
     let block: CanvasBlock
-    let expanded: Bool
     let detail: CanvasBlockDetail
     let model: PaneCanvasModel
     @State private var hovering = false
@@ -134,15 +129,6 @@ struct CanvasBlockView: View {
         default:
             card
         }
-    }
-
-    private var expandable: Bool {
-        !detail.fixed && (block.kind == .pile || block.kind == .workflow || detail.clamped)
-    }
-
-    private var toggle: () -> Void {
-        let (model, id) = (model, block.id)
-        return { model.toggleExpanded(id) }
     }
 
     private var tint: Color {
@@ -191,8 +177,8 @@ struct CanvasBlockView: View {
         .opacity(block.kind == .recap ? 0.6 : 1)
     }
 
-    @ViewBuilder private var header: some View {
-        let row = HStack(spacing: 6) {
+    private var header: some View {
+        HStack(spacing: 6) {
             Text(verbatim: label)
                 .canvasFont(11, weight: .semibold)
                 .foregroundStyle(block.kind == .error ? CanvasPalette.failure : tint)
@@ -208,16 +194,6 @@ struct CanvasBlockView: View {
             if let time = block.time {
                 Text(time, format: .dateTime.hour().minute()).canvasFont(10).opacity(0.5)
             }
-            if expandable {
-                Image(systemName: expanded ? "chevron.up" : "chevron.down").canvasFont(9, weight: .semibold).opacity(0.5)
-            }
-        }
-        if expandable {
-            Button(action: toggle) { row.contentShape(Rectangle()) }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(label), \(expanded ? "collapse" : "expand")")
-        } else {
-            row
         }
     }
 
@@ -242,7 +218,7 @@ struct CanvasBlockView: View {
     @ViewBuilder private var bodyContent: some View {
         switch block.kind {
         case .pile:
-            CanvasPileView(chips: block.chips, expanded: expanded, calls: detail.calls, toggle: toggle)
+            CanvasPileView(calls: detail.calls)
         case .edit, .agent:
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 ForEach(block.chips) { CanvasChipView(chip: $0) }
@@ -250,7 +226,7 @@ struct CanvasBlockView: View {
             }
         case .workflow:
             text
-            if let workflow = detail.workflow { CanvasWorkflowSteps(workflow: workflow, expanded: expanded) }
+            if let workflow = detail.workflow { CanvasWorkflowSteps(workflow: workflow) }
         default:
             text
         }
@@ -258,8 +234,7 @@ struct CanvasBlockView: View {
 
     @ViewBuilder private var text: some View {
         if let text = block.text, !text.isEmpty {
-            CanvasTextBlock(blockID: block.id, text: text, preview: detail.preview, clamped: detail.clamped, expanded: expanded,
-                            model: model, toggle: toggle)
+            CanvasTextBlock(blockID: block.id, text: text, preview: detail.preview, clamped: detail.clamped, model: model)
         }
     }
 
@@ -282,15 +257,12 @@ struct CanvasBlockView: View {
     }
 }
 
-/// A workflow's phases and their steps from `meta.workflows`; collapsed, the first six steps.
+/// A workflow's phases and their steps from `meta.workflows`.
 struct CanvasWorkflowSteps: View {
     let workflow: ControlTranscriptWorkflow
-    let expanded: Bool
-    static let collapsedSteps = 6
 
     var body: some View {
-        let steps = workflow.steps ?? []
-        let shown = expanded ? steps : Array(steps.prefix(Self.collapsedSteps))
+        let shown = workflow.steps ?? []
         VStack(alignment: .leading, spacing: 2) {
             Text(verbatim: "\(workflow.name) · \(workflow.state)").canvasFont(11, weight: .medium)
             ForEach(workflow.phases ?? [], id: \.title) { phase in
@@ -299,9 +271,6 @@ struct CanvasWorkflowSteps: View {
             }
             let titles = Set((workflow.phases ?? []).map(\.title))
             ForEach(shown.filter { $0.phase.map { !titles.contains($0) } ?? true }, id: \.id) { row($0) }
-            if shown.count < steps.count {
-                Text(verbatim: "+\(steps.count - shown.count)").canvasFont(10).opacity(0.6)
-            }
         }
     }
 

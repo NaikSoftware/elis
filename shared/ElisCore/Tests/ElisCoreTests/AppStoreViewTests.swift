@@ -48,7 +48,7 @@ struct AppStoreViewTests {
 
         let result = fixture.view(.toggle)
 
-        let expected = SessionCanvas(pane: fixture.right, level: .turn, awaitingAgent: false)
+        let expected = SessionCanvas(pane: fixture.right, level: .detail, awaitingAgent: false)
         #expect(fixture.session.canvas == expected)
         #expect(result == .success(expected))
         #expect(fixture.session.canvasPane == .right)
@@ -83,9 +83,9 @@ struct AppStoreViewTests {
         fixture.sample([.right: .claude])
         fixture.view(.canvas)
 
-        fixture.view(.toggle, level: .event)
+        fixture.view(.toggle, level: .overview)
 
-        #expect(fixture.session.canvas?.level == .event)
+        #expect(fixture.session.canvas?.level == .overview)
     }
 
     @Test func terminalWithALevelIsRefused() throws {
@@ -118,12 +118,11 @@ struct AppStoreViewTests {
         fixture.view(.canvas)
 
         fixture.store.stepCanvasLevel(1, forSession: fixture.session.id)
-        fixture.store.stepCanvasLevel(1, forSession: fixture.session.id)
-        #expect(fixture.session.canvas?.level == .event)
+        #expect(fixture.session.canvas?.level == .detail)
         fixture.store.stepCanvasLevel(-5, forSession: fixture.session.id)
         #expect(fixture.session.canvas?.level == .overview)
-        fixture.store.setCanvasLevel(.turn, forSession: fixture.session.id)
-        #expect(fixture.session.canvas?.level == .turn)
+        fixture.store.stepCanvasLevel(5, forSession: fixture.session.id)
+        #expect(fixture.session.canvas?.level == .detail)
     }
 
     @Test func anObservedAgentExitReturnsToTheTerminal() throws {
@@ -146,7 +145,7 @@ struct AppStoreViewTests {
 
         #expect(fixture.session.canvasPane == .right)
         #expect(fixture.session.agentPane == .left)
-        #expect(fixture.view(.canvas, level: .event, pane: .right) == .success(SessionCanvas(pane: fixture.right, level: .event)))
+        #expect(fixture.view(.canvas, level: .overview, pane: .right) == .success(SessionCanvas(pane: fixture.right, level: .overview)))
         #expect(fixture.view(.toggle, pane: .right) == .success(nil))
     }
 
@@ -303,10 +302,10 @@ struct AppStoreViewTests {
         let (store, session) = try attached()
         let claude = PresentationAgent(name: "claude", pane: "right")
         store.applyRemoteAgent(claude, forSession: session.id)
-        let shown = try #require(try store.applyView(.canvas, level: .event, pane: nil, forSession: session.id).get())
+        let shown = try #require(try store.applyView(.canvas, level: .overview, pane: nil, forSession: session.id).get())
 
         store.applyRemoteAgentLost(forSession: session.id)
-        #expect(session.canvas == SessionCanvas(pane: shown.pane, level: .event, awaitingAgent: true))
+        #expect(session.canvas == SessionCanvas(pane: shown.pane, level: .overview, awaitingAgent: true))
         #expect(session.runningAgent == nil)
 
         store.applyRemoteAgent(claude, forSession: session.id)

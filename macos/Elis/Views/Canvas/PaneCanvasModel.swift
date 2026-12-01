@@ -57,8 +57,7 @@ enum CanvasPrompt: Equatable {
     /// Whether the row's panes run on another Mac or a server, so screen reads and answers are slower.
     let remote: Bool
     private(set) var model = CanvasModel()
-    private(set) var layout = CanvasLayout(model: CanvasModel(), level: .turn, width: 0, expanded: [], lanes: [])
-    var expanded: Set<String> = []
+    private(set) var layout = CanvasLayout(model: CanvasModel(), level: .detail, width: 0, lanes: [])
     private(set) var lanes: [String] = []
     private(set) var pins: [CanvasPin] = []
     private(set) var replay: CanvasReplay?
@@ -67,9 +66,9 @@ enum CanvasPrompt: Equatable {
     private(set) var flights: [CanvasFlight] = []
     /// True while a host shows this canvas in a visible window; every ticker pauses without it.
     private(set) var onScreen = false
-    /// Bumped by every rebuild and expansion; the scroller re-reads its mounted blocks on a change.
+    /// Bumped by every rebuild; the scroller re-reads its mounted blocks on a change.
     private(set) var revision = 0
-    @ObservationIgnored private(set) var level = CanvasLevel.turn
+    @ObservationIgnored private(set) var level = CanvasLevel.detail
     /// The metrics of the last rebuild, scaled by the page zoom.
     @ObservationIgnored private(set) var metrics = CanvasMetrics()
     @ObservationIgnored weak var document: CanvasDocumentView?
@@ -78,8 +77,6 @@ enum CanvasPrompt: Equatable {
     /// Blocks seen by the last rebuild, and those with a call running, so a new or settled block refreshes its previews.
     @ObservationIgnored private var knownBlocks: Set<String> = []
     @ObservationIgnored private var runningBlocks: Set<String> = []
-    /// The block the last `toggleExpanded` changed; the scroller keeps it in place instead of following the bottom.
-    @ObservationIgnored private(set) var toggled: String?
     @ObservationIgnored var markdown = CanvasMarkdownCache()
     /// Measured block heights by lane width and block id; a rebuild re-applies them over the estimates.
     @ObservationIgnored private var measured: [String: Double] = [:]
@@ -171,7 +168,6 @@ enum CanvasPrompt: Equatable {
                                         screenPrompt: prompt != .none)
         }
         self.level = level
-        toggled = nil
         index(state.items)
         invalidatePreviews()
         noteArrivals(animates: animates)
@@ -179,7 +175,7 @@ enum CanvasPrompt: Equatable {
     }
 
     private func relayout() {
-        var layout = CanvasLayout(model: model, level: level, width: viewportWidth, expanded: expanded, lanes: lanes, metrics: metrics)
+        var layout = CanvasLayout(model: model, level: level, width: viewportWidth, lanes: lanes, metrics: metrics)
         if level != .overview {
             for block in model.blocks {
                 let width = block.lane == .lead ? layout.leadWidth : metrics.agentWidth
@@ -207,9 +203,9 @@ enum CanvasPrompt: Equatable {
         store?.setCanvasLevel(level, forSession: sessionID)
     }
 
-    /// openTurn shows an overview row's turn at turn level where the row was.
+    /// openTurn shows an overview row's turn at detail level where the row was.
     func openTurn(_ id: Int) {
-        setLevel(.turn, anchor: layout.y(ofTurn: id))
+        setLevel(.detail, anchor: layout.y(ofTurn: id))
     }
 
     func takeLevelAnchor() -> (turn: Int, offset: Double)? {
@@ -253,7 +249,7 @@ enum CanvasPrompt: Equatable {
     /// shows says a pinned block is in the model now; during a replay one that has not happened yet is not.
     func shows(_ blockID: String) -> Bool { blockIndex[blockID] != nil }
 
-    /// reveal scrolls to a pinned block, first opening its lane, or the turn level from the overview, where it is laid out.
+    /// reveal scrolls to a pinned block, first opening its lane, or the detail level from the overview, where it is laid out.
     func reveal(_ blockID: String) {
         guard let index = blockIndex[blockID] else { return }
         let block = model.blocks[index]
@@ -264,7 +260,7 @@ enum CanvasPrompt: Equatable {
         }
         if level == .overview {
             pendingScroll = blockID
-            setLevel(.turn, anchor: layout.y(ofTurn: block.turn))
+            setLevel(.detail, anchor: layout.y(ofTurn: block.turn))
         } else if rebuilt {
             pendingScroll = blockID
         } else {
@@ -394,12 +390,6 @@ enum CanvasPrompt: Equatable {
             let flying = self.flights.filter { now.timeIntervalSince($0.start) < 2 * $0.duration }
             if flying != self.flights { self.flights = flying }
         }
-    }
-
-    func toggleExpanded(_ blockID: String) {
-        if expanded.remove(blockID) == nil { expanded.insert(blockID) }
-        toggled = blockID
-        revision += 1
     }
 
     func scroll(toBlock id: String) {

@@ -2,7 +2,21 @@ import Foundation
 
 /// CanvasLevel is how much of the agent's work the canvas shows, ordered from least to most detail.
 public enum CanvasLevel: String, Codable, Sendable, CaseIterable {
-    case overview, turn, event
+    case overview, detail
+
+    /// Takes the retired `turn` and `event` as `detail`, so a saved canvas or an older caller keeps working.
+    public init?(argument: String) {
+        self.init(rawValue: ["turn", "event"].contains(argument) ? "detail" : argument)
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        guard let level = Self(argument: raw) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "unknown canvas level \(raw)")
+        }
+        self = level
+    }
 }
 
 /// SessionCanvas is a session's agent canvas shown in place of one pane's terminal.
@@ -13,7 +27,7 @@ public struct SessionCanvas: Equatable, Sendable {
     /// True on a restored value or after a lost remote link, until the next agent sample or report settles it.
     public var awaitingAgent: Bool
 
-    public init(pane: UUID, level: CanvasLevel = .turn, awaitingAgent: Bool = false) {
+    public init(pane: UUID, level: CanvasLevel = .detail, awaitingAgent: Bool = false) {
         self.pane = pane
         self.level = level
         self.awaitingAgent = awaitingAgent

@@ -21,7 +21,7 @@ extension ControlDispatcher {
         }
         var level: CanvasLevel?
         if let raw = args?.level {
-            guard let parsed = CanvasLevel(rawValue: raw) else { return ControlResponse(ok: false, error: "invalid canvas level") }
+            guard let parsed = CanvasLevel(argument: raw) else { return ControlResponse(ok: false, error: "invalid canvas level") }
             level = parsed
         }
         switch Self.parseSurfacePane(args?.pane) {

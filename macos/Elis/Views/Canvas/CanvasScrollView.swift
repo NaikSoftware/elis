@@ -80,7 +80,7 @@ final class CanvasDocumentView: NSView {
             guard model !== oldValue else { return }
             for view in mounted.values { view.removeFromSuperview() }
             for view in laneHeaders.values { view.removeFromSuperview() }
-            (mounted, contents, stale, revision, pendingHeights, anchorBlock, laneHeaders) = ([:], [:], [], -1, [:], nil, [:])
+            (mounted, contents, stale, revision, pendingHeights, laneHeaders) = ([:], [:], [], -1, [:], [:])
             model.document = self
             DispatchQueue.main.async { [weak self] in self?.reportWidth() }
         }
@@ -95,8 +95,6 @@ final class CanvasDocumentView: NSView {
     private var stale: Set<CanvasElement> = []
     private var revision = -1
     private var restyle = false
-    /// The block an expand or collapse changed, held in place until the next rebuild instead of following the bottom.
-    private var anchorBlock: String?
     private var pendingHeights: [String: Double] = [:]
     private var flushScheduled = false
     private var rails: CanvasPassiveHost<CanvasRails>?
@@ -177,19 +175,16 @@ final class CanvasDocumentView: NSView {
 
     /// update follows a model revision: new frames, fresh content for every mounted element, the bottom kept in view.
     func update() {
-        if model.revision != revision {
-            stale = Set(mounted.keys)
-            anchorBlock = model.toggled
-        }
+        if model.revision != revision { stale = Set(mounted.keys) }
         if restyle { stale = Set(mounted.keys) }
         revision = model.revision
         // a level change keeps its turn at the same viewport offset, ahead of following the bottom
         let level = model.takeLevelAnchor()
-        let bottom = level == nil && anchorBlock == nil && atBottom
-        // the toggled block, else the topmost lead element in view, stays put while backfill or new heights move it
-        let anchor = level != nil ? nil : anchorBlock.flatMap { id in mounted[.block(id)].map { (CanvasElement.block(id), $0.frame.minY) } }
-            ?? (bottom ? nil : mounted.filter { $0.value.frame.minX == Self.inset && $0.value.frame.maxY > visibleRect.minY }
-                .min { $0.value.frame.minY < $1.value.frame.minY }.map { ($0.key, $0.value.frame.minY) })
+        let bottom = level == nil && atBottom
+        // the topmost lead element in view stays put while backfill or new heights move it
+        let anchor = level != nil || bottom ? nil
+            : mounted.filter { $0.value.frame.minX == Self.inset && $0.value.frame.maxY > visibleRect.minY }
+                .min { $0.value.frame.minY < $1.value.frame.minY }.map { ($0.key, $0.value.frame.minY) }
         resizeToContent()
         reconcile(visible: visibleRect)
         placeLaneHeaders()
@@ -339,7 +334,7 @@ final class CanvasDocumentView: NSView {
     private func flushHeights() {
         flushScheduled = false
         let top = visibleRect.minY - Self.inset
-        let bottom = anchorBlock == nil && atBottom
+        let bottom = atBottom
         var shift = 0.0, changed = false
         for (id, height) in pendingHeights {
             guard let frame = model.layout.frame(of: .block(id)), abs(frame.height - height) > 0.5 else { continue }

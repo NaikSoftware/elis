@@ -709,12 +709,23 @@ struct ControlDispatcherTests {
 
         _ = await dispatcher.dispatch(ControlRequest(cmd: .sessionView, target: "s", args: ControlArgs(window: "w")))
         _ = await dispatcher.dispatch(ControlRequest(cmd: .sessionView, target: "s",
-                                                     args: ControlArgs(mode: "canvas", level: "event", window: "w", pane: "split", paneID: "tok")))
+                                                     args: ControlArgs(mode: "canvas", level: "overview", window: "w", pane: "split", paneID: "tok")))
 
         #expect(actions.calls == [
             .sessionView(target: "s", window: "w", SessionViewOptions(mode: .toggle)),
-            .sessionView(target: "s", window: "w", SessionViewOptions(mode: .canvas, level: .event, pane: .right, paneID: "tok")),
+            .sessionView(target: "s", window: "w", SessionViewOptions(mode: .canvas, level: .overview, pane: .right, paneID: "tok")),
         ])
+    }
+
+    @Test func sessionViewAcceptsTurnAndEventAsDetail() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+
+        for level in ["turn", "event", "detail"] {
+            _ = await dispatcher.dispatch(ControlRequest(cmd: .sessionView, target: "s", args: ControlArgs(level: level)))
+        }
+
+        #expect(actions.calls == Array(repeating: .sessionView(target: "s", window: nil, SessionViewOptions(mode: .toggle, level: .detail)), count: 3))
     }
 
     @Test(arguments: [
