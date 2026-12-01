@@ -25,6 +25,14 @@ struct ZmxScreenVTTests {
         #expect(!ZmxScreen(output: plain)!.grid.colours)
     }
 
+    @Test func styledRowWiderThanColumnsKeepsStyles() throws {
+        let s = try #require(ZmxScreen(styledOutput: "1 3 1 0 0 0 1\n\u{1b}[31mabe\u{301}\u{1b}[0m"))
+        let g = s.grid
+        #expect(g.colours)
+        #expect(g.text(0) == "abe\u{301}")
+        #expect(g.rows[0][0].fg != nil)
+    }
+
     @Test func overlongVTIsRefused() {
         #expect(ScreenGrid(vt: "abcdef", columns: 3, rows: 1) == nil)
         #expect(ScreenGrid(vt: "a\nb\nc", columns: 3, rows: 2) == nil)

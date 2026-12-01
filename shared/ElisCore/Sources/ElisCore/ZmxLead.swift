@@ -115,7 +115,7 @@ public struct ZmxLeadState: Equatable, Sendable {
     }
 }
 
-/// The reply of `zmx screen`: a line of six numbers, then the text of the daemon's own terminal.
+/// The reply of `zmx screen`: a line of six numbers, or seven with a trailing `1` for `--vt`, then the text of the daemon's own terminal.
 public struct ZmxScreen: Equatable, Sendable {
     public let revision: UInt64
     public let columns: Int
@@ -150,7 +150,7 @@ public struct ZmxScreen: Equatable, Sendable {
 
     public var grid: ScreenGrid {
         guard styled else { return ScreenGrid(text: text) }
-        return ScreenGrid(vt: text, columns: columns, rows: rows) ?? ScreenGrid(text: text)
+        return ScreenGrid(vt: text, columns: columns, rows: rows) ?? ScreenGrid(vt: text, columns: .max, rows: .max)!
     }
 
     /// The last `count` content lines, trailing blank rows dropped first, matching what a pane's own
