@@ -500,8 +500,11 @@ extension PaneCanvasModel {
         let command = text.hasPrefix("/") && !text.contains(where: \.isNewline)
         let result = await PromptGate(timeout: remote ? .seconds(5) : .seconds(2))
             .run(command ? PromptKeys.command(text) : PromptKeys.message(text), read: read, write: write, pasteSafe: { _ in true })
-        apply(await gateRead(identity, coloured: false))
-        if result.ok, command, CanvasSlashMenu.opensPanel(text, in: feed.state.commands ?? []) {
+        let after = await gateRead(identity, coloured: false)
+        apply(after)
+        // only an open panel moves to the terminal: `/model opus` sets the model without one
+        if result.ok, command, after.map({ ClaudeScreen.read($0).dialog }) == true,
+           CanvasSlashMenu.opensPanel(text, in: feed.state.commands ?? []) {
             // a panel may write no transcript item, and it is answered in the terminal
             localPrompts.remove(local)
             rebuild(level: level)

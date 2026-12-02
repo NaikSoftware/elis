@@ -253,6 +253,15 @@ final class AssistantComposerTests: XCTestCase {
         XCTAssertEqual(composer.string, "\(rows[1]) \(rows[0]) ")
     }
 
+    func testReturnOnAFullTagInsertsIt() throws {
+        _ = try session()
+        window.makeFirstResponder(composer)
+        type("@all")
+        XCTAssertEqual(composer.state.completion.first?.tag, "@all")
+        try press()
+        XCTAssertEqual(composer.string, "@all ")
+    }
+
     func testEscapeClosesTheCompletionAndKeepsTheText() throws {
         _ = try session()
         window.makeFirstResponder(composer)

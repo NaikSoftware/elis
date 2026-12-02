@@ -54,6 +54,17 @@ struct PromptKeysTests {
         #expect(PromptKeys.command("/review the diff").map(\.write) == [.text("/review the diff"), .key(.enter)])
     }
 
+    @Test func aTypedCommandWaitsForItsDraftAndEndsInAPanel() throws {
+        let steps = PromptKeys.command("/mo")
+        let idle = try #require(Self.grids["idle-placeholder-45"])
+        let menu = try #require(Self.grids["slash-menu-45"])
+        let panel = try #require(Self.grids["panel-model-45"])
+        #expect(steps[0].ready(idle) && !steps[0].ready(menu) && !steps[0].ready(panel))
+        #expect(steps[0].done(menu) && !steps[0].done(idle))
+        #expect(steps[1].ready(menu) && !steps[1].done(menu))
+        #expect(steps[1].done(panel) && steps[1].done(idle))
+    }
+
     @Test func keySequences() {
         #expect(PromptKey.allCases.map(\.xterm) == ["\u{1B}", "\t", "\r", "\u{1B}[A", "\u{1B}[B", "\u{1B}[C"])
     }

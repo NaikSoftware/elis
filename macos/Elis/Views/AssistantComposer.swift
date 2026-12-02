@@ -163,9 +163,7 @@ final class AssistantComposerTextView: NSTextView {
         if isReturn, mods == .shift {
             insertText("\n", replacementRange: selectedRange())
         } else if isReturn, mods.isEmpty {
-            // Enter on a completed command name sends it
-            let completed = state.completion.indices.contains(state.highlighted) && state.completion[state.highlighted].tag == string
-            if completing, !completed { acceptCompletion() } else { send() }
+            if completing, !commandTyped { acceptCompletion() } else { send() }
         } else if completing, event.keyCode == 48, mods.isEmpty {
             acceptCompletion()
         } else if completing, event.keyCode == 125 || event.keyCode == 126 {
@@ -173,6 +171,14 @@ final class AssistantComposerTextView: NSTextView {
         } else {
             super.keyDown(with: event)
         }
+    }
+
+    /// The draft is a full command name the menu offers: the highlighted row, or any row before ↑/↓ moved the highlight,
+    /// so `/status` sends though `/statusline` sorts first.
+    private var commandTyped: Bool {
+        let rows = state.completion
+        guard string.hasPrefix("/"), rows.indices.contains(state.highlighted) else { return false }
+        return rows[state.highlighted].tag == string || (state.highlighted == 0 && rows.contains { $0.tag == string })
     }
 
     // the next key view can be a hidden deck surface, so Tab never leaves the field
