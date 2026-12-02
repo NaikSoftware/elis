@@ -23,6 +23,15 @@ struct ControlDispatcherTranscriptTests {
             try Data(line.utf8).write(to: url)
         }
 
+        func appendTurn() throws {
+            let line = #"{"type":"system","subtype":"turn_duration","uuid":"d1","parentUuid":"u1","isSidechain":false,"timestamp":"T","# +
+                #""durationMs":5000,"messageCount":2,"isMeta":true}"# + "\n"
+            let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: path))
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(line.utf8))
+            try handle.close()
+        }
+
         var source: ControlTranscriptLookup {
             .source(ControlTranscriptSource(claudeSessionID: "c1", pane: .left, claudeDirectory: root.path))
         }
@@ -160,6 +169,63 @@ struct ControlDispatcherTranscriptTests {
         #expect(result.meta != nil)
         #expect(result.reset == nil)
         #expect(result.skipped == nil)
+    }
+
+    @Test func agentMustBeAPlainID() async {
+        var request = args()
+        request.agent = "../x"
+        #expect(await error(request) == "agent must be a subagent id")
+    }
+
+    @Test func antigravityRefusesAgent() async throws {
+        let fixture = try Fixture()
+        let actions = MockControlActions()
+        actions.nextTranscriptLookup = .source(ControlTranscriptSource(claudeSessionID: "c1", pane: .left, claudeDirectory: fixture.root.path,
+                                                                       agent: .antigravity))
+        var request = args()
+        request.agent = "x1"
+
+        #expect(await dispatch(request, actions: actions) == ControlResponse(ok: false, error: "antigravity has no subagent transcripts"))
+    }
+
+    @Test func antigravityIgnoresDetail() async throws {
+        let fixture = try Fixture()
+        let actions = MockControlActions()
+        actions.nextTranscriptLookup = .source(ControlTranscriptSource(claudeSessionID: "c1", pane: .left, claudeDirectory: fixture.root.path,
+                                                                       agent: .antigravity))
+        var detailed = args()
+        detailed.detailed = true
+
+        #expect(await dispatch(detailed, actions: actions) == (await dispatch(args(), actions: actions)))
+    }
+
+    @Test func detailAndAgentReachTheReader() async throws {
+        let fixture = try Fixture()
+        try fixture.appendTurn()
+        try fixture.write("projects/-proj/c1/subagents/agent-x1.jsonl", prompt: "sub", uuid: "s1")
+        let actions = MockControlActions()
+        actions.nextTranscriptLookup = fixture.source
+        var detailed = args()
+        detailed.detailed = true
+        var agent = args()
+        agent.agent = "x1"
+
+        #expect(try #require(await dispatch(detailed, actions: actions)?.result).items?.contains { $0.kind == "turn" } == true)
+        #expect(try #require(await dispatch(agent, actions: actions)?.result).items?.map(\.text) == ["sub"])
+        agent.agent = "x2"
+        #expect(await dispatch(agent, actions: actions) == ControlResponse(ok: false, error: "subagent transcript not found"))
+    }
+
+    @Test func defaultPageHasNoTurnItems() async throws {
+        let fixture = try Fixture()
+        try fixture.appendTurn()
+        let actions = MockControlActions()
+        actions.nextTranscriptLookup = fixture.source
+
+        let result = try #require(await dispatch(args(after: "0", transcript: "c1"), actions: actions)?.result)
+
+        #expect(result.items?.isEmpty == false)
+        #expect(result.items?.contains { $0.kind == "turn" } == false)
     }
 
     @Test func pageRowRefusesTranscript() {

@@ -34,6 +34,17 @@ Each entry separates a demonstrated cause from one that is only consistent with 
 
 ## Core tests (`swift test` in `ElisCore`)
 
+### Local load flakes on the agent canvas branch
+
+Each failed only inside a full local `swift test` of `ElisCore` and passed when run alone.
+- **Tests.** `CIProbeTests.theRunnerReturnsWhatGhPrintsAndNothingOnAFailure` (`Expectation failed: printed … == "[run]\n"`
+  after about 56 s), `AppStoreProgressTests.terminalProgressExpiresWithoutUpdates` (timed out at about 58 s),
+  and `PromptGateTests.aPanelDrawnAfterAnEmptyDraftFrameIsSeen`.
+- **Runs.** Local, the 2026-12-01..02 agent canvas task runs; the first two in most full runs, the third rarely.
+- **Cause, consistent with the evidence.** Each waits on a wall-clock deadline or a spawned process, and the full suite
+  starves it on a loaded machine. Not confirmed.
+- **Fix.** None yet.
+
 ### `SessionHostServerTests.realHostStartupReplyAndClientlessControl`
 
 - **Symptom.** `Expectation failed: controlMatches`, with

@@ -484,7 +484,7 @@ public final class AppStore {
                                           parent: session.parentID?.uuidString,
                                           collapsed: !session.isExpanded && parents.contains(session.id) ? true : nil,
                                           content: session.content == .page ? "page" : nil, ci: session.effectiveCI,
-                                          remoteSessionID: session.remoteSessionID, paneGrids: paneGrids(session))
+                                          remoteSessionID: session.remoteSessionID, paneGrids: paneGrids(session), canvas: canvasNode(session, zoom: htmlZoom))
             }
             return ControlWorkspaceNode(id: workspace.id.uuidString, name: workspace.name,
                                         active: workspace.id == activeWorkspaceID,

@@ -22,7 +22,8 @@ extension AppStore {
                                paneBackgrounds: session.paneBackgrounds.persisted, context: session.context,
                                lastSelectedAt: session.lastSelectedAt?.timeIntervalSince1970, tint: session.tint,
                                parentID: session.parentID, collapsed: session.isExpanded ? nil : true,
-                               ended: session.ended ? true : nil)
+                               ended: session.ended ? true : nil,
+                               canvas: session.content == .terminal ? session.canvas.map(CanvasSnapshot.init) : nil)
     }
 
     /// attachedSession rebuilds a saved attached row. A terminal row runs its saved attach lines again without taking
@@ -38,6 +39,8 @@ extension AppStore {
                               paneIdentity: snapshot.paneIdentity ?? UUID(), splitPaneIdentity: hasSplit ? splitIdentity : nil,
                               remoteHost: origin.host, remoteSessionID: origin.sessionID, content: page ? .page : .terminal)
         session.hasSplit = hasSplit
+        session.restoreCanvas(snapshot.canvas)
+        session.agentObservedPanes = []
         session.isSplit = hasSplit && snapshot.isSplit == true
         session.splitAxis = hasSplit ? (snapshot.splitAxis ?? .leftRight) : .leftRight
         session.splitRatio = snapshot.splitRatio.map { min(AppStore.splitRatioMax, max(AppStore.splitRatioMin, $0)) }
@@ -88,6 +91,7 @@ extension AppStore {
         guard let row = session(withID: id), row.attachedOrigin != nil, let host = row.remoteHost, !row.ended else { return }
         row.ended = true
         row.awaitsOriginCheck = false
+        setCanvas(nil, of: row)
         if row.content == .terminal, row.surface == nil { row.initialCommand = RemoteSession.endedCommand(host: host) }
         if row.content == .terminal, row.hasSplit, row.splitSurface == nil {
             row.splitInitialCommand = RemoteSession.endedCommand(host: host)

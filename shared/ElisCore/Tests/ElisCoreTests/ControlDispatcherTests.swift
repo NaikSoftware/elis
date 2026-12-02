@@ -703,6 +703,52 @@ struct ControlDispatcherTests {
                                   .sessionLead(target: "active", window: nil, pane: nil)])
     }
 
+    @Test func sessionViewDefaultsToToggleAndRoutesItsArguments() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+
+        _ = await dispatcher.dispatch(ControlRequest(cmd: .sessionView, target: "s", args: ControlArgs(window: "w")))
+        _ = await dispatcher.dispatch(ControlRequest(cmd: .sessionView, target: "s",
+                                                     args: ControlArgs(mode: "canvas", level: "overview", window: "w", pane: "split", paneID: "tok")))
+
+        #expect(actions.calls == [
+            .sessionView(target: "s", window: "w", SessionViewOptions(mode: .toggle)),
+            .sessionView(target: "s", window: "w", SessionViewOptions(mode: .canvas, level: .overview, pane: .right, paneID: "tok")),
+        ])
+    }
+
+    @Test func sessionViewAcceptsTurnAndEventAsDetail() async {
+        let actions = MockControlActions()
+        let dispatcher = ControlDispatcher(actions: actions)
+
+        for level in ["turn", "event", "detail"] {
+            _ = await dispatcher.dispatch(ControlRequest(cmd: .sessionView, target: "s", args: ControlArgs(level: level)))
+        }
+
+        #expect(actions.calls == Array(repeating: .sessionView(target: "s", window: nil, SessionViewOptions(mode: .toggle, level: .detail)), count: 3))
+    }
+
+    @Test(arguments: [
+        (ControlArgs(mode: "split"), "invalid view mode"),
+        (ControlArgs(mode: "split", level: "deep"), "invalid view mode"),
+        (ControlArgs(level: "deep", pane: "middle"), "invalid canvas level"),
+        (ControlArgs(pane: "middle"), "invalid pane: middle"),
+        (ControlArgs(pane: "scratch"), "session.view takes --pane left or right"),
+    ])
+    func sessionViewRefusesItsArgumentsInOrder(_ args: ControlArgs, _ error: String) async {
+        let actions = MockControlActions()
+
+        let response = await ControlDispatcher(actions: actions).dispatch(ControlRequest(cmd: .sessionView, target: "s", args: args))
+
+        #expect(response == ControlResponse(ok: false, error: error))
+        #expect(actions.calls.isEmpty)
+    }
+
+    @Test func sessionViewIsRefusedOnAPageSession() {
+        let refusal = PageSessionRefusal.refusal(ControlRequest(cmd: .sessionView, target: "s")) { _, _ in true }
+        #expect(refusal == ControlResponse(ok: false, error: "session.view: not available on a page session"))
+    }
+
     @Test func sessionLeadRejectsAnUnknownPaneBeforeDispatch() async {
         let actions = MockControlActions()
 

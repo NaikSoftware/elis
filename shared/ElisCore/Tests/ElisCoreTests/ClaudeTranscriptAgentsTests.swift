@@ -89,6 +89,28 @@ struct ClaudeTranscriptAgentsTests {
         #expect(try fixture.agents == [agent])
     }
 
+    @Test func foregroundAndLaunchedAgentsCarryTheirAgentId() throws {
+        let fixture = try Fixture([
+            user("u1", parent: nil),
+            agentCall("a1", parent: "u1", id: "t1", input: #"{"description":"d"}"#),
+            agentResult("r1", parent: "a1", id: "t1", result: #"{"status":"completed","agentId":"f1"}"#),
+            agentCall("a2", parent: "r1", id: "t2", input: #"{"description":"d","run_in_background":true}"#),
+            agentResult("r2", parent: "a2", id: "t2", result: launched("b1")),
+        ])
+        try fixture.agentFile("b1", [Self.working, Self.request])
+        #expect(try fixture.agents.compactMap(\.agentId).sorted() == ["b1", "f1"])
+    }
+
+    @Test func runningForegroundAgentTakesItsIdFromItsMetaFile() throws {
+        let fixture = try Fixture([
+            user("u1", parent: nil),
+            agentCall("a1", parent: "u1", id: "t1", input: #"{"description":"d"}"#),
+        ])
+        try fixture.agentFile("f1", [Self.working, Self.request])
+        try Data(#"{"toolUseId":"t1"}"#.utf8).write(to: fixture.subagents.appendingPathComponent("agent-f1.meta.json"))
+        #expect(try fixture.agents.map(\.agentId) == ["f1"])
+    }
+
     @Test func failedForegroundCallReadsFailed() throws {
         let fixture = try Fixture([
             user("u1", parent: nil),
@@ -204,6 +226,7 @@ struct ClaudeTranscriptAgentsTests {
         agent.agentType = "Explore"
         agent.name = "scout"
         agent.color = "green"
+        agent.agentId = "ascout-1"
         agent.description = "Scout"
         agent.startedAt = Self.start
         #expect(try fixture.agents == [agent])
@@ -231,5 +254,75 @@ struct ClaudeTranscriptAgentsTests {
             user("u2", parent: "u1"),
         ])
         #expect(try fixture.agents.isEmpty)
+    }
+
+    // MARK: - Agent pages
+
+    private func sidechainUser(_ uuid: String, parent: String?, _ text: String) -> String {
+        #"{"type":"user","uuid":"\#(uuid)","parentUuid":\#(parent.map { "\"\($0)\"" } ?? "null"),"isSidechain":true,"# +
+            #""timestamp":"\#(Self.start)","message":{"role":"user","content":"\#(text)"}}"#
+    }
+
+    private func sidechainText(_ uuid: String, parent: String, _ text: String) -> String {
+        #"{"type":"assistant","uuid":"\#(uuid)","parentUuid":"\#(parent)","isSidechain":true,"timestamp":"\#(Self.start)","# +
+            #""message":{"id":"m-\#(uuid)","model":"m","content":[{"type":"text","text":"\#(text)"}]}}"#
+    }
+
+    private func agentPage(_ fixture: Fixture, _ agent: String, after: Int? = nil) throws -> ClaudeTranscriptPage {
+        try fixture.reader.page(ClaudeTranscriptRequest(sessionID: "s1", after: after, agent: agent)).get()
+    }
+
+    @Test func agentPageReadsTheSubagentFile() throws {
+        let fixture = try Fixture([user("u1", parent: nil)])
+        try fixture.agentFile("x1", [sidechainUser("su1", parent: nil, "go"), sidechainText("sa1", parent: "su1", "found it")])
+        let page = try agentPage(fixture, "x1")
+        #expect(page.transcript == "s1")
+        #expect(page.items.compactMap(\.text) == ["go", "found it"])
+        #expect(page.meta.agents == nil)
+        #expect(page.commands == nil)
+    }
+
+    @Test func agentPageAfterCursorReadsOnlyAppendedRecords() throws {
+        let fixture = try Fixture([user("u1", parent: nil)])
+        let first = [sidechainUser("su1", parent: nil, "go")]
+        try fixture.agentFile("x1", first)
+        let next = try agentPage(fixture, "x1").next
+        try fixture.agentFile("x1", first + [sidechainText("sa1", parent: "su1", "found it")])
+        #expect(try agentPage(fixture, "x1", after: next).items.compactMap(\.text) == ["found it"])
+    }
+
+    @Test func agentPagePendingNamesTheAgent() throws {
+        let fixture = try Fixture([user("u1", parent: nil)])
+        try fixture.agentFile("x1", [
+            sidechainUser("su1", parent: nil, "go"),
+            #"{"type":"assistant","uuid":"sa1","parentUuid":"su1","isSidechain":true,"timestamp":"\#(Self.start)","# +
+                #""message":{"id":"m-sa1","model":"m","content":[{"type":"tool_use","id":"q1","name":"AskUserQuestion","input":{}}]}}"#,
+        ])
+        let pending = try agentPage(fixture, "x1").pending
+        #expect(pending.map(\.source) == ["x1"])
+    }
+
+    @Test func workflowStepAgentPagesFromItsRunDirectory() throws {
+        let fixture = try Fixture([
+            user("u1", parent: nil),
+            #"{"type":"assistant","uuid":"a1","parentUuid":"u1","isSidechain":false,"timestamp":"\#(Self.start)","# +
+                #""message":{"id":"m-a1","model":"m","content":[{"type":"tool_use","id":"t1","name":"Workflow","input":{"script":"s"}}]}}"#,
+            agentResult("r1", parent: "a1", id: "t1", result: #"{"status":"async_launched","runId":"r1"}"#),
+        ])
+        let run = fixture.subagents.appendingPathComponent("workflows/r1")
+        try FileManager.default.createDirectory(at: run, withIntermediateDirectories: true)
+        try fixture.write([sidechainUser("su1", parent: nil, "step")], to: run.appendingPathComponent("agent-w1.jsonl").path)
+        #expect(try agentPage(fixture, "w1").items.isEmpty == false)
+    }
+
+    @Test func unknownAgentIsNotFound() throws {
+        let fixture = try Fixture([user("u1", parent: nil)])
+        #expect(fixture.reader.page(ClaudeTranscriptRequest(sessionID: "s1", agent: "nope")) == .failure(.agentNotFound))
+        #expect(fixture.reader.page(ClaudeTranscriptRequest(sessionID: "s1", agent: "../s1")) == .failure(.agentNotFound))
+    }
+
+    @Test func leadPageStillDropsSidechainRecords() throws {
+        let fixture = try Fixture([user("u1", parent: nil), sidechainUser("su1", parent: "u1", "side")])
+        #expect(try fixture.reader.page(ClaudeTranscriptRequest(sessionID: "s1")).get().items.map(\.uuid) == ["u1"])
     }
 }

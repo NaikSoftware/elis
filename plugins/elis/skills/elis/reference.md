@@ -806,7 +806,7 @@ error keeps those names for compatibility.
   `upload ended after K of N bytes`, `file changed while sending` (each leaves no file), `cannot upload to a remote row
   from here`, `the Elis on this host is too old for session.upload`; a page session refuses it. No tree read-back.
   Old uploads are swept at launch (retention: `site/commands.html`).
-- `session transcript [--pane left|right] [--pane-id TOKEN] [--after N | --before N] [--transcript ID] [--max-bytes N] [--target] [--window W]`:
+- `session transcript [--pane left|right] [--pane-id TOKEN] [--after N | --before N] [--transcript ID] [--max-bytes N] [--agent ID] [--detail] [--target] [--window W]`:
   a page of the Claude Code or agy (Antigravity CLI) conversation running in the session, read from its transcript file. `--pane` defaults to the
   node's `agentPane`; `scratch` is refused. Human output prints the title, model and permission mode, one
   `kind  text` line per item, then `next N`; `--json` prints the page:
@@ -828,13 +828,32 @@ error keeps those names for compatibility.
   `reset: true` means drop what you hold and keep this page; it follows a `/rewind`, a retry, a shrunk file or a
   `--transcript` that is not the one read. Item kinds: `user`, `image`, `command`, `commandOutput`, `bash`,
   `interrupted`, `compactSummary`, `message`, `text`, `thinking`, `tool`, `error`, `compact`, `notice`,
-  `hook`, `oversized`. A `message` item is text another session, a teammate or a background task put into the
+  `hook`, `oversized`, `turn`. A `message` item is text another session, a teammate or a background task put into the
   conversation, never a prompt the user typed: `channel` (`session`, `teammate`, `task`), `from`, `summary`, `text`
   (the body without its tags), and for a task `id` (the tool call it reports on) and `status`. A `tool` item has `name`, `arg`, `mark` (`running`, `ok`, `exit N`, `+N −M`, …), `output` or
   `patch` clipped at 4 KiB (`clipped`), `isError`, and `rejected` when the user refused the prompt.
+  A finished tool item adds `doneTime`, `durationMs` and, when recorded, `denial`, `decisionSource`, `taskId`; Bash
+  has `command` (4 KiB), a background call `background`, Agent `agentId`, Workflow `runId`. `meta.cost` has
+  `totalCostUSD`, `totalDuration`, `totalAPIDuration`, `totalToolDuration` (ms), `totalLinesAdded`, `totalLinesRemoved`;
+  a `meta.agents` entry has `agentId` once known.
+  `--agent ID` pages a subagent's own file: an `agentId` (`meta.agents` or a tool item) or a workflow step `id`.
+  The page keeps the lead's `transcript`, cursors are offsets in that file, `pending[].source` is the agent id,
+  `commands` is absent. `--detail` adds `turn` items (`durationMs`, `messageCount`; human `turn  12.3s 8 messages`).
+  A cursor belongs to its (transcript, agent, detail): after changing any, read a fresh tail page.
   `--max-bytes` lowers the 49152-byte page budget. Errors: `no adapter` (the pane runs neither Claude Code nor agy),
-  `transcript not found`. It works on rows attached from another Mac and on elis-server rows; a host predating
+  `transcript not found`, `agent must be a subagent id`, `antigravity has no subagent transcripts`,
+  `subagent transcript not found`. It works on rows attached from another Mac and on elis-server rows; a host predating
   it answers `the Elis on HOST is too old for session.transcript`. A page session refuses it.
+- `session file PATH [--max-bytes N] [--pane left|right] [--pane-id TOKEN] [--target] [--window W]`: a file the
+  session's Claude Code transcript mentions, read on the host running it. Only a path the lead's or a subagent's
+  transcript names (absolute or `~/`, with an image, text, source, config or log extension, anywhere in the
+  transcript, tool calls and their output included) is read; a relative PATH joins the agent's cwd, symlinks are followed. `--json` prints `file`: `path` (the
+  host's absolute path), `size`, `mimeType`, `text` (head, up to 2 MiB) or `data` (image base64, up to 8 MiB),
+  `truncated`; other files are `application/octet-stream` with neither. `--max-bytes` lowers both caps. Human output
+  prints the text, else `TYPE SIZE bytes`. Errors: `session.file needs a path`, `max-bytes must be greater than 0`,
+  `session.file reads --pane left or right`, `no adapter`, `path is not in this session's transcript`,
+  `file not found`, `file is not readable`, `the Elis on HOST is too old for session.file`. Works on attached and
+  elis-server rows; a page session, a page's bridge and a phone refuse it. No tree read-back.
 - `session search [needle] [--next|--prev|--close] [--target] [--window W]` — search the target
   session's live terminal scrollback. Selects the target first (so the search bar and match highlights
   render). With a `needle` it sets the query (opening the bar if needed) and highlights matches; with no
@@ -883,6 +902,21 @@ error keeps those names for compatibility.
   key press on its cover does; the pane is then covered on the other Mac. Ok when it already leads,
   `pane has no lead to take` when its terminal reports none, `the scratch terminal has no lead` for a scratch
   outside Live sessions. Read back `surfaces[].lead`.
+- `session view [terminal|canvas|toggle] [--level overview|detail] [--pane left|right] [--pane-id TOKEN] [--target] [--window W]`
+  (Mac only): show the agent canvas in place of the agent pane's terminal, or the terminal again. The canvas draws the
+  Claude Code conversation running in the session's `agentPane`; `toggle` is the default, and `toggle` with `--level`
+  shows the canvas at that level. `--level` takes `overview` or `detail` (`turn` and `event` are read as `detail`); a
+  new canvas starts at `detail`. `--pane`/`--pane-id` only refuse a pane that is not the agent pane. The reply has
+  `text` (`canvas` or `terminal`), `pane` and, for a canvas, `level`. Read back the session's `canvas`
+  (`{pane, level, zoom?}`, omitted while it shows its terminals; `zoom` is the page zoom ⌘+/⌘− set, omitted at 1);
+  `tree` prints ` (canvas left)`. Errors: `invalid view mode`, `invalid canvas level`, `no adapter` (no Claude Code in
+  the pane), `the agent canvas shows on the agent pane: left|right`, `session.view terminal takes no --level`,
+  `session.view takes --pane left or right`, `session.view: not available on a page session`; elis-server answers
+  `session.view is not available on elis-server`. The view belongs to the Mac showing the row: a remote row toggles here,
+  and an `elisctl session view` run inside a remote pane reaches the host running that pane, not the Mac you look at.
+  The canvas opens by itself when Claude Code starts in a pane and closes when it ends; a switch to the terminal holds
+  until Claude Code starts again. While the canvas has the keys, `session search` answers
+  `the agent canvas covers this pane`; `session type` and `session text` still address the pane under it.
 - `session scratch [on|off|toggle] [--command CMD] [--follow] [--target] [--window W]` — a third, full-coverage
   shell that renders like a full overlay but behaves like the split. `off` hides it keep-alive; typing
   `exit` in it closes it and the next `on` spawns a fresh shell. Showing it on a session that is not

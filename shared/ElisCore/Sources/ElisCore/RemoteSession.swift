@@ -150,18 +150,20 @@ public enum RemoteSession {
     }
 
     /// The `env … zmx screen` words that read `daemon`'s own screen, with `zmxAttachArguments`' validation.
-    /// `all` adds the scrollback.
-    public static func zmxScreenArguments(endpoint: ControlZmxEndpoint, daemon: String, all: Bool = false) throws -> [String] {
+    /// `all` adds the scrollback, `vt` the SGR styles (`ZmxScreen(styledOutput:)`).
+    public static func zmxScreenArguments(endpoint: ControlZmxEndpoint, daemon: String, all: Bool = false,
+                                          vt: Bool = false) throws -> [String] {
         try validate(endpoint: endpoint, daemon: daemon)
         return ["/usr/bin/env", "ZMX_SESSION=", "ZMX_SESSION_PREFIX=", "ZMX_DIR=" + endpoint.socketDirectory,
-                endpoint.executable, "screen", daemon] + (all ? ["--all"] : [])
+                endpoint.executable, "screen", daemon] + (all ? ["--all"] : []) + (vt ? ["--vt"] : [])
     }
 
     /// One ssh invocation running `zmx screen` for `daemon` on `host`, with the keepalive wrapper.
+    /// `vt` goes inside the remote line: appended to the wrapper's argv it would be `sh -c`'s `$0`.
     public static func screenCommand(host: String, endpoint: ControlZmxEndpoint, daemon: String, all: Bool = false,
-                                     connectTimeout: Int = 5) throws -> [String] {
+                                     vt: Bool = false, connectTimeout: Int = 5) throws -> [String] {
         try validate(host: host)
-        let remote = CommandRestore.shellQuotedLine(try zmxScreenArguments(endpoint: endpoint, daemon: daemon, all: all))
+        let remote = CommandRestore.shellQuotedLine(try zmxScreenArguments(endpoint: endpoint, daemon: daemon, all: all, vt: vt))
         return keepingAlive(sshArguments(host: host, connectTimeout: connectTimeout, interactive: false) + [remote])
     }
 

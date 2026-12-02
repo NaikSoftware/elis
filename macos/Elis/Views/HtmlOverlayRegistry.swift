@@ -1,4 +1,5 @@
 import AppKit
+import Observation
 import WebKit
 import ElisCore
 
@@ -6,32 +7,32 @@ import ElisCore
 /// by a host view or a pane, so a page survives remounts, session switches, pane swaps and the soft-close
 /// window. It drops a page only when the model releases it through `HtmlOverlayReleases`.
 @MainActor
-final class HtmlOverlayRegistry {
+@Observable final class HtmlOverlayRegistry {
     static let shared = HtmlOverlayRegistry()
     /// browser receives every URL a page hands off; pages created later use whatever is set here.
-    var browser: any HtmlBrowser = SystemBrowser()
-    var sharing: any HtmlSharing = SystemHtmlSharing()
+    @ObservationIgnored var browser: any HtmlBrowser = SystemBrowser()
+    @ObservationIgnored var sharing: any HtmlSharing = SystemHtmlSharing()
     /// zoom is the page zoom every page shows at, pushed by `SettingsModel`.
     private(set) var zoom = 1.0
     /// dispatch runs the requests pages send; `ControlServer` supplies it, and pages read it when a request arrives.
-    var dispatch: HtmlBridgeDispatch?
+    @ObservationIgnored var dispatch: HtmlBridgeDispatch?
     /// windowID names the window a store belongs to, so a page's untargeted request stays in its own window.
-    var windowID: (@MainActor (AppStore) -> String?)?
+    @ObservationIgnored var windowID: (@MainActor (AppStore) -> String?)?
     /// closePageSession returns whether a page row's close was handled, a cancelled confirmation included.
-    var closePageSession: (@MainActor (AppStore, UUID) -> Bool)?
+    @ObservationIgnored var closePageSession: (@MainActor (AppStore, UUID) -> Bool)?
     /// profile names the saved browser store of this state directory; setting it drops the store built
     /// from the one before.
-    var profile: BrowserProfile? { didSet { persistentStore = nil } }
-    private var persistentStore: WKWebsiteDataStore?
+    @ObservationIgnored var profile: BrowserProfile? { didSet { persistentStore = nil } }
+    @ObservationIgnored private var persistentStore: WKWebsiteDataStore?
     /// removeWebsiteData empties a store and returns once WebKit is done.
-    var removeWebsiteData: @MainActor (WKWebsiteDataStore) async -> Void = {
+    @ObservationIgnored var removeWebsiteData: @MainActor (WKWebsiteDataStore) async -> Void = {
         await $0.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
     }
     // the main actor is free while WebKit removes data, so a page opened then would write into the store
     // being emptied
-    private var clearing = false
-    private var pages: [UUID: HtmlOverlayPage] = [:]
-    private var appearanceObserver: NSObjectProtocol?
+    @ObservationIgnored private var clearing = false
+    @ObservationIgnored private var pages: [UUID: HtmlOverlayPage] = [:]
+    @ObservationIgnored private var appearanceObserver: NSObjectProtocol?
 
     /// install connects the model's release signal and the theme refresh; called once at launch.
     func install() {
@@ -131,10 +132,14 @@ final class HtmlOverlayRegistry {
         pages.removeValue(forKey: id)?.close()
     }
 
-    /// focusCover gives first responder to the page covering `session` and returns true when a page
+    /// focusCover gives first responder to the page or agent canvas covering `session` and returns true when one
     /// covers it, mounted or not: the caller must then leave the hidden terminal beneath alone.
     @discardableResult func focusCover(of session: Session) -> Bool {
-        guard let overlay = session.topmostHtmlOverlay else { return false }
+        guard let overlay = session.topmostHtmlOverlay else {
+            guard session.canvasOwnsKeys else { return false }
+            CanvasRegistry.shared.focus(session)
+            return true
+        }
         if let view = pages[overlay.id]?.webView, let window = view.window, !view.holdsFocus,
            !view.deferFocusToAsk(in: session) {
             window.makeFirstResponder(view)

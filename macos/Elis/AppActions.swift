@@ -897,11 +897,11 @@ final class AppActions {
     func decreaseFontSize() { resizeFont("decrease_font_size:1") }
     func resetFontSize() { resizeFont("reset_font_size") }
 
-    // a page owning the keys zooms the pages instead: `focusedSurface()` would fall back to the terminal the
-    // page hides. An open dashboard hides every page, so it keeps the terminal behavior.
+    // a page or the agent canvas owning the keys zooms by the page zoom instead: `focusedSurface()` would fall back
+    // to the terminal it hides. An open dashboard hides both, so it keeps the terminal behavior.
     private func resizeFont(_ action: String) {
-        let session = frontmostDashboard?.isOpen == true ? nil : store?.activeSession
-        if Self.htmlPageOwnsKeys(responder: NSApp.keyWindow?.firstResponder, session: session) {
+        let session = frontmostDashboard?.isOpen == true ? nil : store?.activeSession, responder = NSApp.keyWindow?.firstResponder
+        if Self.htmlPageOwnsKeys(responder: responder, session: session) || (session?.canvasOwnsKeys == true && !(responder is GhosttySurfaceView)) {
             settingsModel?.stepHtmlOverlayZoom(action)
             return
         }
@@ -926,6 +926,7 @@ final class AppActions {
     /// `focusedSurface()` falls back to the hidden `activeSurface`; else the focused surface when searchable, else
     /// the active session's focused pane.
     private func searchTarget() -> GhosttySurfaceView? {
+        if store?.activeSession?.canvasOwnsKeys == true { return nil }
         if let session = store?.activeSession, session.scratchActive {
             return session.topmostSurface as? GhosttySurfaceView
         }

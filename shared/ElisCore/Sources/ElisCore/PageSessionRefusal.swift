@@ -3,8 +3,8 @@
 public enum PageSessionRefusal {
     // a page session's page is the row: these act on a terminal, or would cover or float the page
     private static let refused: Set<Command> = [
-        .sessionType, .sessionText, .sessionTranscript, .sessionGrid, .sessionScroll, .sessionAttach, .sessionCopy, .sessionPaste, .sessionSelectAll, .sessionSearch, .sessionBackground,
-        .sessionLead, .sessionSwap, .sessionFocus, .sessionResize, .sessionSplit, .sessionSplitClose, .sessionScratch,
+        .sessionType, .sessionText, .sessionTranscript, .sessionFile, .sessionGrid, .sessionScroll, .sessionAttach, .sessionCopy, .sessionPaste, .sessionSelectAll, .sessionSearch, .sessionBackground,
+        .sessionLead, .sessionView, .sessionSwap, .sessionFocus, .sessionResize, .sessionSplit, .sessionSplitClose, .sessionScratch,
         .sessionRestart, .sessionRestore, .sessionOverlayOpen, .sessionHudOpen, .sessionUpload,
     ]
 

@@ -723,6 +723,18 @@ n=$(elisctl session search "warn" --json | jq -r '.result.count')   # how many m
 elisctl session search --close          # close the search bar
 ```
 
+## Switch a session between its terminal and the agent canvas
+
+On the Mac, a pane running Claude Code can show the conversation as an agent canvas. The canvas opens by itself
+when Claude Code starts; these switch it by hand. Search needs the terminal, so show it first.
+
+```bash
+elisctl session view canvas --level overview --target "$ID"   # one row per turn
+elisctl session view canvas --level detail --target "$ID"     # every block
+elisctl session view terminal --target "$ID"                  # back to the terminal
+elisctl tree --json | jq --arg s "$ID" '.result.tree.workspaces[].sessions[] | select(.id == $s) | .canvas'   # {pane, level, zoom?} or null
+```
+
 ## Notify the user in a specific session
 
 ```bash

@@ -1046,4 +1046,13 @@ struct AppSettingsTests {
         #expect(AppSettings().isInterfaceElementHidden(.overlayToggle))
         #expect(!AppSettings(shownInterfaceElements: ["overlayToggle"]).isInterfaceElementHidden(.overlayToggle))
     }
+
+    @Test func canvasToggleIsATitleBarElementShownByDefault() {
+        #expect(InterfaceElement(rawValue: "canvasToggle") == .canvasToggle)
+        #expect(InterfaceElement.canvasToggle.section == .titleBar)
+        #expect(!InterfaceElement.canvasToggle.hiddenByDefault)
+        #expect(InterfaceElement.canvasToggle.displayName == "Agent canvas")
+        #expect(InterfaceElement.canvasToggle.symbolName == "rectangle.3.group")
+        #expect(AppSettings().isInterfaceElementHidden(.canvasToggle) == false)
+    }
 }

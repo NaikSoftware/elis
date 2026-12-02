@@ -437,6 +437,36 @@ struct ServerActionsSessionsTests {
         #expect(reply.result?.items?.map(\.text) == ["hello"])
     }
 
+    private func serveFile(mentioning mentioned: Bool) async throws -> ControlResponse {
+        let session = try harness.session(newSession())
+        let root = URL(fileURLWithPath: harness.scratch.root)
+        let doc = root.appendingPathComponent("a.txt")
+        try Data("hi".utf8).write(to: doc)
+        let claude = root.appendingPathComponent("claude")
+        let file = claude.appendingPathComponent("projects/-proj/c1.jsonl")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let prompt = mentioned ? "see \(doc.path)" : "hello"
+        try Data((#"{"type":"user","uuid":"u1","parentUuid":null,"isSidechain":false,"timestamp":"T","# +
+            #""message":{"role":"user","content":"\#(prompt)"}}"# + "\n").utf8).write(to: file)
+        harness.actions.claudeDirectory = claude.path
+        harness.store.setRunningAgent(.claude, pane: .left, forSession: session.id)
+        harness.store.setAgentSessionID("c1", forSession: session.id)
+        var args = ControlArgs()
+        args.path = doc.path
+        return await harness.actions.serve(ControlRequest(cmd: .sessionFile, target: session.id.uuidString, args: args))
+    }
+
+    @Test func serverReadsAFileItsTranscriptMentions() async throws {
+        let reply = try await serveFile(mentioning: true)
+        #expect(reply.result?.file?.text == "hi", "\(reply)")
+    }
+
+    @Test func serverRefusesAnUnmentionedFile() async throws {
+        let reply = try await serveFile(mentioning: false)
+        #expect(!reply.ok)
+        #expect(reply.error == "path is not in this session's transcript", "\(reply)")
+    }
+
     @Test func uploadReservesAPathUnderTheStateDirectory() async throws {
         let session = try harness.session(newSession())
 

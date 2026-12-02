@@ -26,7 +26,8 @@ final class AssistantComposerTests: XCTestCase {
         server.installAssistant()
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        composer = AssistantComposerTextView(model: actions.assistant, store: try store(), state: AssistantComposerState())
+        composer = AssistantComposerTextView(driver: .assistant(model: actions.assistant, store: try store()), store: try store(),
+                                             state: AssistantComposerState())
         composer.frame = NSRect(x: 0, y: 0, width: 600, height: 22)
         window.contentView?.addSubview(composer)
     }
@@ -250,6 +251,15 @@ final class AssistantComposerTests: XCTestCase {
         type("@")
         try press(key: "\t", code: 48)
         XCTAssertEqual(composer.string, "\(rows[1]) \(rows[0]) ")
+    }
+
+    func testReturnOnAFullTagInsertsIt() throws {
+        _ = try session()
+        window.makeFirstResponder(composer)
+        type("@all")
+        XCTAssertEqual(composer.state.completion.first?.tag, "@all")
+        try press()
+        XCTAssertEqual(composer.string, "@all ")
     }
 
     func testEscapeClosesTheCompletionAndKeepsTheText() throws {

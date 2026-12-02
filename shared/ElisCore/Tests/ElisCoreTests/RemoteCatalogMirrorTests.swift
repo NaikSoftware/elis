@@ -129,6 +129,20 @@ final class RemoteCatalogMirrorTests {
         #expect(edges.allSatisfy { $0.session == entry.id.uuidString && $0.payload.remoteSessionID == entry.id.uuidString })
     }
 
+    @Test func onlyARowAddedAfterTheLinkCameUpOpensTheCanvasOnItsFirstClaude() throws {
+        let present = session(panes: [pane()])
+        let added = session(panes: [pane()])
+        let claude = PresentationAgent(name: "claude", pane: "left")
+        _ = open([present])
+        delta(1, .sessionAdded(added, workspace: workspaceID, index: 1))
+
+        store.applyRemoteAgent(claude, forSession: present.id)
+        store.applyRemoteAgent(claude, forSession: added.id)
+
+        #expect(try #require(store.session(withID: present.id)).canvas == nil)
+        #expect(try #require(store.session(withID: added.id)).canvas?.pane == added.panes[0].identity)
+    }
+
     @Test func aRemovedSessionLosesItsRowAndAnAddedOneGainsOne() {
         let first = session(panes: [pane()])
         let second = session(panes: [pane()])
@@ -276,6 +290,20 @@ final class RemoteCatalogMirrorTests {
         store.showCatalogPageRefusal("x", inRow: terminal.id)
 
         #expect(store.session(withID: terminal.id)?.overlayActive == false)
+    }
+
+    @Test func anEndedRowDropsItsCanvas() throws {
+        let entry = session(panes: [pane()])
+        _ = open([entry])
+        let row = try #require(store.session(withID: entry.id))
+        row.canvas = SessionCanvas(pane: row.paneIdentity, awaitingAgent: true)
+        var ended = entry.fields
+        ended.lifecycle = .ended
+
+        delta(1, .sessionChanged(ended))
+
+        #expect(row.ended)
+        #expect(row.canvas == nil)
     }
 
     @Test func aLostDaemonKeepsTheRowAndItsScreenAndMarksItEnded() throws {

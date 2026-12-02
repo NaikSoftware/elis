@@ -448,6 +448,16 @@ struct PresentationFramesTests {
         #expect(!String(decoding: try PresentationCodec.encode(PresentationFrame(gen: 1, rev: 1, body: .agent(nil))), as: UTF8.self)
             .contains(#""agent":{"#))
         #expect(PresentationHub.supportedKinds.contains("agent"))
+        #expect(!line.contains("panes"))
+    }
+
+    @Test @MainActor func anAgentFrameCarriesEachPanesAgentAndAnOlderOneReadsWithout() throws {
+        let agent = PresentationAgent(name: "claude", pane: "left", panes: ["left": "claude", "right": "codex"])
+        let frame = PresentationFrame(gen: 1, rev: 1, body: .agent(agent))
+        #expect(try PresentationCodec.decode(PresentationCodec.encode(frame).dropLast()) == frame)
+
+        let older = Data(#"{"kind":"agent","gen":1,"rev":1,"agent":{"name":"claude","pane":"left"}}"#.utf8)
+        #expect(try PresentationCodec.decode(older).body == .agent(PresentationAgent(name: "claude", pane: "left")))
     }
 
     @Test func aSnapshotFromAnOriginWithoutAgentSessionDecodesWithNone() throws {

@@ -193,6 +193,91 @@ struct ClaudeTranscriptItemsTests {
         #expect(item.name == "Bash")
     }
 
+    @Test func toolCarriesDoneTimeAndDuration() {
+        let call = #"{"type":"assistant","uuid":"a1","timestamp":"2026-11-30T10:00:00.000Z","message":{"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/a.txt"}}]}}"#
+        let result = toolResult(#""ok""#, extra: #","timestamp":"2026-11-30T10:00:01.250Z""#)
+        let item = items(call, result: result)[0]
+        #expect(item.doneTime == "2026-11-30T10:00:01.250Z")
+        #expect(item.durationMs == 1250)
+    }
+
+    @Test func openToolHasNoDoneTime() {
+        let item = tool("Read", input: #"{"file_path":"/a.txt"}"#, result: nil)
+        #expect(item.doneTime == nil)
+        #expect(item.durationMs == nil)
+    }
+
+    @Test func bashCarriesCommandBackgroundAndTask() {
+        let item = tool("Bash", input: #"{"command":"swift test","description":"Run tests","run_in_background":true}"#,
+                        result: toolResult(#""started""#, extra: #","toolUseResult":{"backgroundTaskId":"bg1"}"#))
+        #expect(item.command == "swift test")
+        #expect(item.arg == "Run tests")
+        #expect(item.background == true)
+        #expect(item.taskId == "bg1")
+    }
+
+    @Test func longCommandIsClippedAndShrinksFirstUnderTheCap() {
+        let command = String(repeating: "x", count: 20000)
+        let item = tool("Bash", input: #"{"command":"\#(command)"}"#, result: toolResult(#""ok""#))
+        #expect((item.command?.utf8.count ?? 0) <= 4096)
+        #expect(item.clipped == true)
+        #expect(try! JSONEncoder().encode(item).count <= ClaudeTranscriptItems.itemCap)
+    }
+
+    @Test func denialAndDecisionSourcePassThrough() {
+        let item = tool("Bash", input: #"{"command":"rm x"}"#,
+                        result: toolResult(#""denied""#, isError: true,
+                                           extra: #","toolDenialKind":"permission-rule","permissionDecision":{"decision":"deny","source":"config"}"#))
+        #expect(item.denial == "permission-rule")
+        #expect(item.decisionSource == "config")
+        #expect(item.decision == "deny")
+    }
+
+    @Test func agentResultCarriesAgentId() {
+        let item = tool("Agent", input: #"{"description":"d","subagent_type":"Explore"}"#,
+                        result: toolResult(#""done""#, extra: #","toolUseResult":{"status":"completed","agentId":"a9f"}"#))
+        #expect(item.agentId == "a9f")
+    }
+
+    @Test func launchedAgentsAndWorkflowsAreBackgroundCalls() {
+        for status in ["async_launched", "teammate_spawned"] {
+            let item = tool("Agent", input: #"{"description":"d"}"#,
+                            result: toolResult(#""launched""#, extra: #","toolUseResult":{"status":"\#(status)","agentId":"a9f"}"#))
+            #expect(item.background == true)
+        }
+        let workflow = tool("Workflow", input: #"{"scriptPath":"/w/flow.js"}"#,
+                            result: toolResult(#""launched""#, extra: #","toolUseResult":{"status":"async_launched","runId":"r1"}"#))
+        #expect(workflow.background == true)
+        let finished = tool("Agent", input: #"{"description":"d"}"#,
+                            result: toolResult(#""done""#, extra: #","toolUseResult":{"status":"completed","agentId":"a9f"}"#))
+        #expect(finished.background == nil)
+    }
+
+    @Test func taskStopCarriesTheTaskItStops() {
+        #expect(tool("TaskStop", input: #"{"task_id":"bg1"}"#, result: toolResult(#""stopped""#)).taskId == "bg1")
+        #expect(tool("KillShell", input: #"{"shell_id":"bg2"}"#, result: toolResult(#""killed""#)).taskId == "bg2")
+    }
+
+    @Test func workflowResultCarriesRunId() {
+        let item = tool("Workflow", input: #"{"scriptPath":"/w/flow.js"}"#,
+                        result: toolResult(#""launched""#, extra: #","toolUseResult":{"status":"async_launched","runId":"r1"}"#))
+        #expect(item.runId == "r1")
+    }
+
+    @Test func turnDurationBecomesATurnItem() {
+        let list = items(#"{"type":"system","subtype":"turn_duration","uuid":"s1","timestamp":"T","durationMs":5000,"messageCount":12,"isMeta":true}"#)
+        #expect(list.map(\.kind) == ["turn"])
+        #expect(list[0].durationMs == 5000)
+        #expect(list[0].messageCount == 12)
+    }
+
+    @Test func newFieldsAreOmittedWhenNil() {
+        let json = encoded(tool("Read", input: #"{"file_path":"/a.txt"}"#, result: toolResult(#""ok""#)))
+        for key in ["doneTime", "command", "background", "taskId", "denial", "decisionSource", "messageCount", "agentId", "runId"] {
+            #expect(!json.contains("\"\(key)\""))
+        }
+    }
+
     @Test func outputClipsAt4KiB() {
         let text = String(repeating: "абв", count: 1800)
         let item = tool("Bash", input: #"{"command":"cat"}"#, result: toolResult(#""\#(text)""#))

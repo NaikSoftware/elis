@@ -193,6 +193,20 @@ struct ClaudeTranscriptIndexTests {
         #expect(meta.effort == "medium")
     }
 
+    @Test func lastCostStateWins() throws {
+        let fixture = try Fixture([
+            #"{"type":"cost-state","totalCostUSD":0.5,"totalDuration":1000,"sessionId":"s"}"#,
+            #"{"type":"cost-state","totalCostUSD":1.25,"totalDuration":60000,"totalAPIDuration":40000,"totalToolDuration":9000,"totalLinesAdded":65,"totalLinesRemoved":17,"sessionId":"s"}"#,
+        ])
+        let cost = fixture.index().meta.cost
+        #expect(cost?.totalCostUSD == 1.25)
+        #expect(cost?.totalLinesAdded == 65)
+        #expect(cost?.totalLinesRemoved == 17)
+        #expect(cost?.totalDuration == 60000)
+        #expect(cost?.totalAPIDuration == 40000)
+        #expect(cost?.totalToolDuration == 9000)
+    }
+
     // Captured from Claude Code 2.1.329: the queued_command attachment is the delivery, written after its remove.
     @Test func queuedCommandsFoldWithQueueOperations() throws {
         let fixture = try Fixture([

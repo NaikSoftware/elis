@@ -297,6 +297,18 @@ struct ClaudeTranscriptTests {
         #expect(page.items.last?.kind == "oversized" && page.items.last?.uuid == "r1")
     }
 
+    @Test func turnItemsAppearOnlyWithDetail() throws {
+        let fixture = try Fixture([
+            user("u1", parent: nil),
+            text("a1", parent: "u1", message: "m1", "ok"),
+            #"{"type":"system","subtype":"turn_duration","uuid":"d1","parentUuid":"a1","isSidechain":false,"timestamp":"T","durationMs":5000,"# +
+                #""messageCount":2,"isMeta":true}"#,
+            user("u2", parent: "d1"),
+        ])
+        #expect(try fixture.reader.page(ClaudeTranscriptRequest(sessionID: "s1")).get().items.map(\.kind).contains("turn") == false)
+        #expect(try fixture.reader.page(ClaudeTranscriptRequest(sessionID: "s1", detail: true)).get().items.map(\.kind).contains("turn"))
+    }
+
     // MARK: - Pending
 
     @Test func pendingListsOpenMainCalls() throws {
@@ -426,7 +438,7 @@ struct ClaudeTranscriptTests {
     @Test func builtinCatalogPinsPanelSetAndUniqueNames() {
         let names = ClaudeCommandCatalog.builtins.map(\.name)
         #expect(names == names.sorted() && Set(names).count == names.count)
-        #expect(ClaudeCommandCatalog.builtins.filter { $0.panel == true }.map(\.name) == ["config", "model", "resume", "rewind", "tasks", "usage"])
+        #expect(ClaudeCommandCatalog.builtins.filter { $0.panel == true }.map(\.name) == ["config", "model", "resume", "rewind", "tasks", "usage", "workflows"])
         #expect(ClaudeCommandCatalog.builtins.allSatisfy { $0.source == "builtin" && !$0.description.isEmpty })
     }
 

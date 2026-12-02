@@ -352,7 +352,7 @@ private struct AssistantComposerBox: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            AssistantComposer(model: model, store: store, state: state)
+            AssistantComposer(driver: .assistant(model: model, store: store), store: store, state: state)
                 .frame(height: CGFloat(state.lines) * AssistantComposerTextView.lineHeight)
             HStack(spacing: 4) {
                 providerButton
@@ -379,7 +379,7 @@ private struct AssistantComposerBox: View {
             }
         }
         .background(AssistantDropZone(state: state, ring: state.focused && !state.dropping).padding(-AssistantDropZone.ringRoom))
-        .overlay(alignment: .topLeading) { completionPanel }
+        .overlay(alignment: .topLeading) { AssistantCompletionPanel(state: state, dark: dark, inset: 12) }
         .onAppear(perform: detectProviders)
     }
 
@@ -509,13 +509,19 @@ private struct AssistantComposerBox: View {
         .accessibilityLabel("Send")
         .accessibilityIdentifier("assistant-send")
     }
+}
 
-    // MARK: - Completion
+/// The completion pop-up above a composer: the assistant's `@` tags and the canvas's `/` commands.
+struct AssistantCompletionPanel: View {
+    let state: AssistantComposerState
+    let dark: Bool
+    /// The text view's leading edge in the view the panel overlays.
+    let inset: CGFloat
 
-    @ViewBuilder private var completionPanel: some View {
+    var body: some View {
         if !state.completion.isEmpty {
             GeometryReader { box in
-                let x = min(max(0, 12 + state.completionX), max(0, box.size.width - 300))
+                let x = min(max(0, inset + state.completionX), max(0, box.size.width - 300))
                 ScrollViewReader { scroller in
                     ScrollView {
                         VStack(spacing: 0) {
@@ -546,9 +552,13 @@ private struct AssistantComposerBox: View {
     private func completionRow(_ row: AssistantCompletionRow, highlighted: Bool) -> some View {
         HStack(spacing: 10) {
             completionIcon(row.icon).frame(width: 16, height: 16)
-            Text(verbatim: row.tag).font(.system(size: 13, weight: .medium)).lineLimit(1).frame(width: 96, alignment: .leading)
+            Text(verbatim: row.tag).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                .frame(width: row.tag.hasPrefix("/") ? 120 : 96, alignment: .leading)
             Text(verbatim: row.name).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if row.icon == .command(panel: true) {
+                Text(verbatim: "opens in panel").font(.system(size: 11)).foregroundStyle(.tertiary).fixedSize()
+            }
         }
         .padding(.horizontal, 10)
         .frame(height: 28)
@@ -568,6 +578,8 @@ private struct AssistantComposerBox: View {
             if let image = (agent ?? .terminal).image(pointSize: 15) {
                 Image(nsImage: image).resizable().scaledToFit().opacity(dark ? 0.75 : 0.62)
             }
+        case .command:
+            Image(systemName: "slash.circle").font(.system(size: 13)).foregroundStyle(.secondary)
         }
     }
 }

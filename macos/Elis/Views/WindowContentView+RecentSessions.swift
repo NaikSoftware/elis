@@ -636,11 +636,10 @@ struct SwitcherPillLabel: View {
             } else if let icon = (session?.runningAgent ?? .terminal).image(pointSize: 14) {
                 Image(nsImage: icon).renderingMode(.template).foregroundStyle(chromeText.opacity(0.7))
             }
-            // a narrow bar drops the identity's side parts whole, rather than squeezing each to an ellipsis
+            // a narrow bar drops the window name and host text whole, then shortens the session name; the workspace stays
             ViewThatFits(in: .horizontal) {
                 identity(workspace: workspace, name: name, windowName: windowName, host: host)
                 identity(workspace: workspace, name: name, windowName: nil, host: host.map { _ in "" })
-                identity(workspace: nil, name: name, windowName: nil, host: host.map { _ in "" })
             }
             .layoutPriority(1)
             if let context, !context.isEmpty {
@@ -656,7 +655,7 @@ struct SwitcherPillLabel: View {
     private func identity(workspace: String?, name: String?, windowName: String?, host: String?) -> some View {
         HStack(spacing: 9) {
             if let workspace, !workspace.isEmpty {
-                Text("\(workspace) ›").foregroundStyle(chromeText.opacity(0.58))
+                Text("\(workspace) ›").foregroundStyle(chromeText.opacity(0.58)).layoutPriority(2)
             }
             if let name {
                 Text(name).font(.system(size: 13, weight: .semibold)).layoutPriority(1)

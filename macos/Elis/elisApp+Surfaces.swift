@@ -68,15 +68,7 @@ extension elisApp {
             NotificationManager.shared.clearDelivered(sessionID: sessionID)
         }
         Self.wireStatusClear(view, store: store, sessionID: sessionID)
-        view.onUserInput = { keystroke in
-            store.noteUserActivity()
-            store.forwardSeenKeystroke(keystroke, forSession: sessionID)
-            // typing in the session counts as seeing it, but its banners stay: a note that arrived
-            // mid-typing would vanish on the next key before it could be read.
-            guard (store.session(withID: sessionID)?.unseenCount ?? 0) > 0,
-                  GhosttyApp.shared.badgeReset.clearsBadge(on: keystroke) else { return }
-            store.clearUnseen(sessionID)
-        }
+        view.onUserInput = { Self.noteSeenInput($0, store: store, sessionID: sessionID) }
         view.onFontSizeChange = { [weak view] size in
             Self.persistFontSize(size, from: view, store: store, sessionID: sessionID)
         }
@@ -262,12 +254,36 @@ extension elisApp {
                                 fixedPane: StatusPane? = nil) {
         view.onUserInputClearsStatus = { [weak view] keystroke in
             let pane = fixedPane ?? ((view?.isSplitPane ?? false) ? .right : .left)
-            let reset = GhosttyApp.shared.statusReset
-            if store.forwardStatusKeystroke(keystroke, pane: pane, forSession: sessionID) { return }
-            // a status mirrored from an origin pane this Mac has no counterpart for is not this pane's to clear
-            guard store.session(withID: sessionID)?.remotePresentation?.allowsKeystrokeStatusClear != false else { return }
-            store.clearStatus(by: keystroke, pane: pane, reset: reset, forSession: sessionID)
+            Self.clearStatus(on: keystroke, pane: pane, store: store, sessionID: sessionID)
         }
+    }
+
+    /// clearStatus is the status half of a keystroke in `pane`, under the live Status reset setting.
+    @MainActor
+    static func clearStatus(on keystroke: StatusKeystroke, pane: StatusPane, store: AppStore, sessionID: UUID) {
+        if store.forwardStatusKeystroke(keystroke, pane: pane, forSession: sessionID) { return }
+        // a status mirrored from an origin pane this Mac has no counterpart for is not this pane's to clear
+        guard store.session(withID: sessionID)?.remotePresentation?.allowsKeystrokeStatusClear != false else { return }
+        store.clearStatus(by: keystroke, pane: pane, reset: GhosttyApp.shared.statusReset, forSession: sessionID)
+    }
+
+    /// noteSeenInput is the seen half of a user's keystroke: activity, and the badge under the live Badge reset setting.
+    @MainActor
+    static func noteSeenInput(_ keystroke: StatusKeystroke, store: AppStore, sessionID: UUID) {
+        store.noteUserActivity()
+        store.forwardSeenKeystroke(keystroke, forSession: sessionID)
+        // typing in the session counts as seeing it, but its banners stay: a note that arrived
+        // mid-typing would vanish on the next key before it could be read.
+        guard (store.session(withID: sessionID)?.unseenCount ?? 0) > 0,
+              GhosttyApp.shared.badgeReset.clearsBadge(on: keystroke) else { return }
+        store.clearUnseen(sessionID)
+    }
+
+    /// paneInput counts a user's action in the canvas standing in for `pane`'s terminal as a keystroke there.
+    @MainActor
+    static func paneInput(_ keystroke: StatusKeystroke, pane: StatusPane, store: AppStore, sessionID: UUID) {
+        noteSeenInput(keystroke, store: store, sessionID: sessionID)
+        clearStatus(on: keystroke, pane: pane, store: store, sessionID: sessionID)
     }
 
     /// Split-pane surface factory: a second independent login shell in the session's current directory, wired as

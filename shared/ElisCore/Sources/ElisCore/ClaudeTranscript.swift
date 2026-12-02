@@ -8,13 +8,20 @@ public struct ClaudeTranscriptRequest: Sendable, Equatable {
     /// The Claude session id the caller holds; only compared.
     public var held: String?
     public var maxBytes: Int
+    /// A subagent file id; its page reads that file instead of the lead's.
+    public var agent: String?
+    /// Whether `turn` items are included.
+    public var detail: Bool
 
-    public init(sessionID: String, after: Int? = nil, before: Int? = nil, held: String? = nil, maxBytes: Int = ClaudeTranscript.pageBudget) {
+    public init(sessionID: String, after: Int? = nil, before: Int? = nil, held: String? = nil, maxBytes: Int = ClaudeTranscript.pageBudget,
+                agent: String? = nil, detail: Bool = false) {
         self.sessionID = sessionID
         self.after = after
         self.before = before
         self.held = held
         self.maxBytes = maxBytes
+        self.agent = agent
+        self.detail = detail
     }
 }
 
@@ -49,8 +56,14 @@ public struct ClaudeTranscriptPage: Sendable, Equatable {
 
 public enum ClaudeTranscriptError: Error, Equatable, CustomStringConvertible {
     case notFound
+    case agentNotFound
 
-    public var description: String { "transcript not found" }
+    public var description: String {
+        switch self {
+        case .notFound: "transcript not found"
+        case .agentNotFound: "subagent transcript not found"
+        }
+    }
 }
 
 /// Pages of `<claudeDirectory>/projects/*/<id>.jsonl`, each file indexed once and extended per poll.
@@ -78,6 +91,8 @@ public final class ClaudeTranscript: @unchecked Sendable {
         var journals: [String: (modified: Date, size: Int?, entries: [ClaudeTranscriptWorkflows.JournalEntry])] = [:]
         var workflowAgents: [String: ClaudeTranscriptWorkflows.AgentSnapshot] = [:]
         var workflowPhases: [String: (modified: Date?, size: Int?, phases: [ControlTranscriptWorkflowPhase])] = [:]
+        // least recently used first, as `indexes`
+        var mentions: [(path: String, scan: MentionScan)] = []
         // least recently used first, keyed by keepsSidechains so an Agent fan-out never evicts a main transcript;
         // each index has its own lock so one session's first scan never stalls another's poll
         var indexes: [Bool: [(path: String, index: Locked<ClaudeTranscriptIndex>)]] = [:]
@@ -89,6 +104,26 @@ public final class ClaudeTranscript: @unchecked Sendable {
     private let now: @Sendable () -> Date
     private let cache = Locked(Cache())
     private let scanCount = Locked(0)
+
+    /// How many transcript files keep their mention sets.
+    static let mentionCacheLimit = 256
+
+    func mentionScan(_ file: String) -> MentionScan? {
+        cache.withLock { cache in
+            guard let at = cache.mentions.firstIndex(where: { $0.path == file }) else { return nil }
+            let entry = cache.mentions.remove(at: at)
+            cache.mentions.append(entry)
+            return entry.scan
+        }
+    }
+
+    func storeMentionScan(_ file: String, _ scan: MentionScan) {
+        cache.withLock { cache in
+            cache.mentions.removeAll { $0.path == file }
+            cache.mentions.append((file, scan))
+            if cache.mentions.count > Self.mentionCacheLimit { cache.mentions.removeFirst() }
+        }
+    }
 
     /// How many indexes were built from scratch.
     var scans: Int { scanCount.withLock { $0 } }
@@ -105,18 +140,52 @@ public final class ClaudeTranscript: @unchecked Sendable {
         dispatchPrecondition(condition: .notOnQueue(.main))
         guard let id = SessionLauncher.plainSessionID(request.sessionID), let path = path(for: id) else { return .failure(.notFound) }
         let sessionDirectory = String(path.dropLast(".jsonl".count))
+        if let agent = request.agent { return agentPage(request, agent: agent, id: id, path: path, sessionDirectory: sessionDirectory) }
         let built = index(path, keepsSidechains: false).withLock { index -> BuiltPage? in
             guard refresh(&index), let reader = RecordReader(index: index, sessionDirectory: sessionDirectory) else { return nil }
-            return PageBuilder(reader: reader).page(request, id: id)
+            return PageBuilder(reader: reader, detail: request.detail).page(request, id: id, source: "main")
         }
         guard let built else {
             _ = cache.withLock { $0.paths.removeValue(forKey: id) }
             return .failure(.notFound)
         }
         var page = built.page
-        if !built.openAgents.isEmpty { page.pending += subagentPending(built.openAgents, sessionDirectory: sessionDirectory) }
-        page.meta.agents = listed(built.agents, sessionDirectory: sessionDirectory)
+        var running: [String: String] = [:]
+        if !built.openAgents.isEmpty {
+            let open = subagentPending(built.openAgents, sessionDirectory: sessionDirectory)
+            page.pending += open.pending
+            running = open.agentIds
+        }
+        // a foreground agent's result carries its id only when it ends; its `.meta.json` names it while it runs
+        page.meta.agents = listed(built.agents, sessionDirectory: sessionDirectory)?.map { agent in
+            var agent = agent
+            if agent.agentId == nil { agent.agentId = running[agent.id] }
+            return agent
+        }
         page.meta.workflows = listedWorkflows(built.workflows, sessionDirectory: sessionDirectory)
+        return .success(page)
+    }
+
+    /// A page over `subagents/agent-<agent>.jsonl`, else a workflow run's `agent-<agent>.jsonl`; cursors are that file's offsets.
+    private func agentPage(_ request: ClaudeTranscriptRequest, agent: String, id: String, path: String,
+                           sessionDirectory: String) -> Result<ClaudeTranscriptPage, ClaudeTranscriptError> {
+        let runs = index(path, keepsSidechains: false).withLock { index in
+            refresh(&index) ? index.workflows.values.compactMap { $0.runId.flatMap(SessionLauncher.plainSessionID) }.sorted() : nil
+        }
+        guard let runs else {
+            _ = cache.withLock { $0.paths.removeValue(forKey: id) }
+            return .failure(.notFound)
+        }
+        guard let name = SessionLauncher.plainSessionID(agent),
+              let file = (["\(sessionDirectory)/subagents"] + runs.map { "\(sessionDirectory)/subagents/workflows/\($0)" })
+                  .map({ "\($0)/agent-\(name).jsonl" }).first(where: FileManager.default.fileExists(atPath:))
+        else { return .failure(.agentNotFound) }
+        let built = index(file, keepsSidechains: true).withLock { index -> BuiltPage? in
+            guard refresh(&index), let reader = RecordReader(index: index, sessionDirectory: sessionDirectory) else { return nil }
+            return PageBuilder(reader: reader, detail: request.detail).page(request, id: id, source: name)
+        }
+        guard var page = built?.page else { return .failure(.agentNotFound) }
+        page.commands = nil
         return .success(page)
     }
 
@@ -297,7 +366,7 @@ public final class ClaudeTranscript: @unchecked Sendable {
         return false
     }
 
-    private func path(for id: String) -> String? {
+    func path(for id: String) -> String? {
         let fileManager = FileManager.default
         if let known = cache.withLock({ $0.paths[id] }), fileManager.fileExists(atPath: known) { return known }
         let now = now()
@@ -354,15 +423,19 @@ public final class ClaudeTranscript: @unchecked Sendable {
         return meta
     }
 
-    /// Open calls in `subagents/agent-<id>.jsonl` whose `.meta.json` names an open Agent call; `agents` maps its id to its `name`.
-    private func subagentPending(_ agents: [String: String?], sessionDirectory: String) -> [ControlTranscriptPending] {
+    /// Open calls in `subagents/agent-<id>.jsonl` whose `.meta.json` names an open Agent call, and each such call's agent id;
+    /// `agents` maps its id to its `name`.
+    private func subagentPending(_ agents: [String: String?],
+                                 sessionDirectory: String) -> (pending: [ControlTranscriptPending], agentIds: [String: String]) {
         let directory = sessionDirectory + "/subagents"
         let files = ((try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []).sorted()
-        return files.flatMap { file -> [ControlTranscriptPending] in
+        var agentIds: [String: String] = [:]
+        let pending = files.flatMap { file -> [ControlTranscriptPending] in
             guard file.hasPrefix("agent-"), file.hasSuffix(".meta.json"),
                   let agent = SessionLauncher.plainSessionID(String(file.dropFirst("agent-".count).dropLast(".meta.json".count))),
                   let meta = meta("\(directory)/\(file)"), let agentName = agents[meta.call]
             else { return [] }
+            agentIds[meta.call] = agent
             return index("\(directory)/agent-\(agent).jsonl", keepsSidechains: true).withLock { index in
                 guard refresh(&index), let reader = RecordReader(index: index, sessionDirectory: sessionDirectory) else { return [] }
                 return reader.openCalls { _ in true }.compactMap { call in
@@ -370,6 +443,7 @@ public final class ClaudeTranscript: @unchecked Sendable {
                 }
             }
         }
+        return (pending, agentIds)
     }
 }
 
@@ -447,13 +521,15 @@ private final class PageBuilder {
         if let message = index.records[record].messageID { members[message, default: []].append(record) }
     }
     private let encoder = JSONEncoder()
+    private let detail: Bool
 
-    init(reader: RecordReader) {
+    init(reader: RecordReader, detail: Bool) {
         self.reader = reader
+        self.detail = detail
         active = reader.index.activeRecords()
     }
 
-    func page(_ request: ClaudeTranscriptRequest, id: String) -> BuiltPage {
+    func page(_ request: ClaudeTranscriptRequest, id: String, source: String) -> BuiltPage {
         let budget = min(request.maxBytes, ClaudeTranscript.pageBudget)
         var page = ClaudeTranscriptPage(transcript: id, size: index.size, start: index.end, next: index.end,
                                         meta: index.meta, skipped: index.skipped)
@@ -474,7 +550,7 @@ private final class PageBuilder {
             if RecordReader.isAgent(call) {
                 agents[call.id] = (call.block["input"] as? [String: Any])?["name"] as? String
             } else {
-                page.pending.append(reader.pending(call, source: "main"))
+                page.pending.append(reader.pending(call, source: source))
             }
         }
         return BuiltPage(
@@ -519,7 +595,7 @@ private final class PageBuilder {
         var record = firstRecord(atOrAfter: after) - 1
         while record >= 0 {
             let entry = index.records[record]
-            if entry.uuid != nil, !entry.sidechain {
+            if entry.uuid != nil, !entry.sidechain || index.keepsSidechains {
                 if isActive(record) { return false }
                 if !raw(record).isEmpty { return true }
             }
@@ -572,6 +648,7 @@ private final class PageBuilder {
         } else if let object = reader.object(record) {
             made = decoded(object, at: entry.offset).map(namingAgent)
         }
+        if !detail { made.removeAll { $0.kind == "turn" } }
         rawItems[record] = made
         return made
     }

@@ -56,6 +56,8 @@ longer apply, and re-running `check.py`.
   `ZMX_MANAGED_CLAIM` wins over it. With `ZMX_MANAGED_SCREEN_ONLY` the replay on attach skips the
   scrollback but keeps the `ESC[2J ESC[H ESC[0m` boundary in front of the visible screen. A client
   without them behaves as before, and an older zmx ignores both, since it reads only the claim bit.
+- `0008-screen-vt.patch` adds `zmx screen NAME --vt`: the active screen with its SGR styles, one line per row,
+  and a 7th header field `1` that marks a styled reply. The canvas reads prompts from it; an older zmx answers six fields.
 - `ghostty/0001-formatter-unstyled-blanks.patch` fixes the snapshot a re-attach replays. The formatter
   wrote cells a program skipped with a cursor move as spaces under the previous cell's style, so a gap
   after a colored run came back painted; a skipped cell now closes the style first. Spaces the program

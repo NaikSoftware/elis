@@ -6,8 +6,12 @@ import SwiftUI
 struct AssistantMarkdown: View {
     let text: String
     var directory = AssistantDirectory([])
+    /// Blocks parsed ahead, off the main actor; nil parses `text` in the body.
+    var parsed: [Block]?
+    /// The text scale the agent canvas draws at; the assistant panel keeps 1.
+    var scale = 1.0
 
-    struct Block: Identifiable {
+    struct Block: Identifiable, Sendable {
         enum Kind: Equatable { case paragraph, header, code, item(String) }
         let id: Int
         let kind: Kind
@@ -17,7 +21,7 @@ struct AssistantMarkdown: View {
     }
 
     var body: some View {
-        let blocks = Self.blocks(text, in: directory)
+        let blocks = parsed ?? Self.blocks(text, in: directory)
         VStack(alignment: .leading, spacing: 0) {
             ForEach(blocks) { block in
                 view(block)
@@ -39,7 +43,7 @@ struct AssistantMarkdown: View {
     }
 
     @ViewBuilder private func view(_ block: Block) -> some View {
-        let content = Self.text(block.content)
+        let content = Self.text(scale == 1 ? block.content : Self.scaled(block.content, by: scale))
         switch block.kind {
         case .paragraph:
             line(content)
@@ -47,21 +51,30 @@ struct AssistantMarkdown: View {
             line(content.fontWeight(.semibold))
         case .code:
             Text(block.content)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.system(size: 12 * scale, design: .monospaced))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 6))
         case .item(let marker):
             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text(verbatim: marker).font(.system(size: 13)).frame(width: 18, alignment: .leading)
+                Text(verbatim: marker).font(.system(size: 13 * scale)).frame(width: 18 * scale, alignment: .leading)
                 line(content)
             }
         }
     }
 
+    /// scaled re-sizes the inline code runs, which carry their own font from the parse.
+    private static func scaled(_ content: AttributedString, by scale: Double) -> AttributedString {
+        var content = content
+        for run in content.runs where run.inlinePresentationIntent?.contains(.code) == true {
+            content[run.range].swiftUI.font = .system(size: 12 * scale, design: .monospaced)
+        }
+        return content
+    }
+
     private func line(_ text: Text) -> some View {
-        text.font(.system(size: 13))
+        text.font(.system(size: 13 * scale))
             .mentionChips()
             .lineSpacing(4)
             .fixedSize(horizontal: false, vertical: true)
@@ -87,7 +100,7 @@ struct AssistantMarkdown: View {
 
     /// mentioning swaps the sessions plain text names for their tags, after parsing, so code and link
     /// destinations keep their ids verbatim; a link's visible text keeps them too, since a tag inside a link reads as one.
-    static func mentioning(_ parsed: AttributedString, in directory: AssistantDirectory) -> AttributedString {
+    nonisolated static func mentioning(_ parsed: AttributedString, in directory: AssistantDirectory) -> AttributedString {
         var result = AttributedString()
         for run in parsed.runs {
             let piece = AttributedString(parsed[run.range])
@@ -123,7 +136,7 @@ struct AssistantMarkdown: View {
         return Text("\(chipPad)\(tag.customAttribute(MentionChip()))\(chipPad)")
     }
 
-    static func blocks(_ source: String, in directory: AssistantDirectory = AssistantDirectory([])) -> [Block] {
+    nonisolated static func blocks(_ source: String, in directory: AssistantDirectory = AssistantDirectory([])) -> [Block] {
         guard var parsed = try? AttributedString(markdown: source, options: .init(interpretedSyntax: .full)) else {
             return [Block(id: 0, kind: .paragraph, list: nil, content: mentioning(AttributedString(source), in: directory))]
         }
@@ -150,7 +163,7 @@ struct AssistantMarkdown: View {
         return blocks
     }
 
-    private static func block(id: Int, intent: PresentationIntent?, content: AttributedString) -> Block {
+    nonisolated private static func block(id: Int, intent: PresentationIntent?, content: AttributedString) -> Block {
         let components = intent?.components ?? []
         var trimmed = content
         while trimmed.characters.last?.isNewline == true { trimmed.characters.removeLast() }

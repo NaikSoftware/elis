@@ -414,6 +414,18 @@ extension elisApp {
                 }
                 .keyboardShortcut(shortcut(for: .toggleOverlay))
                 .disabled(!PaletteCommand.toggleOverlay.isEnabled(in: context))
+                let canvasShown = overlaySession?.canvas != nil
+                Button { actions.toggleCanvas() } label: {
+                    Label(canvasShown ? "Show Terminal" : "Show Agent Canvas", systemImage: InterfaceElement.canvasToggle.symbolName!)
+                }
+                .keyboardShortcut(shortcut(for: .toggleCanvas))
+                .disabled(!PaletteCommand.toggleCanvas.isEnabled(in: context))
+                Button { actions.stepCanvasLevel(-1) } label: { Label("Canvas: Less Detail", systemImage: "minus.magnifyingglass") }
+                    .keyboardShortcut(shortcut(for: .canvasLevelUp))
+                    .disabled(!PaletteCommand.canvasLevelUp.isEnabled(in: context))
+                Button { actions.stepCanvasLevel(1) } label: { Label("Canvas: More Detail", systemImage: "plus.magnifyingglass") }
+                    .keyboardShortcut(shortcut(for: .canvasLevelDown))
+                    .disabled(!PaletteCommand.canvasLevelDown.isEnabled(in: context))
                 // search the focused terminal's scrollback. data-driven shortcut (⌘F default), no hardcoded
                 // literal; the bar's open/close toggle lives in onSearchStart.
                 Button { actions.toggleSearch() } label: { Label("Find…", systemImage: "magnifyingglass") }

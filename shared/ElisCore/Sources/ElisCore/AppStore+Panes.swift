@@ -167,6 +167,7 @@ extension AppStore {
 
         (session.paneActivity[.left], session.paneActivity[.right]) = (session.paneActivity[.right], session.paneActivity[.left])
         (session.paneAgentCwd[.left], session.paneAgentCwd[.right]) = (session.paneAgentCwd[.right], session.paneAgentCwd[.left])
+        (session.paneAgents[.left], session.paneAgents[.right]) = (session.paneAgents[.right], session.paneAgents[.left])
         moveTerminalProgress(of: session) { [.left: .right, .right: .left][$0] ?? $0 }
         var indicator = session.agentIndicator
         if indicator.status == .idle {
@@ -260,6 +261,7 @@ extension AppStore {
         session.initialSplitCwd = nil
         dropPaneBackground(.right, of: session)
         session.splitPaneIdentity = nil
+        dropCanvasIfPaneGone(session)
         // the right pane is gone: drop its persisted pin, captured/creation commands, and armed payloads so a
         // fresh split is a plain shell. `restore.capture` can fill the capture slot mid-run, so it matters too.
         session.splitRestoreCommand = nil
@@ -328,6 +330,7 @@ extension AppStore {
         (session.paneBackgrounds.left, session.paneBackgrounds.right) = (session.paneBackgrounds.right, nil)
         session.paneIdentity = session.splitPaneIdentity ?? UUID()
         session.splitPaneIdentity = nil
+        dropCanvasIfPaneGone(session)
         let wasShown = session.isSplit
         session.isSplit = false
         session.hasSplit = false
@@ -376,6 +379,7 @@ extension AppStore {
         // `.left`-role keystroke-clear agree instead of contradicting. `.scratch` is untouched.
         session.paneActivity[.left] = session.paneActivity.removeValue(forKey: .right)
         session.paneAgentCwd[.left] = session.paneAgentCwd.removeValue(forKey: .right)
+        session.paneAgents[.left] = session.paneAgents.removeValue(forKey: .right)
         moveTerminalProgress(of: session) { $0 == .left ? nil : ($0 == .right ? .left : $0) }
         if session.agentIndicator.status != .idle, session.remotePresentation?.statusOwnerUnknown != true {
             switch session.agentIndicator.statusPane ?? .left {

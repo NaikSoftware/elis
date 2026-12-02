@@ -85,15 +85,15 @@ final class ClaudeTranscriptIndex {
 
     func resultIndex(forToolUse id: String) -> Int? { results[id] }
 
-    /// The record indices from the root to the leaf, the last non-sidechain record with a uuid.
+    /// The record indices from the root to the leaf, the last kept record with a uuid.
     func activeChain() -> [Int] {
         if let cache = chainCache, cache.count == records.count { return cache.chain }
         var chain: [Int] = []
         var visited = Set<Int>()
-        var next = records.lastIndex { $0.uuid != nil && !$0.sidechain }
+        var next = records.lastIndex { $0.uuid != nil && (!$0.sidechain || keepsSidechains) }
         while let index = next, visited.insert(index).inserted {
             let record = records[index]
-            if !record.sidechain { chain.append(index) }
+            if !record.sidechain || keepsSidechains { chain.append(index) }
             next = (record.parent ?? record.logicalParent).flatMap { byUUID[$0] }
         }
         chain.reverse()
@@ -108,7 +108,7 @@ final class ClaudeTranscriptIndex {
         let chain = activeChain()
         let messages = Set(chain.compactMap { records[$0].messageID })
         var active = Set(chain)
-        for (index, record) in records.enumerated() where !record.sidechain && record.messageID.map(messages.contains) == true {
+        for (index, record) in records.enumerated() where (!record.sidechain || keepsSidechains) && record.messageID.map(messages.contains) == true {
             active.insert(index)
         }
         for (id, call) in toolUses where active.contains(call) {
@@ -201,6 +201,15 @@ final class ClaudeTranscriptIndex {
         case "pr-link":
             meta.pr = ControlTranscriptPR(prNumber: object["prNumber"] as? Int, prRepository: object["prRepository"] as? String,
                                           prUrl: object["prUrl"] as? String)
+        case "cost-state":
+            var cost = ControlTranscriptCost()
+            cost.totalCostUSD = (object["totalCostUSD"] as? NSNumber)?.doubleValue
+            cost.totalDuration = (object["totalDuration"] as? NSNumber)?.intValue
+            cost.totalAPIDuration = (object["totalAPIDuration"] as? NSNumber)?.intValue
+            cost.totalToolDuration = (object["totalToolDuration"] as? NSNumber)?.intValue
+            cost.totalLinesAdded = (object["totalLinesAdded"] as? NSNumber)?.intValue
+            cost.totalLinesRemoved = (object["totalLinesRemoved"] as? NSNumber)?.intValue
+            meta.cost = cost
         case "queue-operation": foldQueue(object)
         case "attachment" where !sidechain:
             let attachment = object["attachment"] as? [String: Any]
@@ -285,6 +294,7 @@ final class ClaudeTranscriptIndex {
 
     private func foldAgentResult(_ id: String, block: [String: Any], object: [String: Any]) {
         let result = object["toolUseResult"] as? [String: Any]
+        agents[id]?.wire.agentId = result?["agentId"] as? String
         guard ["async_launched", "teammate_spawned"].contains(result?["status"] as? String) else {
             agents[id]?.ended = (block["is_error"] as? Bool == true ? "failed" : "done", object["timestamp"] as? String)
             return

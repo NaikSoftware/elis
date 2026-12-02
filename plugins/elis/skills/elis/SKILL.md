@@ -6,9 +6,9 @@ description: >
   read exit status; show HTML pages, URLs or dev servers in an overlay or page row;
   post a HUD/caption/notification; read CI/PR status; message panes or other sessions, reply to Elis;
   show a picker, question or input dialog; show images/markdown/code; type
-  into or restart a pane by id, copy its selection, set the clipboard, search scrollback; manage windows, fonts,
-  theme; reload or edit the keymap, event hooks and elis-scoped ghostty config; run a custom command; read
-  a closed window's screen; read a pane's Claude chat; subscribe to events;
+  into or restart a pane by id, copy its selection, search scrollback; manage windows, fonts,
+  theme; reload or edit the keymap, hooks and elis ghostty config; run a custom command;
+  read a pane's Claude chat; switch a session between terminal and agent canvas; subscribe to events;
   wait on agent status; pair the phone, show pages on it.
   Covers window/workspace/session addressing, session links, ELIS_* variables,
   another Mac's sessions/windows, elis-server hosts, cookbook recipes, versions/upgrades, diagnosing
@@ -23,7 +23,8 @@ when_to_use: >
   show this on my phone, show a page where I am, show the dev server on my phone,
   message other sessions through Elis, reply to Elis, ask the Elis assistant,
   show progress on the session row,
-  keep the computer awake (or let it sleep) while agents work,
+  keep the computer awake (or let it sleep) while agents work, set the clipboard, read a closed window's screen,
+  show the agent canvas or the terminal again,
   the keymap editor will not open.
 allowed-tools: Bash(elisctl *)
 ---
@@ -471,6 +472,13 @@ omitted when expanded).
 - `session transcript [--after N | --before N] [--json]`: read a session's Claude or agy conversation as items (prompts,
   replies, tool calls with results), from Claude Code's transcript rather than the screen, so completed replies
   survive scrolling and redraws; page with the printed `next`. reference.md has the fields and the cursor rules.
+  `--agent ID` pages one subagent's conversation (`agentId` in `meta.agents`); `--detail` adds per-turn `turn` items.
+- `session file PATH [--max-bytes N] [--json]`: read a file the session's Claude transcript mentions (a screenshot, a
+  log) on the host running it: a text head, or an image in base64 with `--json`. reference.md has the scope and errors.
+- `session view [terminal|canvas|toggle] [--level overview|detail]` (Mac only): show the agent canvas, a native view of
+  the Claude Code conversation, in place of the agent pane's terminal, or the terminal again; `toggle` is the default.
+  Read it back as the session's `canvas` in `tree`. It is this Mac's view: from inside a remote pane it reaches the
+  host running the pane, not the Mac you look at. reference.md has the refusals.
 - `session upload --name NAME --size BYTES [--target]`: write exactly BYTES from stdin into a file the session's host
   reserves under its state directory's `uploads/<session id>/` and print `upload.path` (what the phone's Chat attach
   uses; a remote row answers `host` and `session`). reference.md has the errors.

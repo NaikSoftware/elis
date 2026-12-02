@@ -164,7 +164,7 @@ static const char *usage = R"(usage: elisctl <command> [args] [--target T] [--so
   restore clear                         forget every captured command
   session restore <command> | --none | --clear [--pane left|right]   pin what this pane re-runs (rerun mode)
 
-Not in elis (the app answers "<cmd> is not supported on this platform"): zmx, session restart/lead/background,
+Not in elis (the app answers "<cmd> is not supported on this platform"): zmx, session restart/lead/background/file,
 surface cursor, config reload, quick terminal, scratch terminal; pages and browser without Qt WebEngine.
 )";
 
