@@ -672,7 +672,8 @@ extension PaneCanvasModel {
         switches = feed.switches
         if switched {
             (lastGrid, lastDialog, limit, statusLine) = (nil, false, nil, nil)
-            lanes = []
+            // a pin's block is gone with the old transcript, and the block was its only remove control
+            (lanes, pins, expanded, measured) = ([], [], [], [:])
         }
         ledger.feed(pending: feed.state.pending, switched: switched, blocked: blocked)
         refreshPrompt(rebuilds: false)

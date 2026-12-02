@@ -84,9 +84,9 @@ final class CanvasPromptModelTests: XCTestCase {
         session.runningAgent = .claude
         session.canvas = SessionCanvas(pane: session.paneIdentity)
         let model = PaneCanvasModel(sessionID: session.id, paneIdentity: session.paneIdentity, remote: false) { [unowned self] request in
-            // only the first page resets, as the host's tail pages do not
+            // only a page of another transcript resets, as the host's tail pages do not
             var page = feedPage
-            if request.args?.transcript != nil { page.result?.reset = nil }
+            if request.args?.transcript == page.result?.transcript { page.result?.reset = nil }
             return page
         }
         (model.store, model.screen, model.typing) = (store, pane, pane)
@@ -226,6 +226,27 @@ final class CanvasPromptModelTests: XCTestCase {
         XCTAssertNotNil(model.limit)
         _ = await model.pollScreen(now: now.addingTimeInterval(5))
         XCTAssertNil(model.limit)
+    }
+
+    func testANewTranscriptDropsThePinsAndLanes() async throws {
+        let model = try model()
+        feedPage = CanvasWindowFixture.page(CanvasWindowFixture.conversation(turns: 1))
+        try await feed(model, "the first page") { !model.feed.state.items.isEmpty }
+        model.rebuild(level: .detail)
+        let block = try XCTUnwrap(model.model.blocks.first?.id)
+        model.pin(block)
+        model.expandLane("agent")
+        XCTAssertEqual(model.pins.map(\.id), [block])
+
+        let switches = model.feed.switches
+        var next = CanvasWindowFixture.page([CanvasWindowFixture.item("user", 100, text: "after clear")])
+        next.result?.transcript = "t2"
+        feedPage = next
+        try await feed(model, "the new transcript") { model.feed.switches > switches }
+        model.rebuild(level: .detail)
+
+        XCTAssertTrue(model.pins.isEmpty)
+        XCTAssertTrue(model.lanes.isEmpty)
     }
 
     func testAnOptionClickWritesThePhonesKeys() async throws {
