@@ -36,3 +36,12 @@ commands from the composer, and a sent prompt shown at once, also while Claude i
 
 Block styling of the local prompt, the menu's look (reuse an existing app popover or list style if one fits), and how
 long a `sending` block may wait before it shows a failure.
+
+## Decision 4 (owner, 2026-12-02): the canvas opens by itself, no setting
+
+- When an agent with a canvas (`SessionLauncher.hasCanvas`) starts in a pane of a session that shows no canvas, the
+  session switches to the canvas on that pane, at `detail`. Local and remote rows alike. The owner declined a setting.
+- When the agent ends, the canvas drops as today, so the pane shows its terminal again.
+- A manual switch to the terminal while the agent runs holds for that run: the session stays in the terminal until the
+  next agent start. This flag is runtime-only, never saved.
+- A restored canvas keeps its saved state; the rule acts only on an agent start.

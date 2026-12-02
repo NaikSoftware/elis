@@ -128,3 +128,21 @@ tool by the part after the last `__`, then `and N other call(s)`) and `CanvasPil
   "pile always open" rule (CanvasLayout.swift ~153, CanvasBlockViews.swift ~38) goes.
 - [ ] ElisCore tests pass; the app builds into `build/DerivedData-impl`.
 - [ ] Commit `feat(mac): canvas tool piles fold into one row, as on the phone`.
+
+### Task 5: The canvas opens when Claude starts
+
+Spec: decision 4 of `docs/superpowers/specs/2026-12-02-agent-canvas-owner-round-3-design.md`. No setting.
+
+**Files:** `shared/ElisCore/Sources/ElisCore/AppStore+Agent.swift` (the agent settle and the remote report path),
+`Canvas/Session+View.swift` or `Canvas/AppStore+View.swift` (the runtime opt-out), tests. `Session.swift` gains at most
+one stored property.
+
+**Interfaces:** Produces a runtime per-session opt-out, set by a switch to the terminal while the agent runs and
+cleared when the agent ends; the settle opens the canvas on an agent start unless it is set.
+
+- [ ] Write failing tests (ElisCore): `aClaudeStartOpensTheCanvas`, `aManualTerminalSwitchHoldsUntilTheNextStart`,
+  `aRemoteAgentReportOpensTheCanvas`, `aRestoredCanvasIsNotChangedByAStart`, `anAgentWithoutACanvasOpensNothing`,
+  `theAgentEndingShowsTheTerminal`.
+- [ ] Implement in the shared settle seam so local samples and remote reports take the same path.
+- [ ] ElisCore tests pass; the app builds into `build/DerivedData-impl`.
+- [ ] Commit `feat(mac): the canvas opens when Claude starts`.
