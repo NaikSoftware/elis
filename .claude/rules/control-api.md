@@ -1737,8 +1737,10 @@ the design.
   Accepted gap (owner, 2026-11-30): an agent in a remote pane that runs `elisctl session view` reaches its origin;
   elis-server refuses it as Mac view state (`ServerCommandPolicyTests`). A remote window keeps it in
   `RemoteWindowViewState.SessionView.canvas`, by identity; an undecodable level drops the canvas, not the view state.
-- `applyRemoteAgent` takes the origin's pane ROLE as the local one (its `shortcut:` comment): after a swap on one side
-  an attached row's canvas lands on the other pane until `PresentationAgent` carries the pane identity.
+- Accepted remote gaps (owner, 2026-12-02); carrying the pane identity in `PresentationAgent` is the follow-up:
+  - A remote agent start opens the canvas only from the origin's focused agent.
+  - `applyRemoteAgent` takes the origin's pane ROLE, so after a swap an attached row's canvas can land on the other pane.
+  - An older origin without `panes` keeps the canvas by its focused agent only.
 - The tree's `canvas` is `{pane, level, zoom?}` from `canvasNode`; `zoom` is the app-wide `HtmlZoom` factor, omitted
   at 1. ⌘+/⌘−/⌘0 step it while `canvasOwnsKeys` and focus is on no terminal (`AppActions.resizeFont`), and `font.*`
   on a canvased pane does too, as under a page.

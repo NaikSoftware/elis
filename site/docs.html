@@ -794,6 +794,9 @@ elisctl dashboard --mru --font-size 11    # a fixed cell font size; --auto-size 
 <li>A session attached from another Mac and an elis-server session show the canvas too. The conversation and its files are read on the host that runs Claude.</li>
 <li>Whether a session shows the canvas is this Mac's choice, and only for this Mac. Switch on the Mac you look at: an <code>elisctl session view</code> run inside a remote pane reaches the host running that pane, not your Mac, and elis-server refuses it.</li>
 <li>On a pane another Mac leads, the composer and the buttons stay disabled until you take the lead (<a href="#remote-sessions-lead">Who leads a pane</a>).</li>
+<li>On a remote session, the canvas opens by itself only for the agent in the pane focused on the Mac that runs it.</li>
+<li>After you swap the panes of an attached session, its canvas can show on the other pane.</li>
+<li>With an older Elis on the other Mac, the canvas follows only the agent in that Mac's focused pane.</li>
 </ul>
 <h3 id="agent-canvas-script">From a script</h3>
 <pre class="bash"><code>elisctl session view canvas --level overview --target &quot;$ID&quot;
