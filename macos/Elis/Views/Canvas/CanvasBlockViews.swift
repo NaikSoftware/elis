@@ -208,6 +208,15 @@ struct CanvasBlockView: View {
                     .foregroundStyle(local == .failed ? CanvasPalette.failure : tint)
                     .opacity(local == .failed ? 1 : 0.7)
                     .accessibilityIdentifier("canvas-local-\(local.rawValue)")
+                if local == .failed {
+                    Button { model.dismissLocalPrompt(block.id) } label: {
+                        Image(systemName: "xmark").canvasFont(9, weight: .semibold).opacity(0.6)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Dismiss")
+                    .accessibilityLabel("dismiss")
+                    .accessibilityIdentifier("canvas-local-dismiss")
+                }
             }
             if let time = block.time {
                 Text(time, format: .dateTime.hour().minute()).canvasFont(10).opacity(0.5)

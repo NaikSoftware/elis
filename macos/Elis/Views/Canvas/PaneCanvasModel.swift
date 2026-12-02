@@ -401,6 +401,11 @@ enum CanvasPrompt: Equatable {
         }
     }
 
+    func dismissLocalPrompt(_ blockID: String) {
+        localPrompts.dismiss(block: blockID)
+        rebuild(level: level, animates: false)
+    }
+
     /// A paste that never sent changes nothing in the feed, so the timeout rebuilds on its own.
     private func scheduleLocalExpiry() {
         localExpiry?.cancel()

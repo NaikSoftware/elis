@@ -90,6 +90,9 @@ struct CanvasLocalPromptsTests {
         var command = ControlTranscriptItem(kind: "command", uuid: "c", at: 10)
         (command.name, command.args) = ("review", "the diff")
         #expect(CanvasLocalPrompt.reconcile([local("/review the diff")], items: [command], queued: nil, now: Self.base).isEmpty)
+        var shell = ControlTranscriptItem(kind: "bash", uuid: "b", at: 12)
+        shell.text = "git status"
+        #expect(CanvasLocalPrompt.reconcile([local("!git status")], items: [shell], queued: nil, now: Self.base).isEmpty)
         var clipped = prompt("a very long", at: 11)
         clipped.clipped = true
         #expect(CanvasLocalPrompt.reconcile([local("a very long prompt")], items: [clipped], queued: nil, now: Self.base).isEmpty)
@@ -103,6 +106,14 @@ struct CanvasLocalPromptsTests {
         _ = prompts.append("two", now: Self.base.addingTimeInterval(40))
         #expect(prompts.prompts.map(\.text) == ["two"])
         #expect(prompts.expiry == Self.base.addingTimeInterval(70))
+    }
+
+    @Test func aDismissedBlockRemovesItsPrompt() {
+        var prompts = CanvasLocalPrompts()
+        let id = prompts.append("one", now: Self.base)
+        _ = prompts.append("two", now: Self.base)
+        prompts.dismiss(block: "local-" + id)
+        #expect(prompts.prompts.map(\.text) == ["two"])
     }
 
     @Test func localPromptsFollowTheLeadTailWithoutATurn() {

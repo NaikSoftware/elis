@@ -45,11 +45,12 @@ public struct CanvasLocalPrompt: Equatable, Sendable {
         return kept
     }
 
-    /// What the user typed for a prompt item; a slash command arrives as its own item.
+    /// What the user typed for a prompt item; a slash command and a `!` shell command arrive as their own items.
     private static func typed(_ item: ControlTranscriptItem) -> String? {
         switch item.kind {
         case "user": item.text
         case "command": "/" + [item.name, item.args].compactMap { $0 }.joined(separator: " ")
+        case "bash": item.text.map { "!" + $0 }
         default: nil
         }
     }
@@ -77,6 +78,9 @@ public struct CanvasLocalPrompts: Equatable, Sendable {
     }
 
     public mutating func remove(_ id: String) { prompts.removeAll { $0.id == id } }
+
+    /// Removes the prompt `append(to:)` drew as `blockID`.
+    public mutating func dismiss(block blockID: String) { prompts.removeAll { "local-" + $0.id == blockID } }
 
     /// Folds the lead feed in; `items` sorted by `at` as `CanvasFeedState` keeps them, and a new `held` counts all as new.
     public mutating func update(held: String?, items: [ControlTranscriptItem], queued: [String]?, now: Date) {
