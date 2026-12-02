@@ -135,31 +135,30 @@ final class WindowContentViewTitlebarTests: XCTestCase {
         store.sidebarVisible = false
         let session = try XCTUnwrap(store.addSession(toWorkspace: workspace, cwd: "/repo", name: "build"))
         let scale = Int(window.backingScaleFactor)
-        // the canvas button narrows the title; this test measures the title alone
         let titleStart = 110 * scale
         let titleEnd = (640 - 225) * scale
-        let plain = try renderTitlebar(mode: .compact, width: 640, hidden: [.canvasToggle, .recentSessions])
-        let plainHidden = try renderTitlebar(mode: .compact, width: 640, hidden: [.canvasToggle, .recentSessions, .workspaceName])
+        let plain = try renderTitlebar(mode: .compact, width: 640, hidden: [.recentSessions])
+        let plainHidden = try renderTitlebar(mode: .compact, width: 640, hidden: [.recentSessions, .workspaceName])
         XCTAssertGreaterThan(differentPixels(plain, plainHidden, from: titleStart, to: titleEnd), 20)
         XCTAssertEqual(differentPixels(plain, plainHidden, from: titleEnd, to: 640 * scale), 0)
 
-        let shown = try renderTitlebar(mode: .compact, width: 640, hidden: [.canvasToggle])
-        let pillHidden = try renderTitlebar(mode: .compact, width: 640, hidden: [.canvasToggle, .workspaceName])
+        let shown = try renderTitlebar(mode: .compact, width: 640)
+        let pillHidden = try renderTitlebar(mode: .compact, width: 640, hidden: [.workspaceName])
         XCTAssertEqual(differentPixels(shown, pillHidden, from: 0, to: 640 * scale), 0, "the pill always shows the workspace")
 
         store.renameWorkspace(workspace, to: "frontend")
-        let renamed = try renderTitlebar(mode: .compact, width: 640, hidden: [.canvasToggle])
+        let renamed = try renderTitlebar(mode: .compact, width: 640)
         XCTAssertGreaterThan(differentPixels(shown, renamed, from: titleStart, to: titleEnd), 20)
 
         let other = store.addWorkspace(name: "ops", revealNewWorkspace: false)
         store.moveSession(session.id, toWorkspace: other.id)
         XCTAssertEqual(store.activeSession?.id, session.id)
-        let moved = try renderTitlebar(mode: .compact, width: 640, hidden: [.canvasToggle])
+        let moved = try renderTitlebar(mode: .compact, width: 640)
         XCTAssertGreaterThan(differentPixels(renamed, moved, from: titleStart, to: titleEnd), 20)
 
         store.selectSession(nil)
-        let noSession = try renderTitlebar(mode: .compact, width: 640, hidden: [.canvasToggle])
-        let noSessionHidden = try renderTitlebar(mode: .compact, width: 640, hidden: [.canvasToggle, .workspaceName])
+        let noSession = try renderTitlebar(mode: .compact, width: 640)
+        let noSessionHidden = try renderTitlebar(mode: .compact, width: 640, hidden: [.workspaceName])
         XCTAssertEqual(differentPixels(noSession, noSessionHidden, from: titleStart, to: titleEnd), 0)
         attach(moved, name: "workspace-compact-640")
     }
