@@ -27,7 +27,7 @@ public struct CanvasLocalPrompt: Equatable, Sendable {
         var kept: [CanvasLocalPrompt] = []
         for var prompt in local {
             let key = ScreenGrid.norm(prompt.text)
-            if let found = candidates.firstIndex(where: { $0.key == key || ($0.clipped && key.hasPrefix($0.key)) }) {
+            if let found = candidates.firstIndex(where: { $0.key == key || ($0.clipped && !$0.key.isEmpty && key.hasPrefix($0.key)) }) {
                 candidates.remove(at: found)
                 continue
             }

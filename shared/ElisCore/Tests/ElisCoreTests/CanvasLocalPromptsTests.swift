@@ -116,6 +116,12 @@ struct CanvasLocalPromptsTests {
         #expect(prompts.prompts.map(\.text) == ["two"])
     }
 
+    @Test func anEmptyClippedItemConfirmsNothing() {
+        var clipped = prompt("", at: 11)
+        clipped.clipped = true
+        #expect(CanvasLocalPrompt.reconcile([local("anything")], items: [clipped], queued: nil, now: Self.base).count == 1)
+    }
+
     @Test func localPromptsFollowTheLeadTailWithoutATurn() {
         var model = CanvasModel()
         model.blocks = [CanvasBlock(id: "p", kind: .prompt, turn: 1, lane: .lead, at: 40),
