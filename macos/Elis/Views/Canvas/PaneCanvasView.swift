@@ -23,8 +23,8 @@ struct PaneCanvasView: View {
             if session.canvas?.awaitingAgent != false {
                 empty("waiting for the agent")
             } else {
-                // a fresh Claude writes no transcript until its first message, which the composer below sends
-                if model.feed.state.items.isEmpty {
+                // a fresh Claude writes no transcript until its first message; that message's local block still shows
+                if model.model.blocks.isEmpty {
                     empty("no messages yet")
                 } else {
                     HStack(spacing: 0) {
