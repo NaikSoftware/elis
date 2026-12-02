@@ -853,7 +853,8 @@ final class SettingsModel {
     }
 
     private func applyHtmlOverlayZoom() {
-        HtmlOverlayRegistry.shared.setZoom(settings.effectiveHtmlOverlayZoom)    }
+        HtmlOverlayRegistry.shared.setZoom(settings.effectiveHtmlOverlayZoom)
+    }
 
     private func applyAutoHideSidebarInactiveWindows() {
         GhosttyApp.shared.setAutoHideSidebarInactiveWindows(settings.autoHideSidebarInactiveWindows ?? false)
