@@ -249,6 +249,29 @@ final class CanvasPromptModelTests: XCTestCase {
         XCTAssertTrue(model.lanes.isEmpty)
     }
 
+    func testOnlyANotFoundReadMarksAFileMissingAndOnlyItIsKept() async throws {
+        let model = try model(onScreen: false)
+        let previous = CanvasRegistry.shared.perform
+        defer { CanvasRegistry.shared.perform = previous }
+        var reads = 0
+        var error = SessionFile.notFound
+        CanvasRegistry.shared.perform = { _ in
+            reads += 1
+            return ControlResponse(ok: false, error: error)
+        }
+
+        let gone = await model.preview(for: "/tmp/gone")
+        XCTAssertTrue(gone.isMissing)
+        _ = await model.preview(for: "/tmp/gone")
+        XCTAssertEqual(reads, 1)
+
+        error = "mini did not answer"
+        guard case .failed(let reason) = await model.preview(for: "/tmp/elsewhere") else { return XCTFail("not a failed read") }
+        XCTAssertEqual(reason, error)
+        _ = await model.preview(for: "/tmp/elsewhere")
+        XCTAssertEqual(reads, 3)
+    }
+
     func testAnOptionClickWritesThePhonesKeys() async throws {
         let labels = ["Yes": "1", "Yes, and always allow access to /tmp from this project": "2", "Yes, and switch to auto mode": "3", "No": "4"]
         for (label, digit) in labels {

@@ -23,6 +23,8 @@ public struct ControlFileRead: Codable, Sendable, Equatable {
 public enum SessionFile {
     public static let textCap = 2 << 20
     public static let imageCap = 8 << 20
+    /// The one answer that says the file is gone; any other error says nothing about the file.
+    public static let notFound = "file not found"
 
     /// read previews the file at `path`, which is absolute and already scope-checked: a sniffed image whole, or text
     /// clipped to `maxBytes` on a character boundary. Bytes with a NUL or invalid UTF-8 answer no text.
@@ -62,6 +64,6 @@ public enum SessionFile {
     }
 
     private static func failure(_ path: String) -> ControlResponse {
-        ControlResponse(ok: false, error: FileManager.default.fileExists(atPath: path) ? "file is not readable" : "file not found")
+        ControlResponse(ok: false, error: FileManager.default.fileExists(atPath: path) ? "file is not readable" : notFound)
     }
 }

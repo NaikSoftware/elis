@@ -8,6 +8,8 @@ enum CanvasFilePreview: @unchecked Sendable {
     case image(NSImage, bytes: Int)
     case text(String, patch: [ControlTranscriptHunk]?)
     case missing
+    /// The read failed for another reason (the host, the scope, the file's mode); the card shows it.
+    case failed(String)
 
     var isMissing: Bool {
         if case .missing = self { return true }
@@ -71,14 +73,19 @@ extension PaneCanvasModel {
         args.path = path
         let request = ControlRequest(cmd: .sessionFile, target: sessionID.uuidString, args: args)
         let task = Task { @MainActor in
-            guard let file = await CanvasRegistry.shared.perform(request).result?.file else { return CanvasPreviewRead(preview: .missing) }
+            let response = await CanvasRegistry.shared.perform(request)
+            guard let file = response.result?.file else {
+                let error = response.error ?? "no answer"
+                return CanvasPreviewRead(preview: error == SessionFile.notFound ? .missing : .failed(error))
+            }
             let preview = await Task.detached(priority: .utility) { Self.decode(file) }.value
             return CanvasPreviewRead(preview: preview, path: file.path)
         }
         previews.loading[path] = task
         let read = await task.value
         previews.loading[path] = nil
-        previews.insert(read, for: path)
+        // a failed read may succeed on the next try, so only an answer about the file is kept
+        if case .failed = read.preview {} else { previews.insert(read, for: path) }
         return read
     }
 
@@ -196,6 +203,13 @@ struct CanvasFileCard: View {
             } else {
                 code(head.split(separator: "\n", omittingEmptySubsequences: false).map(String.init))
             }
+        case .failed(let reason):
+            Text(verbatim: reason)
+                .canvasFont(9)
+                .foregroundStyle(.secondary)
+                .padding(5)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(Color.secondary.opacity(0.08))
         case .missing, nil:
             Color.secondary.opacity(0.08)
         }
