@@ -114,6 +114,7 @@ enum CanvasPrompt: Equatable {
     @ObservationIgnored private var lastDialog = false
     @ObservationIgnored private var switches = 0
     @ObservationIgnored private var screenLoop: Task<Void, Never>?
+    @ObservationIgnored private var screenPolled = Date.distantPast
     @ObservationIgnored private var answerTask: Task<Void, Never>?
     /// The call `promptReason` is about.
     @ObservationIgnored private var reasonCall: String?
@@ -635,11 +636,14 @@ extension PaneCanvasModel {
         }
     }
 
-    /// One read while a call is pending or the last grid held a dialog; the gate reads for itself while it runs.
-    private func pollScreen() async -> Duration {
+    /// One read while a call is pending or the last grid held a dialog, else every 5 s (15 s remote) so the status
+    /// rows and the limit banner stay current; the gate reads for itself while it runs.
+    func pollScreen(now: Date = Date()) async -> Duration {
         let wait: Duration = remote ? .seconds(2) : .milliseconds(700)
-        guard replay == nil, !answering, !sending, !feed.state.pending.isEmpty || lastDialog,
+        let stale = now.timeIntervalSince(screenPolled) >= (remote ? 15 : 5)
+        guard replay == nil, !answering, !sending, !feed.state.pending.isEmpty || lastDialog || stale,
               let screen, let session = store?.session(withID: sessionID), let pane = role(in: session) else { return wait }
+        screenPolled = now
         let grid = await screen.grid(session: session, pane: pane)
         if !Task.isCancelled, !answering, !sending { apply(grid) }
         return wait

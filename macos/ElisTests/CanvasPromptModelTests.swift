@@ -213,6 +213,21 @@ final class CanvasPromptModelTests: XCTestCase {
         XCTAssertNil(model.limit)
     }
 
+    func testASlowScreenReadKeepsTheLimitBannerCurrent() async throws {
+        let model = try model(onScreen: false)
+        let now = Date()
+        pane.grid = try Self.capture("limit-45")
+
+        _ = await model.pollScreen(now: now)
+        XCTAssertNotNil(model.limit)
+
+        pane.grid = try Self.capture("idle-placeholder-45")
+        _ = await model.pollScreen(now: now.addingTimeInterval(1))
+        XCTAssertNotNil(model.limit)
+        _ = await model.pollScreen(now: now.addingTimeInterval(5))
+        XCTAssertNil(model.limit)
+    }
+
     func testAnOptionClickWritesThePhonesKeys() async throws {
         let labels = ["Yes": "1", "Yes, and always allow access to /tmp from this project": "2", "Yes, and switch to auto mode": "3", "No": "4"]
         for (label, digit) in labels {
