@@ -93,7 +93,7 @@ enum CanvasPromptText {
 }
 
 /// One button of a card; a field row opens its text box instead of answering.
-private struct CanvasPromptRow {
+struct CanvasPromptRow {
     var label: String
     var answer: ((String) -> PromptAnswer)?
     var field = false
@@ -101,7 +101,7 @@ private struct CanvasPromptRow {
 }
 
 /// A matched prompt's buttons; the model freezes `prompt` while an answer runs, so the rows hold still.
-private struct CanvasPromptCard: View {
+struct CanvasPromptCard: View {
     let model: PaneCanvasModel
     let match: PromptMatch
     let foreground: Color
@@ -115,7 +115,7 @@ private struct CanvasPromptCard: View {
     @State private var picked: Set<String> = []
     @State private var other = ""
 
-    private static let terminal = "answer in the terminal"
+    static let terminal = "answer in the terminal"
     private var locked: Bool { model.answering || model.sending || model.inputRefusal != nil }
 
     var body: some View {
