@@ -34,6 +34,25 @@ struct PromptGateTests {
     // swiftlint:disable:next force_try
     static let v = try! ScreenVectors.load()
 
+    /// Hands out `grids` one per read, then keeps the last.
+    private actor Frames {
+        private var grids: [ScreenGrid]
+        init(_ grids: [ScreenGrid]) { self.grids = grids }
+        func next() -> ScreenGrid? { grids.count > 1 ? grids.removeFirst() : grids.first }
+    }
+
+    @Test func aPanelDrawnAfterAnEmptyDraftFrameIsSeen() async throws {
+        let frames = Frames([try Self.grid("idle-placeholder-45"), try Self.grid("idle-placeholder-45"), try Self.grid("panel-model-45")])
+        let gate = PromptGate(timeout: .seconds(60), poll: .milliseconds(1))
+        #expect(await gate.wait(until: { ClaudeScreen.read($0).dialog }, read: { await frames.next() }))
+    }
+
+    @Test func noPanelWithinTheTimeoutIsNone() async throws {
+        let idle = try Self.grid("idle-placeholder-45")
+        let gate = PromptGate(timeout: .milliseconds(20), poll: .milliseconds(1))
+        #expect(!(await gate.wait(until: { ClaudeScreen.read($0).dialog }, read: { idle })))
+    }
+
     private static func grid(_ name: String) throws -> ScreenGrid {
         try ScreenVectors.grid(try #require(v.grids.first { $0.name == name }))
     }

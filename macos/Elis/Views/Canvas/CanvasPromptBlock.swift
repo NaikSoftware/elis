@@ -6,7 +6,6 @@ import SwiftUI
 struct CanvasPromptBlock: View {
     let model: PaneCanvasModel
     let session: Session
-    let store: AppStore
     let foreground: Color
 
     var body: some View {
@@ -48,8 +47,7 @@ struct CanvasPromptBlock: View {
     }
 
     private func showTerminal() {
-        guard case .success = store.applyView(.terminal, level: nil, pane: nil, forSession: session.id) else { return NSSound.beep() }
-        CanvasRegistry.shared.viewChanged(session)
+        if !model.showTerminal() { NSSound.beep() }
     }
 }
 

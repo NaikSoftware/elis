@@ -41,6 +41,17 @@ public struct PromptGate: Sendable {
         return result
     }
 
+    /// Reads until a grid passes `done`, for one step's timeout; false when none did.
+    public func wait(until done: @Sendable (ScreenGrid) -> Bool, read: @Sendable () async -> ScreenGrid?) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while !Task.isCancelled {
+            if let g = await read(), done(g) { return true }
+            guard ContinuousClock.now < deadline else { return false }
+            try? await Task.sleep(for: poll)
+        }
+        return false
+    }
+
     private func send(_ step: PromptStep, escape: inout ContinuousClock.Instant?,
                       read: @Sendable () async -> ScreenGrid?,
                       write: @Sendable (PromptWrite) async -> Bool,

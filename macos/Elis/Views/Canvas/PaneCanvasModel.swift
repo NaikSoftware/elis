@@ -498,13 +498,15 @@ extension PaneCanvasModel {
         let local = localPrompts.append(text, now: Date())
         rebuild(level: level)
         let command = text.hasPrefix("/") && !text.contains(where: \.isNewline)
-        let result = await PromptGate(timeout: remote ? .seconds(5) : .seconds(2))
-            .run(command ? PromptKeys.command(text) : PromptKeys.message(text), read: read, write: write, pasteSafe: { _ in true })
-        let after = await gateRead(identity, coloured: false)
-        apply(after)
-        // only an open panel moves to the terminal: `/model opus` sets the model without one
-        if result.ok, command, after.map({ ClaudeScreen.read($0).dialog }) == true,
-           CanvasSlashMenu.opensPanel(text, in: feed.state.commands ?? []) {
+        let gate = PromptGate(timeout: remote ? .seconds(5) : .seconds(2))
+        let result = await gate.run(command ? PromptKeys.command(text) : PromptKeys.message(text), read: read, write: write,
+                                    pasteSafe: { _ in true })
+        // only a panel on screen moves to the terminal: `/model opus` sets the model without one, and Enter's
+        // empty-draft frame can come before the panel is drawn
+        let panel = result.ok && command && CanvasSlashMenu.opensPanel(text, in: feed.state.commands ?? [])
+            ? await gate.wait(until: { ClaudeScreen.read($0).dialog }, read: read) : false
+        apply(await gateRead(identity, coloured: false))
+        if panel {
             // a panel may write no transcript item, and it is answered in the terminal
             localPrompts.remove(local)
             rebuild(level: level)
@@ -521,10 +523,13 @@ extension PaneCanvasModel {
         return true
     }
 
-    private func showTerminal() {
+    /// Shows the session's terminal again, as `session.view terminal` does; false when it cannot.
+    @discardableResult
+    func showTerminal() -> Bool {
         guard let store, let session = store.session(withID: sessionID),
-              case .success = store.applyView(.terminal, level: nil, pane: nil, forSession: sessionID) else { return }
+              case .success = store.applyView(.terminal, level: nil, pane: nil, forSession: sessionID) else { return false }
         CanvasRegistry.shared.viewChanged(session)
+        return true
     }
 
     private func refuse(_ note: String) -> Bool {

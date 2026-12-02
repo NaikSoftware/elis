@@ -34,7 +34,7 @@ struct PaneCanvasView: View {
                     }
                     .overlay { CanvasFlights(model: model) }
                 }
-                CanvasPromptBlock(model: model, session: session, store: store, foreground: foreground)
+                CanvasPromptBlock(model: model, session: session, foreground: foreground)
                 CanvasComposer(model: model, session: session, store: store, foreground: foreground)
                 Rectangle().fill(foreground.opacity(0.10)).frame(height: 1)
                 CanvasNowStrip(model: model, statusLine: model.statusLine, limitBanner: model.limit)
