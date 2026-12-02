@@ -952,6 +952,8 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
   The agent canvas joins them through `Session.paneCanvasVisible`: `topmostSurface` and `focusTarget` answer nil
   for a canvased pane, the deck pane's `isActive`/`deckVisible`/`onScreen` and `PaneOverlayCover` exclude it, and
   `searchTarget` answers nil under `canvasOwnsKeys`. `onScreenSurface` is deliberately not folded (Agent canvas).
+  Key ownership reads `canvasTakesKeys` instead: under the lead cover the pane's terminal keeps the keys
+  (`topmostSurface`, `focusTarget`, the deck and zoom `isActive`), so a key takes the lead as on a terminal pane.
 - An HTML page (`Session.htmlOverlay`, `PaneOverlay.html`) is a third occupant: it covers and owns input
   like a program but has no terminal surface, zoom target or exit status. `programOverlayActive` excludes
   it; `coverOverlayActive` (program or page) is occupancy and `coverOverlayVisible` the input-exclusion

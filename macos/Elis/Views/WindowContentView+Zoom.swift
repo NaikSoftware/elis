@@ -144,7 +144,7 @@ extension WindowContentView {
         case .primary:
             let canvased = session.paneCanvasVisible(.left)
             TerminalView(session: session, surfaceKeyPath: \.surface, makeSurface: makeSurface,
-                         isActive: !canvased, deckVisible: !canvased, reportsFocusChange: false)
+                         isActive: !session.canvasTakesKeys(.left), deckVisible: !canvased, reportsFocusChange: false)
                 .id("\(primarySurfaceID(session))-zoom-\(hostToken)")
                 .modifier(PaneOverlayCover(covered: canvased))
                 .overlay { zoomedCanvas(session, pane: .left) }
@@ -153,7 +153,7 @@ extension WindowContentView {
         case .split:
             let canvased = session.paneCanvasVisible(.right)
             TerminalView(session: session, surfaceKeyPath: \.splitSurface, makeSurface: makeSplitSurface,
-                         isActive: !canvased, deckVisible: !canvased, reportsFocusChange: false)
+                         isActive: !session.canvasTakesKeys(.right), deckVisible: !canvased, reportsFocusChange: false)
                 .id("\(session.id.uuidString)-zoom-split-\(hostToken)")
                 .modifier(PaneOverlayCover(covered: canvased))
                 .overlay { zoomedCanvas(session, pane: .right) }
@@ -190,7 +190,7 @@ extension WindowContentView {
         guard !pick.modalPending else { return }
         let expectedTarget = TerminalZoomTarget.session(session.id, surface)
         guard terminalZoom.target == expectedTarget else { return }
-        if let pane = surface.canvasPane, session.paneCanvasVisible(pane) {
+        if let pane = surface.canvasPane, session.canvasTakesKeys(pane) {
             CanvasRegistry.shared.focus(session)
             return
         }

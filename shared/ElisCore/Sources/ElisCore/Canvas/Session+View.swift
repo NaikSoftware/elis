@@ -17,9 +17,15 @@ extension Session {
     /// paneCanvasVisible says the canvas stands in for `pane`'s terminal now.
     public func paneCanvasVisible(_ pane: OverlayPane) -> Bool { canvasPane == pane && content == .terminal }
 
+    /// canvasTakesKeys says the canvas holds `pane`'s keys; under the lead cover the pane's terminal keeps them, so a
+    /// key takes the lead as it does on a terminal pane.
+    public func canvasTakesKeys(_ pane: OverlayPane) -> Bool {
+        paneCanvasVisible(pane) && !ZmxLeadBook.shared.covered(pane: canvas?.pane)
+    }
+
     /// canvasOwnsKeys says the canvas is what the user types into: shown on the focused pane with nothing over it.
     public var canvasOwnsKeys: Bool {
-        !coverOverlayVisible && !scratchActive && focusedOverlayPane == nil && paneCanvasVisible(focusedPane)
+        !coverOverlayVisible && !scratchActive && focusedOverlayPane == nil && canvasTakesKeys(focusedPane)
     }
 
     /// canvasAvailable says the observed agent has a canvas; it never reads `agentPane`.
@@ -51,7 +57,7 @@ extension Session {
         if programOverlayVisible { return overlaySurface }
         if scratchActive { return scratchSurface }
         if let pane = focusedOverlayPane { return paneOverlaySurface(pane) }
-        if paneCanvasVisible(focusedPane) { return nil }
+        if canvasTakesKeys(focusedPane) { return nil }
         return activeSurface
     }
 
@@ -64,7 +70,7 @@ extension Session {
         if coverOverlayVisible || scratchActive { return topmostSurface }
         let pane: OverlayPane = wantSplit ? .right : .left
         if paneOverlayVisible(pane) { return paneOverlaySurface(pane) }
-        if paneCanvasVisible(pane) { return nil }
+        if canvasTakesKeys(pane) { return nil }
         return wantSplit ? splitSurface : surface
     }
 }

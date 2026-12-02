@@ -284,6 +284,19 @@ final class PaneCanvasFocusTests: XCTestCase {
         }
     }
 
+    func testTheLeadCoverOverTheCanvasHandsTheKeysToTheTerminalAndBack() throws {
+        canvasWithTheKeys()
+        let identity = session.paneIdentity
+        addTeardownBlock { ZmxLeadBook.shared.forget(pane: identity) }
+
+        ZmxLeadBook.shared.begin(ZmxLeadAttachment(nonce: "n", claim: true), pane: identity)
+        _ = ZmxLeadBook.shared.apply(try XCTUnwrap(ZmxLeadNotice(title: "zmx-role;n:follower:1")), pane: identity)
+        fixture.wait("the covered pane's terminal to take the keys") { fixture.window.firstResponder === fixture.surface }
+
+        ZmxLeadBook.shared.forget(pane: identity)
+        fixture.wait("the composer to take the keys back") { fixture.composerFocused }
+    }
+
     func testAPaneOverlayClosingOverTheCanvasFocusesTheComposer() {
         canvasWithTheKeys()
         XCTAssertTrue(fixture.server.openSessionOverlay(session.id.uuidString, window: nil, options: paneOverlay()).ok)

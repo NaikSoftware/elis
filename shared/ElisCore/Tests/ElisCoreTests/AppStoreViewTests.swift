@@ -360,6 +360,24 @@ struct AppStoreViewTests {
         #expect(session.visibleCover == nil)
     }
 
+    @Test func theLeadCoverKeepsTheKeysForThePanesTerminal() throws {
+        let fixture = try makeFixture()
+        let session = fixture.session
+        fixture.sample([.right: .claude])
+        fixture.view(.canvas)
+        let pane = try #require(session.splitPaneIdentity)
+        defer { ZmxLeadBook.shared.forget(pane: pane) }
+
+        ZmxLeadBook.shared.begin(ZmxLeadAttachment(nonce: "n", claim: true), pane: pane)
+        _ = ZmxLeadBook.shared.apply(try #require(ZmxLeadNotice(title: "zmx-role;n:follower:1")), pane: pane)
+        #expect(!session.canvasOwnsKeys)
+        #expect(session.focusTarget(wantSplit: true) === session.splitSurface)
+
+        ZmxLeadBook.shared.forget(pane: pane)
+        #expect(session.canvasOwnsKeys)
+        #expect(session.focusTarget(wantSplit: true) == nil)
+    }
+
     @Test func theHiddenTerminalIsNeverAFocusTarget() throws {
         let fixture = try makeFixture()
         let session = fixture.session

@@ -269,7 +269,7 @@ extension WindowContentView {
                 if session.content == .terminal, deckHostsSurface(session: session, surface: pane.paneZoomSurface) {
                     TerminalView(session: session, surfaceKeyPath: slot,
                                  makeSurface: pane == .left ? makeSurface : makeSplitSurface,
-                                 isActive: gates.focusable && focused && !gates.overlaid && !covered && !canvased,
+                                 isActive: gates.focusable && focused && !gates.overlaid && !covered && !session.canvasTakesKeys(pane),
                                  deckVisible: gates.visible && !covered && !canvased,
                                  onScreen: gates.onScreen && !covered && !canvased)
                         .overlay { paneDim(!focused, session: session,
