@@ -741,6 +741,19 @@ Content the docs must state: the toggle and its three surfaces; the three levels
 - [ ] **Step 4: Commit** `docs: agent canvas guide, command reference, skill and parity`.
 - [ ] **Step 5: Request review**: `cross-model-review` on the branch diff; verify each finding against the code before acting.
 
+**Amendment (round 3, 2026-12-02).** The docs follow `docs/superpowers/specs/2026-12-02-agent-canvas-owner-round-3-design.md`:
+two levels, Overview and Detail (`--level overview|detail`; `turn` and `event` accepted as `detail`), not three; the
+canvas opens by itself when Claude starts and drops when it ends, a manual switch to the terminal holds for that run,
+no setting; the composer's slash menu (typed as keys; a command that opens a panel switches to the terminal); a sent
+prompt shows at once as `sending`, `queued` while Claude works, `failed` after 30 s with a dismiss; tool groups fold
+into one row as on the phone; typing, sending and answering in the canvas clear the pane's status and badge as
+terminal keys do, and a canvas with the keys suppresses that pane's notification banners. `PARITY.md` lists these as
+Mac only. `docs/ci-flakes.md` gains the load flakes seen on this branch, each passing alone:
+`PromptGateTests.aPanelDrawnAfterAnEmptyDraftFrameIsSeen` plus any of `CIProbeTests`,
+`AppStoreProgressTests.terminalProgressExpiresWithoutUpdates`, `PhoneLinkPresenterPagesTests`, `PhoneLinkPtyTests` not
+already listed. Screenshots are deferred: this shell cannot capture windows (TCC); leave the docs without new images
+and say so in the report. The two `ControlCanvasUITests` and the Linux `ctest` are owner-run; report them as pending.
+
 ---
 
 ## Decisions and limits
