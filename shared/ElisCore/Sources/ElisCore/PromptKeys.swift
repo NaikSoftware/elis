@@ -113,6 +113,24 @@ public enum PromptKeys {
             }),
         ]
     }
+
+    /// A one-line slash command typed into Claude's empty input box, then Enter: a typed command runs as typed, where
+    /// a pasted one would complete to Claude's menu match.
+    public static func command(_ text: String) -> [PromptStep] {
+        let typed: GridCheck = { g in shows(ClaudeScreen.read(g).draft, text) }
+        return [
+            PromptStep(write: .text(text), why: "Claude's input box is not empty or a dialog is open", ready: { g in
+                let s = ClaudeScreen.read(g)
+                return s.bottomStack && s.input != nil && (s.draft.isEmpty || !g.colours) && !s.pastePlaceholder
+                    && PromptDialog.read(g) == nil
+            }, done: typed),
+            // a panel command leaves the bottom stack
+            PromptStep(write: .key(.enter), why: nil, ready: { g in ClaudeScreen.read(g).bottomStack && typed(g) }, done: { g in
+                let s = ClaudeScreen.read(g)
+                return s.dialog || s.busy || (s.bottomStack && (s.draft.isEmpty || (!g.colours && !shows(s.draft, text))))
+            }),
+        ]
+    }
 }
 
 private typealias DialogCheck = @Sendable (PromptDialog) -> Bool

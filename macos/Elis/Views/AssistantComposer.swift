@@ -2,9 +2,9 @@ import AppKit
 import ElisCore
 import SwiftUI
 
-/// One `@` completion row: a tag, the name it stands for, and its icon.
+/// One completion row: an `@` tag or a `/` command, what it stands for, and its icon.
 struct AssistantCompletionRow: Identifiable, Equatable {
-    enum Icon: Equatable { case all, workspace, session(SessionLauncher?) }
+    enum Icon: Equatable { case all, workspace, session(SessionLauncher?), command(panel: Bool) }
 
     let tag: String
     let name: String
@@ -36,6 +36,7 @@ struct AssistantComposerDriver {
     var mayFocus: @MainActor () -> Bool
     var directory: @MainActor () -> AssistantDirectory? // nil turns tags and `@` completion off
     var send: @MainActor (String) async -> Bool // true clears the field
+    var commands: @MainActor () -> [ControlTranscriptCommand] = { [] } // the `/` menu's commands
 
     static func assistant(model: AssistantModel, store: AppStore) -> Self {
         Self(placeholder: "Message Elis…  @ to tag, or drag a row from the sidebar", identifier: "assistant-composer",
@@ -162,7 +163,9 @@ final class AssistantComposerTextView: NSTextView {
         if isReturn, mods == .shift {
             insertText("\n", replacementRange: selectedRange())
         } else if isReturn, mods.isEmpty {
-            if completing { acceptCompletion() } else { send() }
+            // Enter on a completed command name sends it
+            let completed = state.completion.indices.contains(state.highlighted) && state.completion[state.highlighted].tag == string
+            if completing, !completed { acceptCompletion() } else { send() }
         } else if completing, event.keyCode == 48, mods.isEmpty {
             acceptCompletion()
         } else if completing, event.keyCode == 125 || event.keyCode == 126 {
@@ -268,13 +271,27 @@ final class AssistantComposerTextView: NSTextView {
 
     /// Opens, filters or closes the completion for the `@` word ending at the caret.
     func updateCompletion() {
-        guard selectedRange().length == 0, !hasMarkedText(), let token = tokenRange() else { return closeCompletion() }
+        guard selectedRange().length == 0, !hasMarkedText() else { return closeCompletion() }
+        if let rows = slashRows() { return showCompletion(rows, at: 0) }
+        guard let token = tokenRange() else { return closeCompletion() }
         let prefix = (string as NSString).substring(with: token).lowercased()
         let rows = completionRows().filter { $0.tag.lowercased().hasPrefix(prefix) }
+        showCompletion(rows, at: token.location)
+    }
+
+    private func showCompletion(_ rows: [AssistantCompletionRow], at location: Int) {
         guard !rows.isEmpty else { return closeCompletion() }
         if rows.map(\.tag) != state.completion.map(\.tag) { state.highlighted = 0 }
         state.completion = rows
-        state.completionX = caretX(at: token.location)
+        state.completionX = caretX(at: location)
+    }
+
+    /// The `/` menu's rows for a draft that is `/` and one word; nil when none match, so Enter sends the draft as typed.
+    private func slashRows() -> [AssistantCompletionRow]? {
+        var seen = Set<String>()
+        let rows = CanvasSlashMenu.matches(driver.commands(), typed: string).filter { seen.insert($0.name).inserted }
+            .map { AssistantCompletionRow(tag: "/" + $0.name, name: $0.description, icon: .command(panel: $0.panel == true)) }
+        return rows.isEmpty ? nil : rows
     }
 
     private func caretX(at location: Int) -> CGFloat {
@@ -315,7 +332,12 @@ final class AssistantComposerTextView: NSTextView {
     func acceptCompletion(_ index: Int? = nil) {
         let rows = state.completion
         let index = index ?? state.highlighted
-        guard rows.indices.contains(index), let token = tokenRange() else { return }
+        guard rows.indices.contains(index) else { return }
+        if rows[index].tag.hasPrefix("/") {
+            closeCompletion()
+            return insertText(rows[index].tag + " ", replacementRange: NSRange(location: 0, length: (string as NSString).length))
+        }
+        guard let token = tokenRange() else { return }
         closeCompletion()
         insertTags([rows[index].tag], replacing: token)
     }

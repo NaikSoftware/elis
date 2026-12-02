@@ -9,6 +9,7 @@ struct CanvasComposer: View {
     let store: AppStore
     let foreground: Color
     @State private var state = AssistantComposerState()
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let refusal = model.inputRefusal
@@ -20,6 +21,7 @@ struct CanvasComposer: View {
                 .background(foreground.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
                 .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(foreground.opacity(state.focused ? 0.30 : 0.14)) }
                 .opacity(refusal == nil ? 1 : 0.5)
+                .overlay(alignment: .topLeading) { AssistantCompletionPanel(state: state, dark: scheme == .dark, inset: 10) }
             // a stop reason whose prompt has closed stays here, where the block was
             if let note = refusal ?? model.composerNote ?? (model.prompt == .none ? model.promptReason : nil) {
                 Text(verbatim: note)
@@ -42,6 +44,7 @@ struct CanvasComposer: View {
                     && model.inputRefusal == nil
             },
             directory: { nil },
-            send: { [weak model] text in await model?.send(prompt: text) ?? false })
+            send: { [weak model] text in await model?.send(prompt: text) ?? false },
+            commands: { [weak model] in model?.feed.state.commands ?? [] })
     }
 }

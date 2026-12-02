@@ -50,6 +50,10 @@ struct PromptKeysTests {
         #expect(!PromptKeys.needsSecondTap(.ask, label: "anything"))
     }
 
+    @Test func aCommandIsTypedThenEntered() {
+        #expect(PromptKeys.command("/review the diff").map(\.write) == [.text("/review the diff"), .key(.enter)])
+    }
+
     @Test func keySequences() {
         #expect(PromptKey.allCases.map(\.xterm) == ["\u{1B}", "\t", "\r", "\u{1B}[A", "\u{1B}[B", "\u{1B}[C"])
     }

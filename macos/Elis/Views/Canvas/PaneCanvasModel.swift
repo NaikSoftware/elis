@@ -478,7 +478,8 @@ extension PaneCanvasModel {
     /// The `Closed on the computer` line for a call whose dialog left the screen unanswered.
     func mark(_ callID: String) -> String? { ledger.mark(callID, blocked: blocked) }
 
-    /// Pastes `text` into Claude's empty input box and sends it, through `PromptGate`; false keeps it in the field.
+    /// Pastes `text` into Claude's empty input box, or types a one-line `/` command, and sends it through `PromptGate`;
+    /// false keeps it in the field.
     func send(prompt text: String) async -> Bool {
         (composerNote, promptReason) = (nil, nil)
         guard !answering, !sending, let identity = paneIdentity else { return false }
@@ -496,9 +497,16 @@ extension PaneCanvasModel {
         // shown before the gate runs, so an item that lands during the run still confirms it
         let local = localPrompts.append(text, now: Date())
         rebuild(level: level)
+        let command = text.hasPrefix("/") && !text.contains(where: \.isNewline)
         let result = await PromptGate(timeout: remote ? .seconds(5) : .seconds(2))
-            .run(PromptKeys.message(text), read: read, write: write, pasteSafe: { _ in true })
+            .run(command ? PromptKeys.command(text) : PromptKeys.message(text), read: read, write: write, pasteSafe: { _ in true })
         apply(await gateRead(identity, coloured: false))
+        if result.ok, command, CanvasSlashMenu.opensPanel(text, in: feed.state.commands ?? []) {
+            // a panel may write no transcript item, and it is answered in the terminal
+            localPrompts.remove(local)
+            rebuild(level: level)
+            showTerminal()
+        }
         if result.ok { return true }
         // the paste landed, so the field must not offer the text a second time
         guard result.step == 2 else {
@@ -508,6 +516,12 @@ extension PaneCanvasModel {
         }
         composerNote = "the message is in Claude's input box but was not sent"
         return true
+    }
+
+    private func showTerminal() {
+        guard let store, let session = store.session(withID: sessionID),
+              case .success = store.applyView(.terminal, level: nil, pane: nil, forSession: sessionID) else { return }
+        CanvasRegistry.shared.viewChanged(session)
     }
 
     private func refuse(_ note: String) -> Bool {
