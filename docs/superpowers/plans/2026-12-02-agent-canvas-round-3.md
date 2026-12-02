@@ -146,3 +146,34 @@ cleared when the agent ends; the settle opens the canvas on an agent start unles
 - [ ] Implement in the shared settle seam so local samples and remote reports take the same path.
 - [ ] ElisCore tests pass; the app builds into `build/DerivedData-impl`.
 - [ ] Commit `feat(mac): the canvas opens when Claude starts`.
+
+### Task 6: Canvas input and focus count as the pane's
+
+Owner 2026-12-02 approved: reading and answering in the canvas must clear the session's status and badge as the
+terminal does. Today canvas writes (`ControlServer+SessionTyping.write`: `insertPasted`, `sendKey`, `zmx type`) fire
+neither `onUserInputClearsStatus` nor `onUserInput`, the OSC focus suppression (`NotificationManager.swift` ~66)
+looks only for a first-responder `GhosttySurfaceView`, and `clearUnseenOnRefocus` runs only for a focused surface.
+
+One rule: the canvas stands in for its pane's terminal, so input and focus in it count as that pane's.
+
+**Files:** one app-side seam reused by the canvas (for example a static helper beside `elisApp.wireStatusClear` that
+runs the same steps as the surface closures: `noteUserActivity`, `forwardSeenKeystroke` / badge reset,
+`forwardStatusKeystroke` else `clearStatus(by:)` under the live `GhosttyApp.shared.statusReset`/`badgeReset`);
+`CanvasComposer.swift` / `PaneCanvasModel.swift` (`send`, `answer`); `NotificationManager.swift`; the canvas host
+for refocus; ElisCore only if a pure predicate is worth a test.
+
+**Interfaces:** Consumes `Session.canvasOwnsKeys`, `Session.canvasPane`, `AppStore.clearStatus(by:pane:reset:forSession:)`,
+`forwardStatusKeystroke`, `forwardSeenKeystroke`, `clearUnseen`, `markSeen`, `NotificationManager.clearDelivered`.
+
+- [ ] A key typed in the composer counts as `.other` typing in the canvas pane; a send, a slash command and a sent
+  answer (`PaneCanvasModel.answer` success, the permission card included) count as `.submit`. Esc that the canvas
+  forwards as an interrupt counts as `.interrupt`. The terminal's own routes stay unchanged; a remote row goes
+  through `forwardStatusKeystroke` first, exactly as `wireStatusClear` does.
+- [ ] Notification suppression: an OSC notification from a pane whose canvas owns the keys of the key window of an
+  active app is suppressed, as for a focused terminal surface (`TerminalNotification.shouldDeliver` unchanged;
+  compute `firingIsFocused` to include that case).
+- [ ] Refocus: when the window becomes key while the canvas owns the keys, clear the badge and delivered banners as
+  `clearUnseenOnRefocus` does for a surface. Composer focus taken by a click already clears through `focusPane`.
+- [ ] Tests: host-free where a predicate is extracted; otherwise leave hosted tests to mac Task 13 and list them in
+  the report. ElisCore tests pass; the app builds into `build/DerivedData-impl`.
+- [ ] Commit `fix(mac): typing and focus in the canvas count as the pane's`.
