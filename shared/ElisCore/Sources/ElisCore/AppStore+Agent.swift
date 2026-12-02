@@ -26,10 +26,12 @@ extension AppStore {
         if let canvasPane = session.canvasPane, let own = samples.first(where: { $0.pane.rawValue == canvasPane.rawValue }) {
             settleCanvas(session, keeps: own.agent?.hasCanvas == true, agent: pick?.agent, pane: pick?.pane)
         }
-        let starts = samples.filter { $0.pane != .scratch && $0.agent?.hasCanvas == true && session.paneAgents[$0.pane] != $0.agent }
+        let starts = samples.filter {
+            $0.pane != .scratch && session.agentObservedPanes.contains($0.pane) && $0.agent?.hasCanvas == true && session.paneAgents[$0.pane] != $0.agent
+        }
+        session.agentObservedPanes.formUnion(samples.map(\.pane))
         let panesChanged = recordPaneAgents(samples, of: session)
-        followAgentStart(session, started: (starts.first { $0.pane == focused } ?? starts.first)?.pane,
-                         ended: !session.paneAgents.values.contains(where: \.hasCanvas))
+        openCanvas(session, onAgentStartIn: (starts.first { $0.pane == focused } ?? starts.first)?.pane)
         let reported = (session.runningAgent, session.agentPane)
         setRunningAgent(pick?.agent, pane: pick?.pane, forSession: id)
         if panesChanged, reported == (session.runningAgent, session.agentPane) {
@@ -73,9 +75,9 @@ extension AppStore {
         settleCanvas(session, keeps: keeps, agent: newAgent, pane: newPane)
         // shortcut: a start reads from the reported agent alone, so one in an unfocused origin pane beside another
         // agent opens nothing; keep the origin's last `panes` if that matters
-        let starts = newAgent?.hasCanvas == true && session.runningAgent?.hasCanvas != true
-        let ended = agent?.panes.map { !$0.values.contains { SessionLauncher(rawValue: $0)?.hasCanvas == true } } ?? (newAgent?.hasCanvas != true)
-        followAgentStart(session, started: starts ? newPane : nil, ended: ended)
+        let starts = !session.agentObservedPanes.isEmpty && newAgent?.hasCanvas == true && session.runningAgent?.hasCanvas != true
+        session.agentObservedPanes = [.left, .right]
+        openCanvas(session, onAgentStartIn: starts ? newPane : nil)
         setRemoteAgent(newAgent, pane: newPane, of: session)
     }
 
@@ -87,6 +89,7 @@ extension AppStore {
             canvas.awaitingAgent = true
             setCanvas(canvas, of: session)
         }
+        session.agentObservedPanes = []
         setRemoteAgent(nil, pane: nil, of: session)
     }
 

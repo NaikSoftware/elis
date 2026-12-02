@@ -45,7 +45,6 @@ struct AppStoreViewTests {
     @Test func togglingOnStoresTheAgentPaneIdentityAtTurnLevel() throws {
         let fixture = try makeFixture()
         fixture.sample([.right: .claude])
-        fixture.view(.terminal)
 
         let result = fixture.view(.toggle)
 
@@ -69,7 +68,6 @@ struct AppStoreViewTests {
     @Test func aPaneOtherThanTheAgentPaneIsRefusedByName() throws {
         let fixture = try makeFixture()
         fixture.sample([.right: .claude])
-        fixture.view(.terminal)
 
         let refusal = fixture.view(.canvas, pane: .left)
 
@@ -103,7 +101,6 @@ struct AppStoreViewTests {
     @Test func aNoOpEmitsNoTreeChange() throws {
         let fixture = try makeFixture()
         fixture.sample([.right: .claude])
-        fixture.view(.terminal)
         let before = fixture.events.treeChanges
 
         #expect(fixture.view(.terminal) == .success(nil))
@@ -140,16 +137,27 @@ struct AppStoreViewTests {
 
     @Test func aManualTerminalSwitchHoldsUntilTheNextStart() throws {
         let fixture = try makeFixture()
-        fixture.sample([.right: .claude])
+        fixture.sample([.left: nil, .right: nil])
+        fixture.sample([.left: nil, .right: .claude])
         #expect(fixture.view(.terminal) == .success(nil))
 
-        fixture.sample([.right: .claude])
-        fixture.sample([.right: .claude], focused: .left)
+        fixture.sample([.left: nil, .right: .claude])
+        fixture.sample([.left: nil, .right: .claude], focused: .left)
         #expect(fixture.session.canvas == nil)
 
-        fixture.sample([.right: nil])
-        fixture.sample([.right: .claude])
-        #expect(fixture.session.canvas == SessionCanvas(pane: fixture.right))
+        fixture.sample([.left: .claude, .right: .claude], focused: .left)
+        #expect(fixture.session.canvas == SessionCanvas(pane: fixture.left))
+    }
+
+    @Test func aRelaunchIsNotAStart() throws {
+        let fixture = try makeFixture()
+        fixture.sample([.left: .claude], focused: .left)
+        fixture.sample([.left: .claude, .right: .claude], focused: .left)
+        #expect(fixture.session.canvas == nil)
+
+        fixture.sample([.left: nil, .right: .claude], focused: .left)
+        fixture.sample([.left: .claude, .right: .claude], focused: .left)
+        #expect(fixture.session.canvas == SessionCanvas(pane: fixture.left))
     }
 
     @Test func aRemoteAgentReportOpensTheCanvas() throws {
@@ -158,16 +166,16 @@ struct AppStoreViewTests {
         let claude = PresentationAgent(name: "claude", pane: "right", panes: ["right": "claude"])
 
         store.applyRemoteAgent(claude, forSession: session.id)
+        #expect(session.canvas == nil)
+
+        store.applyRemoteAgent(nil, forSession: session.id)
+        store.applyRemoteAgent(claude, forSession: session.id)
         #expect(session.canvas == SessionCanvas(pane: right))
 
         store.applyView(.terminal, level: nil, pane: nil, forSession: session.id)
         store.applyRemoteAgentLost(forSession: session.id)
         store.applyRemoteAgent(claude, forSession: session.id)
         #expect(session.canvas == nil)
-
-        store.applyRemoteAgent(nil, forSession: session.id)
-        store.applyRemoteAgent(claude, forSession: session.id)
-        #expect(session.canvas == SessionCanvas(pane: right))
     }
 
     @Test func aRestoredCanvasIsNotChangedByAStart() throws {
@@ -191,6 +199,7 @@ struct AppStoreViewTests {
 
     @Test func theAgentEndingShowsTheTerminal() throws {
         let fixture = try makeFixture()
+        fixture.sample([.right: nil])
         fixture.sample([.right: .claude])
         #expect(fixture.session.canvas != nil)
 
