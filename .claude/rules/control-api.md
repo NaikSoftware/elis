@@ -203,7 +203,7 @@ renumbering. Do not reintroduce a count anywhere.
 - `workspace.new`, `.rename`, `.delete`, `.select`, `.go`, `.move`, `.focus`, `.filter`, `.flag`, `.collapse`,
   `.expand`, `.tint`, `.folder`
 - `session.new`, `.duplicate`, `.companion.new`, `.companion.page`, `.companion.duplicate`, `.companion.convert`, `.companion.move`, `.companion.page.attach`, `.page`, `.collapse`, `.expand`, `.close`, `.terminate`, `.select`, `.rename`, `.reveal`, `.move`, `.type`, `.split`,
-  `.split.close`, `.swap`, `.lead`,
+  `.split.close`, `.swap`, `.lead`, `.view`,
   `.scratch`, `.focus`, `.resize`, `.go`, `.copy`, `.paste`, `.selectall`, `.text`, `.transcript`, `.file`, `.upload`, `.search`, `.status`,
   `.grid`, `.scroll`, `.flag`, `.tint`, `.seen`, `.restore`, `.restart`, `.background`, `.overlay.open`, `.overlay.close`, `.overlay.resize`,
   `.overlay.reload`, `.overlay.navigate`,
@@ -949,6 +949,9 @@ side, and reads `lastAppliedIsDark` when bare. Refuse it outside XCUITest; provi
 - The visible-layer predicates govern focus routing too: `Session.topmostSurface`, `focusTarget(wantSplit:)`,
   `onScreenSurface`, `AppActions.searchTarget`'s scratch rung, and the scratch factory's `suppressAutoFocus`.
   A raw `overlayActive` read at any of them hands first responder or a buffer read to the HUD painter.
+  The agent canvas joins them through `Session.paneCanvasVisible`: `topmostSurface` and `focusTarget` answer nil
+  for a canvased pane, the deck pane's `isActive`/`deckVisible`/`onScreen` and `PaneOverlayCover` exclude it, and
+  `searchTarget` answers nil under `canvasOwnsKeys`. `onScreenSurface` is deliberately not folded (Agent canvas).
 - An HTML page (`Session.htmlOverlay`, `PaneOverlay.html`) is a third occupant: it covers and owns input
   like a program but has no terminal surface, zoom target or exit status. `programOverlayActive` excludes
   it; `coverOverlayActive` (program or page) is occupancy and `coverOverlayVisible` the input-exclusion
@@ -1711,6 +1714,46 @@ the spec `docs/superpowers/specs/2026-11-20-phone-chat-mode-design.md` owns the 
 - `PageSessionRefusal` refuses both on a page row. Both are reads: no event, no `EventFormatter` entry, and no
   tree read-back, a deliberate exemption from the state-setting read-back rule; the tree's `agent`, `agentPane`
   and `agentSessionId` name what they read.
+
+## Agent canvas
+
+`site/commands.html#session` owns the user contract of `session.view`; the specs
+`docs/superpowers/specs/2026-11-30-agent-canvas-design.md` and `2026-12-02-agent-canvas-owner-round-3-design.md` own
+the design.
+
+- The state is `Session.canvas: SessionCanvas?` keyed by the pane's IDENTITY, never `SessionView` or a role:
+  `agentPane` is neither persisted nor observed, and identity follows a swap or promotion as `hudPaneIdentity` does.
+  `CanvasLevel` is `overview|detail`; `init(argument:)` and the decoder read a retired `turn` or `event` as `detail`.
+- `AppStore.applyView` is the one seam for `session.view`, `AppActions.toggleCanvas` (menu, palette, title-bar
+  button, `toggle_canvas`) and the canvas's own Show terminal. `setCanvas` saves and schedules `tree.changed` only on
+  a real change; there is no event of its own, the `session.lead` precedent.
+- The agent sampler settles it: `settleCanvas` keeps a canvas while its own pane keeps a `hasCanvas` agent, a restored
+  one (`awaitingAgent`) moves to the picked agent's pane, and anything else drops it. `openCanvas` opens one at
+  `detail` on an agent START only, so a switch to the terminal holds until the next start with no flag to persist.
+  elis-server passes `opensCanvas: false`: it shows no canvas.
+- It is viewer-local: `session.view` runs on the Mac showing the row for every row kind and is never forwarded.
+  Accepted gap (owner, 2026-11-30): an agent in a remote pane that runs `elisctl session view` reaches its origin;
+  elis-server refuses it as Mac view state (`ServerCommandPolicyTests`). A remote window keeps it in
+  `RemoteWindowViewState.SessionView.canvas`, by identity; an undecodable level drops the canvas, not the view state.
+- `applyRemoteAgent` takes the origin's pane ROLE as the local one (its `shortcut:` comment): after a swap on one side
+  an attached row's canvas lands on the other pane until `PresentationAgent` carries the pane identity.
+- The tree's `canvas` is `{pane, level, zoom?}` from `canvasNode`; `zoom` is the app-wide `HtmlZoom` factor, omitted
+  at 1. ⌘+/⌘−/⌘0 step it while `canvasOwnsKeys` and focus is on no terminal (`AppActions.resizeFont`), and `font.*`
+  on a canvased pane does too, as under a page.
+- `onScreenSurface` stays unfolded: `session.text` and `session.type` keep addressing the pane under the canvas, the
+  pane-overlay rule. `session.search` is refused instead (`the agent canvas covers this pane`), and
+  `AppActions.canvasViewChanged` ends a search bar on the terminal a canvas just covered.
+- Data comes only through `session.transcript` and `session.file`, so attached and server rows need no route of
+  their own. `CanvasFeed` polls only while the canvas is on screen: 700 ms local, 2 s remote, doubling after 10 and
+  20 unchanged polls. Layout runs in `ElisCore` (`CanvasLayout`, per-lane `CanvasPrefixSums`), and the scroll view
+  mounts only the blocks near the visible rect.
+- Input goes through `SessionTyping` on the canvas's pane and `PromptGate`: a message or answer types only while
+  Claude's screen shows its idle prompt with no dialog, and a refused pane source (`.remote`, `.refused`) disables the
+  composer and buttons with its reason. Prompt buttons need a styled screen (`zmx screen --vt`); a text grid gives
+  the read-only `answer in the terminal` block. A `/command` is typed as keys, and only a panel then drawn on screen
+  switches the session to the terminal.
+- A sent prompt is a `CanvasLocalPrompts` entry (`sending`, `queued` while `meta.queued` holds its text, `failed` after
+  `timeout`, 30 s) until a transcript prompt item with the same normalized text arrives.
 
 ## Phone uploads
 

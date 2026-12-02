@@ -281,6 +281,7 @@ paths:
   an old file explicitly uses `cmd+shift+g`, `attach_remote`'s when one uses `cmd+shift+r`, and
   `toggle_overlay`'s when one uses `cmd+shift+j`, and `toggle_canvas`'s when one uses `cmd+ctrl+c`.
   An explicit map for the new action opts into its new chord.
+  `canvas_level_up`/`canvas_level_down` ship keyless: ⌃⌘↑/⌃⌘↓ are libghostty's `resize_split` defaults.
 - **`{AGT_X}` interpolation is intentionally raw and unquoted.** Selection, OSC title, OSC 7 pwd, and the
   session/workspace/window names and `--cwd` a caller supplies over control or the GUI can all inject
   visible shell metacharacters. `TerminalText.sanitized` strips control characters, not `;`,

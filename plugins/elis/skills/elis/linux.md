@@ -57,7 +57,7 @@ These answer `<cmd> is not supported on this platform (<reason>)`:
 - quick terminal (`quick …`) and scratch terminal (`session scratch`);
 - every `zmx …` command, remote sessions, `session lead` (a covered pane takes the lead with a key), `session restart`;
 - `session background`, `surface cursor`, `config reload`;
-- `session file` (the agent canvas is not ported yet);
+- `session view` and `session file` (the agent canvas is not ported yet);
 - `session companion page attach` (a page shown on another Mac); without Qt WebEngine also every page:
   `--html`, `--url`, `--markdown`, `--image` and `--text` overlays, page sessions and companions
   (`overlay open --page|--companion`), the page bridge, the text-page commands and `browser …`.

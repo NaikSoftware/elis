@@ -902,6 +902,21 @@ error keeps those names for compatibility.
   key press on its cover does; the pane is then covered on the other Mac. Ok when it already leads,
   `pane has no lead to take` when its terminal reports none, `the scratch terminal has no lead` for a scratch
   outside Live sessions. Read back `surfaces[].lead`.
+- `session view [terminal|canvas|toggle] [--level overview|detail] [--pane left|right] [--pane-id TOKEN] [--target] [--window W]`
+  (Mac only): show the agent canvas in place of the agent pane's terminal, or the terminal again. The canvas draws the
+  Claude Code conversation running in the session's `agentPane`; `toggle` is the default, and `toggle` with `--level`
+  shows the canvas at that level. `--level` takes `overview` or `detail` (`turn` and `event` are read as `detail`); a
+  new canvas starts at `detail`. `--pane`/`--pane-id` only refuse a pane that is not the agent pane. The reply has
+  `text` (`canvas` or `terminal`), `pane` and, for a canvas, `level`. Read back the session's `canvas`
+  (`{pane, level, zoom?}`, omitted while it shows its terminals; `zoom` is the page zoom ⌘+/⌘− set, omitted at 1);
+  `tree` prints ` (canvas left)`. Errors: `invalid view mode`, `invalid canvas level`, `no adapter` (no Claude Code in
+  the pane), `the agent canvas shows on the agent pane: left|right`, `session.view terminal takes no --level`,
+  `session.view takes --pane left or right`, `session.view: not available on a page session`; elis-server answers
+  `session.view is not available on elis-server`. The view belongs to the Mac showing the row: a remote row toggles here,
+  and an `elisctl session view` run inside a remote pane reaches the host running that pane, not the Mac you look at.
+  The canvas opens by itself when Claude Code starts in a pane and closes when it ends; a switch to the terminal holds
+  until Claude Code starts again. While the canvas has the keys, `session search` answers
+  `the agent canvas covers this pane`; `session type` and `session text` still address the pane under it.
 - `session scratch [on|off|toggle] [--command CMD] [--follow] [--target] [--window W]` — a third, full-coverage
   shell that renders like a full overlay but behaves like the split. `off` hides it keep-alive; typing
   `exit` in it closes it and the next `on` spawns a fresh shell. Showing it on a session that is not
