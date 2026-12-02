@@ -219,6 +219,29 @@ final class PaneCanvasFocusTests: XCTestCase {
         XCTAssertTrue(fixture.responderInCanvas)
     }
 
+    func testAReopenedCanvasSendsAndKeepsTheDraft() throws {
+        let pane = ScriptedPane()
+        (CanvasRegistry.shared.screen, CanvasRegistry.shared.typing) = (pane, pane)
+        pane.grid = try CanvasPromptModelTests.capture("idle-placeholder-45")
+        pane.script = [(.paste("hello there"), try CanvasPromptModelTests.capture("idle-draft-45")),
+                       (.key(.enter), try CanvasPromptModelTests.capture("idle-placeholder-45"))]
+        canvasWithTheKeys()
+        try XCTUnwrap(fixture.composer).insertText("hello there", replacementRange: NSRange(location: 0, length: 0))
+
+        fixture.actions.toggleCanvas()
+        fixture.wait("the canvas to leave") { fixture.composer == nil }
+        fixture.actions.toggleCanvas()
+        fixture.wait("the composer to take the keys again") { fixture.composerFocused }
+
+        let composer = try XCTUnwrap(fixture.composer)
+        XCTAssertEqual(composer.string, "hello there")
+        composer.keyDown(with: try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                              windowNumber: fixture.window.windowNumber, context: nil, characters: "\r",
+                                                              charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)))
+        fixture.wait("the message to be sent") { pane.writes == [.paste("hello there"), .key(.enter)] }
+        fixture.wait("the field to clear") { composer.string.isEmpty }
+    }
+
     func testFocusReturnsToTheTerminalWhenTheCanvasHides() {
         canvasWithTheKeys()
 

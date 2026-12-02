@@ -8,8 +8,15 @@ struct CanvasComposer: View {
     let session: Session
     let store: AppStore
     let foreground: Color
-    @State private var state = AssistantComposerState()
+    @State private var state: AssistantComposerState
     @Environment(\.colorScheme) private var scheme
+
+    init(model: PaneCanvasModel, session: Session, store: AppStore, foreground: Color) {
+        (self.model, self.session, self.store, self.foreground) = (model, session, store, foreground)
+        let state = AssistantComposerState()
+        state.text = CanvasRegistry.shared.drafts[session.id] ?? ""
+        _state = State(initialValue: state)
+    }
 
     var body: some View {
         let refusal = model.inputRefusal
@@ -32,6 +39,7 @@ struct CanvasComposer: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
+        .onDisappear { [state, id = session.id] in CanvasRegistry.shared.drafts[id] = state.text.isEmpty ? nil : state.text }
     }
 
     private var driver: AssistantComposerDriver {
@@ -44,7 +52,12 @@ struct CanvasComposer: View {
                     && model.inputRefusal == nil
             },
             directory: { nil },
-            send: { [weak model] text in await model?.send(prompt: text) ?? false },
+            send: { [weak model, state] text in
+                guard await model?.send(prompt: text) == true else { return false }
+                // a panel command unmounts the field before it clears, which would keep the sent text as the draft
+                if state.text.trimmingCharacters(in: .whitespacesAndNewlines) == text { state.text = "" }
+                return true
+            },
             commands: { [weak model] in model?.feed.state.commands ?? [] },
             keyTyped: { [weak model] in model?.noteInput(.other) })
     }

@@ -111,6 +111,7 @@ final class AssistantComposerTextView: NSTextView {
         isAutomaticTextReplacementEnabled = false
         font = AssistantTagStyle.font
         typingAttributes = Self.baseAttributes
+        string = state.text // a remounted field keeps its draft
         updateDragTypeRegistration()
         setAccessibilityIdentifier(driver.identifier)
         setAccessibilityPlaceholderValue(driver.placeholder)

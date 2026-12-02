@@ -698,6 +698,10 @@ extension PaneCanvasModel {
         await HtmlOverlayRegistry.shared.dispatch?(request) ?? ControlResponse(ok: false, error: "control is unavailable")
     }
     private var models: [UUID: PaneCanvasModel] = [:]
+    /// The composer's unsent text by session; it outlives the model, which a toggle or an agent exit releases.
+    var drafts: [UUID: String] = [:]
+
+    func existing(_ session: UUID) -> PaneCanvasModel? { models[session] }
 
     /// model returns the session's model, replacing one for another pane; never call it from a view body.
     func model(for session: Session) -> PaneCanvasModel {
