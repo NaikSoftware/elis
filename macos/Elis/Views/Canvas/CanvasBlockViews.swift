@@ -35,7 +35,7 @@ extension PaneCanvasModel {
         case .block(let id):
             guard let index = blockIndex[id] else { return nil }
             let block = model.blocks[index]
-            let open = block.kind == .pile || expanded.contains(id)
+            let open = expanded.contains(id)
             return .block(block, expanded: open, detail: detail(block, expanded: open))
         case .strip(let id): return turn(id).map(CanvasElementContent.strip)
         case .overviewRow(let id):
@@ -134,7 +134,7 @@ struct CanvasBlockView: View {
     }
 
     private var expandable: Bool {
-        block.kind == .workflow || detail.clamped
+        block.kind == .workflow || block.kind == .pile || detail.clamped
     }
 
     private var toggle: () -> Void {
@@ -165,7 +165,7 @@ struct CanvasBlockView: View {
         VStack(alignment: .leading, spacing: 6) {
             header
             bodyContent
-            if !block.paths.isEmpty {
+            if !block.paths.isEmpty, block.kind != .pile || expanded {
                 CanvasFileCards(paths: block.paths, more: block.morePaths, patch: detail.patch, patchPath: detail.patchPath,
                                 settled: !block.chips.contains(where: \.running), model: model)
             }
@@ -221,6 +221,10 @@ struct CanvasBlockView: View {
             if let time = block.time {
                 Text(time, format: .dateTime.hour().minute()).canvasFont(10).opacity(0.5)
             }
+            if block.kind == .pile {
+                let mark = CanvasPile.mark(block.chips)
+                Text(verbatim: mark).canvasFont(10).foregroundStyle(mark.hasPrefix("✗") ? CanvasPalette.failure : .primary).opacity(0.75)
+            }
             if expandable {
                 Image(systemName: expanded ? "chevron.up" : "chevron.down").canvasFont(9, weight: .semibold).opacity(0.5)
             }
@@ -238,7 +242,7 @@ struct CanvasBlockView: View {
         switch block.kind {
         case .prompt: "you"
         case .reply: "reply"
-        case .pile: CanvasPileView.summary(block.chips)
+        case .pile: CanvasPile.label(block.chips)
         case .edit: "edit"
         case .agent: block.sender ?? "agent"
         case .workflow: "workflow"
@@ -255,7 +259,7 @@ struct CanvasBlockView: View {
     @ViewBuilder private var bodyContent: some View {
         switch block.kind {
         case .pile:
-            CanvasPileView(calls: detail.calls)
+            if expanded { CanvasPileView(calls: detail.calls) }
         case .edit, .agent:
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 ForEach(block.chips) { CanvasChipView(chip: $0) }

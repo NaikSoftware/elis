@@ -78,19 +78,23 @@ struct CanvasLayoutTests {
         #expect(metrics.estimatedHeight(block, level: .detail, expanded: false) == 2 * 14 + 32 * 4)
     }
 
-    @Test func aPileIsLaidOutOpenAndATextOnlyWhenExpanded() throws {
+    @Test func aPileIsOneRowUntilExpandedAndThenGrowsByItsCallRows() throws {
         var model = CanvasModel()
         var pile = CanvasBlock(id: "p", kind: .pile, turn: 1, lane: .lead, at: 0)
-        pile.chips = (0..<200).map { CanvasChip(id: "c\($0)", cls: .read, name: "Read") }
-        model.blocks = [pile, CanvasBlock(id: "t", kind: .reply, turn: 1, lane: .lead, at: 1, text: String(repeating: "word ", count: 2000))]
-        let metrics = CanvasMetrics()
-        let collapsed = CanvasLayout(model: model, level: .detail, width: 900, expanded: [], lanes: [])
-        let open = CanvasLayout(model: model, level: .detail, width: 900, expanded: ["t"], lanes: [])
-        let width = collapsed.leadWidth
-        #expect(try #require(collapsed.frame(of: .block("p"))).height
-                == metrics.estimatedHeight(pile, level: .detail, expanded: true, leadWidth: width))
-        #expect(try #require(collapsed.frame(of: .block("t"))).height <= 2 * 14 + 16 * 4)
-        #expect(try #require(open.frame(of: .block("t"))).height > 2 * 14 + 16 * 4)
+        pile.chips = (0..<5).map { CanvasChip(id: "c\($0)", cls: .read, name: "Read") }
+        pile.paths = ["/a/one.swift"]
+        model.blocks = [pile]
+        let collapsed = try #require(CanvasLayout(model: model, level: .detail, width: 900, expanded: [], lanes: []).frame(of: .block("p")))
+        let open = try #require(CanvasLayout(model: model, level: .detail, width: 900, expanded: ["p"], lanes: []).frame(of: .block("p")))
+        #expect(collapsed.height == 2 * 14 + 16)
+        #expect(open.height == 2 * 14 + 16 * 7)
+    }
+
+    @Test func aCollapsedEditCountsItsFileCards() {
+        var edit = CanvasBlock(id: "e", kind: .edit, turn: 1, lane: .lead, at: 0, text: "x")
+        let bare = CanvasMetrics().estimatedHeight(edit, level: .detail, expanded: false)
+        edit.paths = ["/a/one.swift", "/a/two.swift"]
+        #expect(CanvasMetrics().estimatedHeight(edit, level: .detail, expanded: false) == bare + 2 * 16)
     }
 
     @Test func aMeasuredHeightMovesEverythingBelowIt() throws {

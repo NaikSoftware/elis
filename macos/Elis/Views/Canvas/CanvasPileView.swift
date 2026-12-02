@@ -5,17 +5,6 @@ import SwiftUI
 struct CanvasPileView: View {
     let calls: [CanvasCall]
 
-    /// The header: the call count and the first three distinct tool names.
-    static func summary(_ chips: [CanvasChip]) -> String {
-        var names: [String] = []
-        for chip in chips where !names.contains(chip.name) {
-            names.append(chip.name)
-            if names.count == 3 { break }
-        }
-        let count = chips.count == 1 ? "1 call" : "\(chips.count) calls"
-        return names.isEmpty ? count : "\(count) · " + names.joined(separator: ", ")
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             ForEach(calls) { row($0) }

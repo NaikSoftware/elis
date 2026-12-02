@@ -252,7 +252,7 @@ enum CanvasPrompt: Equatable {
         guard let index = blockIndex[blockID] else { return }
         let block = model.blocks[index]
         let line = block.text?.split(whereSeparator: \.isNewline).first.map(String.init)
-        pins.append(CanvasPin(id: blockID, title: line ?? block.chips.first.map { CanvasPileView.summary([$0]) } ?? "\(block.kind)"))
+        pins.append(CanvasPin(id: blockID, title: line ?? block.chips.first.map { CanvasPile.label([$0]) } ?? "\(block.kind)"))
     }
 
     /// shows says a pinned block is in the model now; during a replay one that has not happened yet is not.
