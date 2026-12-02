@@ -98,8 +98,8 @@ final class PaneCanvasPromptTests: XCTestCase {
         return dialog.options.filter { $0.number != nil }.map(\.label)
     }
 
-    private func terminal() -> GhosttySurfaceView {
-        let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), command: "/bin/cat", env: [:], backedByZmx: false)
+    private func terminal(_ command: String = "/bin/cat") -> GhosttySurfaceView {
+        let view = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(), command: command, env: [:], backedByZmx: false)
         view.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
         window.contentView = NSView(frame: window.contentRect(forFrameRect: window.frame))
         window.contentView?.addSubview(view)
@@ -214,17 +214,47 @@ final class PaneCanvasPromptTests: XCTestCase {
     }
 
     func testAKeyGoesAsAKeyEventNeverAsInjectedText() throws {
-        let surface = terminal()
-        wait("the surface to realize") { surface.isRealized }
+        // kitty's disambiguate mode encodes a pressed Escape as CSI 27 u, while a typed ESC byte stays bare
+        let surface = terminal(#"/bin/sh -c "printf '\033[>1uready\n'; exec /bin/cat""#)
+        wait("the kitty mode") { surface.readScreenText(all: false, lines: nil)?.contains("ready") == true }
         let server = server()
-        var wrote: Bool?
 
-        Task { wrote = await server.write(.key(.escape), into: session.id, pane: .left, store: store) }
-        wait("the write") { wrote != nil }
+        XCTAssertEqual(run { await server.write(.key(.escape), into: self.session.id, pane: .left, store: self.store) }, true)
+        wait("the encoded escape") { surface.readScreenText(all: false, lines: nil)?.contains("^[[27u") == true }
+    }
 
-        XCTAssertEqual(wrote, true)
-        // cat's terminal echoes a pressed Escape as ^[; injected text would have been typed as-is
-        wait("the escape echo") { surface.readScreenText(all: false, lines: nil)?.contains("^[") == true }
+    func testAKeyOnADaemonPaneTypesItsBytes() throws {
+        session.surface = GhosttySurfaceView(workingDirectory: NSTemporaryDirectory(),
+                                             env: ["ELIS_PANE_ID": session.paneIdentity.uuidString], backedByZmx: true)
+        ZmxLeadBook.shared.begin(ZmxLeadAttachment(nonce: "n", claim: true), pane: session.paneIdentity)
+        _ = ZmxLeadBook.shared.apply(try XCTUnwrap(ZmxLeadNotice(title: "zmx-role;n:leader:1")), pane: session.paneIdentity)
+        var typed: [ZmxClient.Invocation] = []
+        let server = server(zmx: ZmxClient(executablePath: "/tmp/zmx", socketDirectory: "/tmp/zmx-dir") { typed.append($0); return "" })
+
+        XCTAssertEqual(run { await server.write(.key(.escape), into: self.session.id, pane: .left, store: self.store) }, true)
+        XCTAssertEqual(typed.map(\.arguments), [["type", ZmxSupport.daemonName(for: session.paneIdentity)]])
+        XCTAssertEqual(typed.first?.input, Data([0x1B]))
+    }
+
+    func testTheFirstSentPromptShowsBeforeTheTranscriptExists() throws {
+        let model = model()
+        pane.grid = try CanvasPromptModelTests.capture("idle-placeholder-45")
+        pane.script = [(.paste("hello there"), try CanvasPromptModelTests.capture("idle-draft-45")),
+                       (.key(.enter), try CanvasPromptModelTests.capture("idle-placeholder-45"))]
+        let host = NSHostingView(rootView: PaneCanvasView(session: session, model: model, store: store, background: .black, foreground: .white)
+            .frame(width: 700, height: 500))
+        window.contentView = host
+        window.makeKeyAndOrderFront(nil)
+        func scroller() -> CanvasDocumentView? {
+            host.layoutSubtreeIfNeeded()
+            return CanvasWindowFixture.find(CanvasDocumentView.self, in: host)
+        }
+        XCTAssertTrue(model.feed.state.items.isEmpty)
+        XCTAssertNil(scroller(), "the empty state shows before any message")
+
+        XCTAssertEqual(run { await model.send(prompt: "hello there") }, true, model.composerNote ?? "")
+        XCTAssertEqual(model.model.blocks.last { $0.local != nil }?.local, .sending)
+        wait("the scroller in place of the empty state") { scroller() != nil }
     }
 
     func testTheSlashMenuFiltersAndCompletes() throws {
