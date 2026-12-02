@@ -175,6 +175,7 @@ enum CanvasPrompt: Equatable {
             localPrompts.append(to: &model)
             scheduleLocalExpiry()
         }
+        followLanes()
         self.level = level
         toggled = nil
         index(state.items)
@@ -239,6 +240,13 @@ enum CanvasPrompt: Equatable {
         lanes.append(agentID)
         rebuild(level: level)
         Task { await feed.loadAgent(agentID) }
+    }
+
+    /// The feed re-reads the open lanes of running agents; a lane whose agent stopped reads its last page once.
+    private func followLanes() {
+        let running = Set(lanes.filter { id in model.rails.contains { $0.id == id && $0.state == "running" } })
+        for stopped in feed.lanes.subtracting(running) { Task { await feed.loadAgent(stopped) } }
+        feed.lanes = running
     }
 
     func collapseLane(_ agentID: String) {
@@ -658,7 +666,10 @@ extension PaneCanvasModel {
     private func feedChanged() {
         let switched = feed.switches != switches
         switches = feed.switches
-        if switched { (lastGrid, lastDialog, limit, statusLine) = (nil, false, nil, nil) }
+        if switched {
+            (lastGrid, lastDialog, limit, statusLine) = (nil, false, nil, nil)
+            lanes = []
+        }
         ledger.feed(pending: feed.state.pending, switched: switched, blocked: blocked)
         refreshPrompt(rebuilds: false)
     }

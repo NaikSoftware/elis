@@ -164,6 +164,30 @@ struct CanvasFeedTests {
         #expect(feed.agentItems["abc"]?.map(\.uuid) == ["x"])
     }
 
+    @Test func everyLeadPollReadsTheFollowedLanes() async {
+        let script = Script([page([item("a", at: 0)], next: 10)])
+        let feed = await run(script)
+        script.responses = [page([item("b", at: 10)], next: 20), page([item("x", at: 0)], next: 10),
+                            page([item("c", at: 20)], next: 30), page([item("y", at: 10)], next: 20)]
+        feed.lanes = ["abc"]
+        feed.start()
+        await feed.loop?.value
+        #expect(script.requests.dropFirst(2).map { $0.args?.agent } == [nil, "abc", nil, "abc", nil])
+        #expect(script.requests[5].args?.after == "10")
+        #expect(feed.agentItems["abc"]?.map(\.uuid) == ["x", "y"])
+    }
+
+    @Test func aNewLeadTranscriptStopsFollowingTheLanes() async {
+        let script = Script([page([item("a", at: 0)], transcript: "s2", next: 10, reset: true)])
+        let feed = CanvasFeed(session: UUID(), paneID: nil, remote: false, perform: { script.perform($0) }, sleep: { _ in })
+        script.feed = feed
+        feed.lanes = ["abc"]
+        feed.start()
+        await feed.loop?.value
+        #expect(feed.lanes.isEmpty)
+        #expect(script.requests.allSatisfy { $0.args?.agent == nil })
+    }
+
     @Test func loadAgentDropsAPageThatArrivesAfterStop() async {
         let script = Script([page([item("x", at: 0)], start: 0, next: 10)])
         let feed = CanvasFeed(session: UUID(), paneID: nil, remote: false, perform: { request in

@@ -155,6 +155,8 @@ public struct CanvasFeedState: Equatable, Sendable {
     @ObservationIgnored private var generation = 0
     /// Counts a reset page or a new held transcript (`PromptLedger.feed`'s `switched`).
     @ObservationIgnored public private(set) var switches = 0
+    /// Agents whose own pages every lead poll reads again: the open lanes of running agents.
+    @ObservationIgnored public var lanes: Set<String> = []
 
     public init(session: UUID, paneID: UUID?, remote: Bool, perform: @escaping Perform,
                 sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
@@ -216,9 +218,14 @@ public struct CanvasFeedState: Equatable, Sendable {
             generation += 1
             switches += 1
             agents = [:]
+            lanes = []
             if !agentItems.isEmpty { agentItems = [:] }
         }
         if updated != state { state = updated }
+        if response.ok, !state.backfills {
+            for agent in lanes.sorted() { await loadAgent(agent) }
+            guard !Task.isCancelled else { return nil }
+        }
         if response.ok, state.backfills { return .zero }
         if response.ok, !earlier, advanced, let next = response.result?.next, let size = response.result?.size, next < size { return .zero }
         unchangedPolls = changed ? 0 : unchangedPolls + 1
