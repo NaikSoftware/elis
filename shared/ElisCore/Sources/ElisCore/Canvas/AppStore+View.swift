@@ -16,6 +16,7 @@ extension AppStore {
         case .toggle: shows = level != nil || session.canvas == nil
         }
         guard shows else {
+            if session.canvas != nil || session.canvasAvailable { session.canvasHeld = true }
             setCanvas(nil, of: session)
             return .success(nil)
         }
@@ -61,6 +62,14 @@ extension AppStore {
         }
         canvas.awaitingAgent = false
         setCanvas(canvas, of: session)
+    }
+
+    /// followAgentStart shows the canvas on `started`, the pane a canvas-capable agent just started in, unless one is
+    /// shown or the user switched to the terminal during this run; `ended` says no such agent runs any more.
+    func followAgentStart(_ session: Session, started: StatusPane?, ended: Bool) {
+        if ended { session.canvasHeld = false }
+        guard let started, session.canvas == nil, !session.canvasHeld, let identity = session.identity(of: started) else { return }
+        setCanvas(SessionCanvas(pane: identity), of: session)
     }
 
     /// dropCanvasIfPaneGone clears a canvas whose pane left the session.

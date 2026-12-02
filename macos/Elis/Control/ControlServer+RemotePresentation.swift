@@ -99,7 +99,7 @@ extension ControlServer {
             agentSession: { [weak self] agentID in
                 self?.library.store(forSession: id)?.applyRemoteAgentSessionID(agentID, forSession: id)
             },
-            agent: { [weak self] agent in self?.library.store(forSession: id)?.applyRemoteAgent(agent, forSession: id) },
+            agent: { [weak self] agent in self?.applyRemoteAgent(agent, forSession: id) },
             agentLost: { [weak self] in self?.library.store(forSession: id)?.applyRemoteAgentLost(forSession: id) },
             ci: { [weak self] ci in self?.library.store(forSession: id)?.applyRemoteCI(ci, forSession: id) },
             progress: { [weak self] progress in self?.library.store(forSession: id)?.applyRemoteProgress(progress, forSession: id) },
@@ -142,6 +142,13 @@ extension ControlServer {
     /// showReplicaAsk shows an ask `id`'s origin handed over in the row's own ask slot. A terminal one waits hidden
     /// until its row is shown. A GUI one is refused for a target not on screen unless `originHoldsWork`, and then
     /// waits like a terminal one, as does an ask for a hidden pane of an `offer.id` origin.
+    private func applyRemoteAgent(_ agent: PresentationAgent?, forSession id: UUID) {
+        guard let store = library.store(forSession: id), let session = store.session(withID: id) else { return }
+        let canvas = session.canvas
+        store.applyRemoteAgent(agent, forSession: id)
+        if session.canvas != canvas { CanvasRegistry.shared.viewChanged(session) }
+    }
+
     private func showReplicaAsk(_ ask: PresentationAsk, forSession id: UUID) -> Bool {
         guard let store = library.store(forSession: id) else { return false }
         if ask.style == .gui, !originHoldsWork(forSession: id, in: store) {

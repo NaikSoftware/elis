@@ -115,7 +115,10 @@ final class SessionAgentMonitor {
             for session in store.workspaces.flatMap(\.sessions) where session.remoteHost == nil {
                 let panes: [(StatusPane, (any TerminalSurface)?)] = [(.left, session.surface), (.right, session.splitSurface)]
                 let samples = panes.compactMap { pane, surface in (surface as? GhosttySurfaceView).map { sample(pane, $0) } }
+                let canvas = session.canvas
                 store.applyAgentSamples(samples, focused: session.focusedPane == .right ? .right : .left, forSession: session.id)
+                // an agent start or end moves the keyboard with the view, as the menu toggle does
+                if session.canvas != canvas { CanvasRegistry.shared.viewChanged(session) }
             }
         }
     }

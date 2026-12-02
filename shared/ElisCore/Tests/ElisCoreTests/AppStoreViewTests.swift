@@ -45,6 +45,7 @@ struct AppStoreViewTests {
     @Test func togglingOnStoresTheAgentPaneIdentityAtTurnLevel() throws {
         let fixture = try makeFixture()
         fixture.sample([.right: .claude])
+        fixture.view(.terminal)
 
         let result = fixture.view(.toggle)
 
@@ -68,6 +69,7 @@ struct AppStoreViewTests {
     @Test func aPaneOtherThanTheAgentPaneIsRefusedByName() throws {
         let fixture = try makeFixture()
         fixture.sample([.right: .claude])
+        fixture.view(.terminal)
 
         let refusal = fixture.view(.canvas, pane: .left)
 
@@ -101,6 +103,7 @@ struct AppStoreViewTests {
     @Test func aNoOpEmitsNoTreeChange() throws {
         let fixture = try makeFixture()
         fixture.sample([.right: .claude])
+        fixture.view(.terminal)
         let before = fixture.events.treeChanges
 
         #expect(fixture.view(.terminal) == .success(nil))
@@ -125,10 +128,71 @@ struct AppStoreViewTests {
         #expect(fixture.session.canvas?.level == .detail)
     }
 
-    @Test func anObservedAgentExitReturnsToTheTerminal() throws {
+    @Test func aClaudeStartOpensTheCanvas() throws {
+        let fixture = try makeFixture()
+        fixture.sample([.left: nil, .right: nil])
+        #expect(fixture.session.canvas == nil)
+
+        fixture.sample([.left: .codex, .right: .claude], focused: .left)
+
+        #expect(fixture.session.canvas == SessionCanvas(pane: fixture.right, level: .detail))
+    }
+
+    @Test func aManualTerminalSwitchHoldsUntilTheNextStart() throws {
         let fixture = try makeFixture()
         fixture.sample([.right: .claude])
-        fixture.view(.toggle)
+        #expect(fixture.view(.terminal) == .success(nil))
+
+        fixture.sample([.right: .claude])
+        fixture.sample([.right: .claude], focused: .left)
+        #expect(fixture.session.canvas == nil)
+
+        fixture.sample([.right: nil])
+        fixture.sample([.right: .claude])
+        #expect(fixture.session.canvas == SessionCanvas(pane: fixture.right))
+    }
+
+    @Test func aRemoteAgentReportOpensTheCanvas() throws {
+        let (store, session) = try attached()
+        let right = try #require(session.splitPaneIdentity)
+        let claude = PresentationAgent(name: "claude", pane: "right", panes: ["right": "claude"])
+
+        store.applyRemoteAgent(claude, forSession: session.id)
+        #expect(session.canvas == SessionCanvas(pane: right))
+
+        store.applyView(.terminal, level: nil, pane: nil, forSession: session.id)
+        store.applyRemoteAgentLost(forSession: session.id)
+        store.applyRemoteAgent(claude, forSession: session.id)
+        #expect(session.canvas == nil)
+
+        store.applyRemoteAgent(nil, forSession: session.id)
+        store.applyRemoteAgent(claude, forSession: session.id)
+        #expect(session.canvas == SessionCanvas(pane: right))
+    }
+
+    @Test func aRestoredCanvasIsNotChangedByAStart() throws {
+        let fixture = try makeFixture()
+        fixture.session.canvas = SessionCanvas(pane: fixture.left, level: .overview, awaitingAgent: true)
+
+        fixture.sample([.left: .claude, .right: .claude], focused: .left)
+
+        #expect(fixture.session.canvas == SessionCanvas(pane: fixture.left, level: .overview))
+    }
+
+    @Test func anAgentWithoutACanvasOpensNothing() throws {
+        let fixture = try makeFixture()
+        fixture.sample([.left: .codex, .right: .antigravity])
+        #expect(fixture.session.canvas == nil)
+
+        let (store, session) = try attached()
+        store.applyRemoteAgent(PresentationAgent(name: "codex", pane: "right"), forSession: session.id)
+        #expect(session.canvas == nil)
+    }
+
+    @Test func theAgentEndingShowsTheTerminal() throws {
+        let fixture = try makeFixture()
+        fixture.sample([.right: .claude])
+        #expect(fixture.session.canvas != nil)
 
         fixture.sample([.right: nil])
 
@@ -326,7 +390,7 @@ struct AppStoreViewTests {
                                forSession: session.id)
         #expect(session.canvasPane == .right)
 
-        store.applyRemoteAgent(PresentationAgent(name: "claude", pane: "left", panes: ["left": "claude"]), forSession: session.id)
+        store.applyRemoteAgent(PresentationAgent(name: "codex", pane: "left", panes: ["left": "codex"]), forSession: session.id)
         #expect(session.canvas == nil)
     }
 
