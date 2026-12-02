@@ -6,6 +6,8 @@ public struct CanvasFeedState: Equatable, Sendable {
     public private(set) var items: [ControlTranscriptItem] = []
     public private(set) var pending: [ControlTranscriptPending] = []
     public private(set) var meta: ControlTranscriptMeta?
+    /// The agent's slash commands from the last page that listed them.
+    public private(set) var commands: [ControlTranscriptCommand]?
     public private(set) var held: String?
     public private(set) var next: Int?
     public private(set) var start: Int?
@@ -55,6 +57,7 @@ public struct CanvasFeedState: Equatable, Sendable {
             let pending = page.pending ?? []
             if pending != self.pending { self.pending = pending; changed = true }
             if page.meta != meta { meta = page.meta; changed = true }
+            if let listed = page.commands { commands = listed }
         }
         if changed { revision += 1 }
     }

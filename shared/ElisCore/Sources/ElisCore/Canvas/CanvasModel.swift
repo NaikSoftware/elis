@@ -57,6 +57,8 @@ public struct CanvasBlock: Equatable, Sendable, Identifiable {
     public var itemIDs: [String] = []
     public var sender: String?
     public var color: String?
+    /// Set on a composer prompt whose transcript item has not arrived.
+    public var local: CanvasLocalPrompt.State?
 
     public init(id: String, kind: CanvasBlockKind, turn: Int, lane: CanvasLane, at: Int, time: Date? = nil, text: String? = nil) {
         self.id = id

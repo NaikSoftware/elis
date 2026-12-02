@@ -108,6 +108,8 @@ enum CanvasPrompt: Equatable {
     @ObservationIgnored weak var typing: (any SessionTyping)?
     @ObservationIgnored var composerMayFocus: (AppStore) -> Bool = { _ in true }
     @ObservationIgnored private var ledger = PromptLedger()
+    @ObservationIgnored private var localPrompts = CanvasLocalPrompts()
+    @ObservationIgnored private var localExpiry: Task<Void, Never>?
     @ObservationIgnored private var lastGrid: ScreenGrid?
     @ObservationIgnored private var lastDialog = false
     @ObservationIgnored private var switches = 0
@@ -169,6 +171,9 @@ enum CanvasPrompt: Equatable {
         } else {
             model = CanvasBuilder.build(items: state.items, pending: state.pending, meta: state.meta, agentItems: feed.agentItems,
                                         screenPrompt: prompt != .none)
+            localPrompts.update(held: state.held, items: state.items, queued: state.meta?.queued, now: Date())
+            localPrompts.append(to: &model)
+            scheduleLocalExpiry()
         }
         self.level = level
         toggled = nil
@@ -396,6 +401,17 @@ enum CanvasPrompt: Equatable {
         }
     }
 
+    /// A paste that never sent changes nothing in the feed, so the timeout rebuilds on its own.
+    private func scheduleLocalExpiry() {
+        localExpiry?.cancel()
+        guard let expiry = localPrompts.expiry else { return }
+        localExpiry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0, expiry.timeIntervalSinceNow)))
+            guard !Task.isCancelled, let self else { return }
+            rebuild(level: level)
+        }
+    }
+
     func toggleExpanded(_ blockID: String) {
         if expanded.remove(blockID) == nil { expanded.insert(blockID) }
         toggled = blockID
@@ -472,12 +488,19 @@ extension PaneCanvasModel {
         guard ClaudeScreen.read(grid).bottomStack, PromptDialog.read(grid) == nil else { return refuse("answer the prompt first") }
         let read: @Sendable () async -> ScreenGrid? = { [weak self] in await self?.gateRead(identity, coloured: false) }
         let write: @Sendable (PromptWrite) async -> Bool = { [weak self] in await self?.gateWrite($0, identity) ?? false }
+        // shown before the gate runs, so an item that lands during the run still confirms it
+        let local = localPrompts.append(text, now: Date())
+        rebuild(level: level)
         let result = await PromptGate(timeout: remote ? .seconds(5) : .seconds(2))
             .run(PromptKeys.message(text), read: read, write: write, pasteSafe: { _ in true })
         apply(await gateRead(identity, coloured: false))
         if result.ok { return true }
         // the paste landed, so the field must not offer the text a second time
-        guard result.step == 2 else { return refuse(result.reason) }
+        guard result.step == 2 else {
+            localPrompts.remove(local)
+            rebuild(level: level)
+            return refuse(result.reason)
+        }
         composerNote = "the message is in Claude's input box but was not sent"
         return true
     }

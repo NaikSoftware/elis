@@ -61,6 +61,15 @@ struct CanvasFeedTests {
         return feed
     }
 
+    @Test func aPageWithoutCommandsKeepsTheLastListed() {
+        var state = CanvasFeedState()
+        var listed = page([])
+        listed.result?.commands = [ControlTranscriptCommand(name: "review", description: "Review", source: "builtin")]
+        state.apply(listed)
+        state.apply(page([item("a", at: 10)]))
+        #expect(state.commands?.map(\.name) == ["review"])
+    }
+
     @Test func aReSentToolItemReplacesItsEarlierCopy() {
         var state = CanvasFeedState()
         state.apply(page([item("t1", at: 10, output: nil)]))

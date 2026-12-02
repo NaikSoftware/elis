@@ -202,6 +202,13 @@ struct CanvasBlockView: View {
                     .accessibilityLabel("thinking " + CanvasTurnStrip.duration(ms: ms))
             }
             Spacer(minLength: 4)
+            if let local = block.local {
+                Text(verbatim: local.rawValue)
+                    .canvasFont(10)
+                    .foregroundStyle(local == .failed ? CanvasPalette.failure : tint)
+                    .opacity(local == .failed ? 1 : 0.7)
+                    .accessibilityIdentifier("canvas-local-\(local.rawValue)")
+            }
             if let time = block.time {
                 Text(time, format: .dateTime.hour().minute()).canvasFont(10).opacity(0.5)
             }

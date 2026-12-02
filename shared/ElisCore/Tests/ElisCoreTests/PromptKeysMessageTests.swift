@@ -40,6 +40,16 @@ struct PromptKeysMessageTests {
         #expect(!steps[1].done(try text("idle-draft-45~text")))
     }
 
+    @Test func aBusyClaudeTakesAMessageForItsQueue() throws {
+        let steps = PromptKeys.message("hello there")
+        for name in ["working-45", "queued-45", "interrupted-queued-45"] {
+            let g = try grid(name)
+            #expect(ClaudeScreen.read(g).bottomStack && PromptDialog.read(g) == nil, "\(name)")
+            #expect(steps[0].ready(g), "\(name)")
+        }
+        #expect(steps[1].done(try grid("queued-45")))
+    }
+
     @Test func enterIsDoneWhenTheInputBoxEmpties() throws {
         let enter = PromptKeys.message("hello there")[1]
         #expect(enter.done(try grid("idle-placeholder-45")))
