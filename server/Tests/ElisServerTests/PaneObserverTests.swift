@@ -64,6 +64,7 @@ struct PaneObserverTests {
         #expect(session.runningAgent == .claude)
         #expect(session.agentPane == .left)
         #expect(session.agentSessionID == "s1")
+        #expect(session.canvas == nil)
     }
 
     @Test func observerClearsAgentWhenProbeShowsAShell() throws {

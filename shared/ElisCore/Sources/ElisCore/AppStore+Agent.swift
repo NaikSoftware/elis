@@ -18,7 +18,8 @@ public struct AgentPaneSample: Sendable, Equatable {
 
 extension AppStore {
     /// applyAgentSamples records the focused pane's agent, else the other pane's, and the Claude or agy id that pane reports.
-    public func applyAgentSamples(_ samples: [AgentPaneSample], focused: StatusPane, forSession id: UUID) {
+    /// `opensCanvas` false keeps an agent start from opening the canvas, for elis-server, which shows none.
+    public func applyAgentSamples(_ samples: [AgentPaneSample], focused: StatusPane, forSession id: UUID, opensCanvas: Bool = true) {
         guard let session = session(withID: id) else { return }
         for sample in samples where sample.agent == nil && session.paneAgentCwd[sample.pane] != nil { session.paneAgentCwd[sample.pane] = nil }
         let pick = samples.first { $0.pane == focused && $0.agent != nil } ?? samples.first { $0.agent != nil }
@@ -31,7 +32,7 @@ extension AppStore {
         }
         session.agentObservedPanes.formUnion(samples.map(\.pane))
         let panesChanged = recordPaneAgents(samples, of: session)
-        openCanvas(session, onAgentStartIn: (starts.first { $0.pane == focused } ?? starts.first)?.pane)
+        if opensCanvas { openCanvas(session, onAgentStartIn: (starts.first { $0.pane == focused } ?? starts.first)?.pane) }
         let reported = (session.runningAgent, session.agentPane)
         setRunningAgent(pick?.agent, pane: pick?.pane, forSession: id)
         if panesChanged, reported == (session.runningAgent, session.agentPane) {

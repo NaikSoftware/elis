@@ -139,9 +139,6 @@ extension ControlServer {
             })
     }
 
-    /// showReplicaAsk shows an ask `id`'s origin handed over in the row's own ask slot. A terminal one waits hidden
-    /// until its row is shown. A GUI one is refused for a target not on screen unless `originHoldsWork`, and then
-    /// waits like a terminal one, as does an ask for a hidden pane of an `offer.id` origin.
     private func applyRemoteAgent(_ agent: PresentationAgent?, forSession id: UUID) {
         guard let store = library.store(forSession: id), let session = store.session(withID: id) else { return }
         let canvas = session.canvas
@@ -149,6 +146,9 @@ extension ControlServer {
         if session.canvas != canvas { CanvasRegistry.shared.viewChanged(session) }
     }
 
+    /// showReplicaAsk shows an ask `id`'s origin handed over in the row's own ask slot. A terminal one waits hidden
+    /// until its row is shown. A GUI one is refused for a target not on screen unless `originHoldsWork`, and then
+    /// waits like a terminal one, as does an ask for a hidden pane of an `offer.id` origin.
     private func showReplicaAsk(_ ask: PresentationAsk, forSession id: UUID) -> Bool {
         guard let store = library.store(forSession: id) else { return false }
         if ask.style == .gui, !originHoldsWork(forSession: id, in: store) {

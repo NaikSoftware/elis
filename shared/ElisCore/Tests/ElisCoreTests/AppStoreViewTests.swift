@@ -160,6 +160,16 @@ struct AppStoreViewTests {
         #expect(fixture.session.canvas == SessionCanvas(pane: fixture.right))
     }
 
+    @Test func aSampleThatMayNotOpenTheCanvasOpensNothing() throws {
+        let fixture = try makeFixture()
+
+        fixture.store.applyAgentSamples([AgentPaneSample(pane: .right, agent: .claude, claudeSessionJSON: nil)], focused: .right,
+                                        forSession: fixture.session.id, opensCanvas: false)
+
+        #expect(fixture.session.canvas == nil)
+        #expect(fixture.session.runningAgent == .claude)
+    }
+
     @Test func aRelaunchIsNotAStart() throws {
         let store = makeStore()
         let (id, left, right) = (UUID(), UUID(), UUID())
