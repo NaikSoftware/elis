@@ -37,6 +37,7 @@ struct AssistantComposerDriver {
     var directory: @MainActor () -> AssistantDirectory? // nil turns tags and `@` completion off
     var send: @MainActor (String) async -> Bool // true clears the field
     var commands: @MainActor () -> [ControlTranscriptCommand] = { [] } // the `/` menu's commands
+    var keyTyped: @MainActor () -> Void = {} // every key the field takes, before it acts on it
 
     static func assistant(model: AssistantModel, store: AppStore) -> Self {
         Self(placeholder: "Message Elis…  @ to tag, or drag a row from the sidebar", identifier: "assistant-composer",
@@ -156,6 +157,7 @@ final class AssistantComposerTextView: NSTextView {
     // MARK: - Keys
 
     override func keyDown(with event: NSEvent) {
+        driver.keyTyped()
         guard !hasMarkedText() else { return super.keyDown(with: event) }
         let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let completing = !state.completion.isEmpty

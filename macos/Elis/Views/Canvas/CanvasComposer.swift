@@ -45,6 +45,7 @@ struct CanvasComposer: View {
             },
             directory: { nil },
             send: { [weak model] text in await model?.send(prompt: text) ?? false },
-            commands: { [weak model] in model?.feed.state.commands ?? [] })
+            commands: { [weak model] in model?.feed.state.commands ?? [] },
+            keyTyped: { [weak model] in model?.noteInput(.other) })
     }
 }

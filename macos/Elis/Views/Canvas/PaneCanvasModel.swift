@@ -483,6 +483,7 @@ extension PaneCanvasModel {
     func send(prompt text: String) async -> Bool {
         (composerNote, promptReason) = (nil, nil)
         guard !answering, !sending, let identity = paneIdentity else { return false }
+        // a refused send counts only as the typing its key already was; a send the gate runs is a submit
         if prompt != .none { return refuse("answer the prompt first") }
         if let refusal = inputRefusal { return refuse(refusal) }
         if blocked { return refuse("Claude is not running in this pane") }
@@ -499,6 +500,7 @@ extension PaneCanvasModel {
         rebuild(level: level)
         let command = text.hasPrefix("/") && !text.contains(where: \.isNewline)
         let gate = PromptGate(timeout: remote ? .seconds(5) : .seconds(2))
+        noteInput(.submit)
         let result = await gate.run(command ? PromptKeys.command(text) : PromptKeys.message(text), read: read, write: write,
                                     pasteSafe: { _ in true })
         // only a panel on screen moves to the terminal: `/model opus` sets the model without one, and Enter's
@@ -567,6 +569,7 @@ extension PaneCanvasModel {
         let read: @Sendable () async -> ScreenGrid? = { [weak self] in await self?.gateRead(identity, coloured: true) }
         let write: @Sendable (PromptWrite) async -> Bool = { [weak self] in await self?.gateWrite($0, identity) ?? false }
         let gate = PromptGate(timeout: remote ? .seconds(5) : .seconds(2))
+        noteInput(.submit)
         let result = await gate.run(steps, read: read, write: write, pasteSafe: { !$0.contains { $0.isNewline } })
         answering = false
         switch result.outcome {
@@ -577,6 +580,12 @@ extension PaneCanvasModel {
         if !Task.isCancelled { apply(await gateRead(identity, coloured: false)) }
         refreshPrompt()
         return result
+    }
+
+    /// noteInput counts a composer key, a send or an answer as a keystroke in the canvas pane's terminal.
+    func noteInput(_ keystroke: StatusKeystroke) {
+        guard let store, let session = store.session(withID: sessionID), let pane = role(in: session) else { return }
+        elisApp.paneInput(keystroke, pane: pane, store: store, sessionID: sessionID)
     }
 
     private func stop(_ callID: String, reason: String) {
@@ -716,6 +725,17 @@ extension PaneCanvasModel {
         guard let model = models.removeValue(forKey: session) else { return }
         model.feed.stop()
         model.cancelAnswer()
+    }
+
+    /// keysFocused says the key window's first responder is inside the selected `session`'s canvas.
+    func keysFocused(_ session: Session) -> Bool {
+        guard session.canvasOwnsKeys, let model = models[session.id], model.store?.selectedSessionID == session.id,
+              let sink = model.keySink, let window = sink.window, window.isKeyWindow,
+              var view = window.firstResponder as? NSView, !(view is GhosttySurfaceView) else { return false }
+        // a prompt field's editor is the window's shared field editor; the field is what sits in the canvas
+        if let editor = view as? NSTextView, editor.isFieldEditor, let field = editor.delegate as? NSView { view = field }
+        // SwiftUI hosts the canvas's fields beside the sink, not under it; the sink fills the canvas, so its frame bounds them
+        return sink.convert(sink.bounds, to: nil).contains(view.convert(view.bounds, to: nil))
     }
 
     /// focus gives the keyboard to `session`'s canvas; false when no canvas host is in a window yet.

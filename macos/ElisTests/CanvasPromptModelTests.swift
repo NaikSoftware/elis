@@ -124,6 +124,30 @@ final class CanvasPromptModelTests: XCTestCase {
         XCTAssertTrue(pane.writes.isEmpty)
     }
 
+    func testASentMessageClearsTheCanvasPanesBlockedStatus() async throws {
+        let model = try model()
+        let store = try XCTUnwrap(model.store), session = try XCTUnwrap(store.session(withID: model.sessionID))
+        store.applyControlStatus(AgentIndicator(status: .blocked, statusPane: .left), forSession: session.id)
+        pane.grid = try Self.capture("idle-placeholder-45")
+        pane.script = [(.paste("hello there"), try Self.capture("idle-draft-45")),
+                       (.key(.enter), try Self.capture("idle-placeholder-45"))]
+
+        _ = await model.send(prompt: "hello there")
+
+        XCTAssertEqual(session.agentIndicator.status, .idle)
+    }
+
+    func testARefusedMessageLeavesTheBlockedStatus() async throws {
+        let model = try model()
+        let store = try XCTUnwrap(model.store), session = try XCTUnwrap(store.session(withID: model.sessionID))
+        store.applyControlStatus(AgentIndicator(status: .blocked, statusPane: .left), forSession: session.id)
+        pane.grid = try Self.capture("card-bash-45")
+
+        _ = await model.send(prompt: "1")
+
+        XCTAssertEqual(session.agentIndicator.status, .blocked)
+    }
+
     func testAClickForAnotherCardSendsNothing() async throws {
         let model = try model()
 

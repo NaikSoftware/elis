@@ -177,11 +177,13 @@ private struct CanvasKeySink: NSViewRepresentable {
         weak var model: PaneCanvasModel?
         weak var session: Session?
         var onClick: (() -> Void)?
+        private var keyObserver: NSObjectProtocol?
 
         override var acceptsFirstResponder: Bool { true }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            observeKey()
             guard let window, model?.focusPending == true, session?.canvasOwnsKeys == true else { return }
             model?.focusPending = false
             window.makeFirstResponder(self)
@@ -190,6 +192,22 @@ private struct CanvasKeySink: NSViewRepresentable {
         override func mouseDown(with event: NSEvent) {
             onClick?()
             window?.makeFirstResponder(self)
+        }
+
+        /// Returning to the window while its canvas has the keys counts as seeing the session, as a refocused pane does.
+        private func observeKey() {
+            keyObserver.map(NotificationCenter.default.removeObserver)
+            keyObserver = nil
+            guard let window else { return }
+            keyObserver = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window,
+                                                                 queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let session = self?.session, let store = self?.model?.store,
+                          CanvasRegistry.shared.keysFocused(session) else { return }
+                    store.markSeen(session.id)
+                    NotificationManager.shared.clearDelivered(sessionID: session.id)
+                }
+            }
         }
     }
 }
