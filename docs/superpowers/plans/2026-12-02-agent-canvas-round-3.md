@@ -106,3 +106,25 @@ matches first, then substring, as the phone's `slashMatches`) and `PromptKeys.co
 - [ ] The sent command shows as a local prompt (Task 2) until its `command` item arrives.
 - [ ] ElisCore tests pass; the app builds into `build/DerivedData-impl`.
 - [ ] Commit `feat(mac): canvas composer runs slash commands`.
+
+### Task 4: Tool piles fold as on the phone
+
+Owner 2026-12-02: "fold tool groups, as the phone already does". Reference: `mobile/lib/chat/items.dart` `runLabel` and
+`_runMark`.
+
+**Files:** `shared/ElisCore/Sources/ElisCore/Canvas/CanvasLayout.swift` (pile height), a new pure helper in
+`shared/ElisCore/Sources/ElisCore/Canvas/` for the label and mark, `macos/Elis/Views/Canvas/CanvasPileView.swift`,
+`CanvasBlockViews.swift`, tests.
+
+**Interfaces:** Produces `CanvasPile.label(_ chips: [CanvasChip]) -> String` (first three distinct tool names, an MCP
+tool by the part after the last `__`, then `and N other call(s)`) and `CanvasPile.mark(_ chips: [CanvasChip]) -> String`
+(`◯ running` if any runs, else `✗ N` failed, else `✓`).
+
+- [ ] Write failing tests: `aPileLabelNamesThreeToolsThenCounts` (`Read, Grep, search and 5 other calls`),
+  `aSinglePileOfOneToolHasNoCount`, `aRunningPileMarksRunning`, `aFailedPileCountsFailures`, and a layout test that a
+  collapsed pile at detail is one row high and an expanded one grows by its call rows.
+- [ ] A pile at detail starts collapsed to one row: the label, the mark, a chevron. A click expands it to today's open
+  pile (one row per call) and back. It uses the same per-block expand state as text blocks; the duplicated
+  "pile always open" rule (CanvasLayout.swift ~153, CanvasBlockViews.swift ~38) goes.
+- [ ] ElisCore tests pass; the app builds into `build/DerivedData-impl`.
+- [ ] Commit `feat(mac): canvas tool piles fold into one row, as on the phone`.
