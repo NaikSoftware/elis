@@ -232,7 +232,8 @@ struct CanvasBlockView: View {
         if expandable {
             Button(action: toggle) { row.contentShape(Rectangle()) }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(label), \(expanded ? "collapse" : "expand")")
+                .accessibilityLabel([label, block.kind == .pile ? CanvasPile.mark(block.chips) : nil, expanded ? "collapse" : "expand"]
+                    .compactMap { $0 }.joined(separator: ", "))
         } else {
             row
         }
