@@ -58,8 +58,9 @@ public final class Session: Identifiable {
     @ObservationIgnored public var agentPane: StatusPane?
     /// The agent canvas shown in place of one pane's terminal; nil shows the terminals. See `Session+View.swift`.
     public var canvas: SessionCanvas?
-    /// Panes sampled since launch, or since the remote link came up; a pane's first sample is no agent start. Never saved.
-    @ObservationIgnored var agentObservedPanes: Set<StatusPane> = []
+    /// Panes whose next agent sample can be a start. A launch restore or a link coming up empties it, so a pane's first
+    /// sample there is a baseline; a row created later starts full. Never saved.
+    @ObservationIgnored var agentObservedPanes: Set<StatusPane> = [.left, .right]
     /// The agent each sampled pane runs, `left`/`right` only, which a viewer's canvas reads; never persisted.
     @ObservationIgnored var paneAgents: [StatusPane: SessionLauncher] = [:]
     /// The line resuming the last Claude Code conversation seen in the agent's pane. Kept after claude exits so a

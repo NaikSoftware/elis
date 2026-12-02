@@ -45,6 +45,7 @@ struct AppStoreViewTests {
     @Test func togglingOnStoresTheAgentPaneIdentityAtTurnLevel() throws {
         let fixture = try makeFixture()
         fixture.sample([.right: .claude])
+        fixture.view(.terminal)
 
         let result = fixture.view(.toggle)
 
@@ -68,6 +69,7 @@ struct AppStoreViewTests {
     @Test func aPaneOtherThanTheAgentPaneIsRefusedByName() throws {
         let fixture = try makeFixture()
         fixture.sample([.right: .claude])
+        fixture.view(.terminal)
 
         let refusal = fixture.view(.canvas, pane: .left)
 
@@ -101,6 +103,7 @@ struct AppStoreViewTests {
     @Test func aNoOpEmitsNoTreeChange() throws {
         let fixture = try makeFixture()
         fixture.sample([.right: .claude])
+        fixture.view(.terminal)
         let before = fixture.events.treeChanges
 
         #expect(fixture.view(.terminal) == .success(nil))
@@ -149,15 +152,33 @@ struct AppStoreViewTests {
         #expect(fixture.session.canvas == SessionCanvas(pane: fixture.left))
     }
 
-    @Test func aRelaunchIsNotAStart() throws {
+    @Test func aNewSessionStartedWithClaudeOpensTheCanvas() throws {
         let fixture = try makeFixture()
-        fixture.sample([.left: .claude], focused: .left)
-        fixture.sample([.left: .claude, .right: .claude], focused: .left)
-        #expect(fixture.session.canvas == nil)
 
-        fixture.sample([.left: nil, .right: .claude], focused: .left)
-        fixture.sample([.left: .claude, .right: .claude], focused: .left)
-        #expect(fixture.session.canvas == SessionCanvas(pane: fixture.left))
+        fixture.sample([.right: .claude])
+
+        #expect(fixture.session.canvas == SessionCanvas(pane: fixture.right))
+    }
+
+    @Test func aRelaunchIsNotAStart() throws {
+        let store = makeStore()
+        let (id, left, right) = (UUID(), UUID(), UUID())
+        let saved = SessionSnapshot(id: id, paneIdentity: left, splitPaneIdentity: right, customName: nil, cwd: "/tmp",
+                                    isSplit: true, hasSplit: true)
+        store.restore(from: Snapshot(workspaces: [WorkspaceSnapshot(id: UUID(), name: "work", sessions: [saved])]), launchRestore: true)
+        let session = try #require(store.session(withID: id))
+        let sample = { (agents: [StatusPane: SessionLauncher?]) in
+            store.applyAgentSamples(agents.map { AgentPaneSample(pane: $0.key, agent: $0.value, claudeSessionJSON: nil) },
+                                    focused: .left, forSession: id)
+        }
+
+        sample([.left: .claude])
+        sample([.left: .claude, .right: .claude])
+        #expect(session.canvas == nil)
+
+        sample([.left: nil, .right: .claude])
+        sample([.left: .claude, .right: .claude])
+        #expect(session.canvas == SessionCanvas(pane: left))
     }
 
     @Test func aRemoteAgentReportOpensTheCanvas() throws {
@@ -166,16 +187,16 @@ struct AppStoreViewTests {
         let claude = PresentationAgent(name: "claude", pane: "right", panes: ["right": "claude"])
 
         store.applyRemoteAgent(claude, forSession: session.id)
-        #expect(session.canvas == nil)
-
-        store.applyRemoteAgent(nil, forSession: session.id)
-        store.applyRemoteAgent(claude, forSession: session.id)
         #expect(session.canvas == SessionCanvas(pane: right))
 
         store.applyView(.terminal, level: nil, pane: nil, forSession: session.id)
         store.applyRemoteAgentLost(forSession: session.id)
         store.applyRemoteAgent(claude, forSession: session.id)
         #expect(session.canvas == nil)
+
+        store.applyRemoteAgent(nil, forSession: session.id)
+        store.applyRemoteAgent(claude, forSession: session.id)
+        #expect(session.canvas == SessionCanvas(pane: right))
     }
 
     @Test func aRestoredCanvasIsNotChangedByAStart() throws {

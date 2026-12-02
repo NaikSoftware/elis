@@ -40,6 +40,7 @@ extension AppStore {
                               remoteHost: origin.host, remoteSessionID: origin.sessionID, content: page ? .page : .terminal)
         session.hasSplit = hasSplit
         session.restoreCanvas(snapshot.canvas)
+        session.agentObservedPanes = []
         session.isSplit = hasSplit && snapshot.isSplit == true
         session.splitAxis = hasSplit ? (snapshot.splitAxis ?? .leftRight) : .leftRight
         session.splitRatio = snapshot.splitRatio.map { min(AppStore.splitRatioMax, max(AppStore.splitRatioMin, $0)) }

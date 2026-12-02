@@ -88,6 +88,8 @@ public final class RemoteCatalogMirror {
     private var openClaim: Bool
     /// claimingAll marks the reconcile of that first snapshot.
     private var claimingAll = false
+    /// takingSnapshot marks any snapshot's reconcile, whose new rows were present when the link came up.
+    private var takingSnapshot = false
     /// pendingClaims are rows this Mac created whose reply came before the catalog brought them.
     private var pendingClaims: Set<UUID> = []
     /// pendingSplitClaims are rows whose split this Mac added, until the catalog brings the split.
@@ -313,8 +315,10 @@ public final class RemoteCatalogMirror {
         store?.catalogMirrored = true
         claimingAll = openClaim && originIsMac
         openClaim = false
+        takingSnapshot = true
         reconcile()
         claimingAll = false
+        takingSnapshot = false
         if !windowViewApplied, let store {
             windowViewApplied = true
             viewState.applyWindow(to: store, parked: parkedFlags)
@@ -377,6 +381,7 @@ public final class RemoteCatalogMirror {
                 let claim = owed || (originIsMac && claimingAll)
                 let row = store.insertCatalogSession(session, workspace: workspace.id, at: index, context: context, claim: claim)
                 if owed { awaitUnattachedPanes(of: session) }
+                if takingSnapshot { row.agentObservedPanes = [] }
                 if let kept = store.catalogHiddenViews.removeValue(forKey: row.id) { kept.apply(to: row) } else { viewState.apply(to: row) }
                 if row.presentsCatalog { effects.catalogRowAdded(row) }
             }

@@ -111,6 +111,7 @@ extension AppStore {
         session.initialSplitCwd = snapshot.splitCwd
         session.splitRatio = snapshot.splitRatio.map { min(AppStore.splitRatioMax, max(AppStore.splitRatioMin, $0)) }
         session.restoreCanvas(snapshot.canvas)
+        if launchRestore { session.agentObservedPanes = [] }
         session.flagged = snapshot.flagged ?? false
         session.context = snapshot.context
         session.tint = snapshot.tint
