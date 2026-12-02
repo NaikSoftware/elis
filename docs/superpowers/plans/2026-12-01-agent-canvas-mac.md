@@ -709,6 +709,22 @@ func testTheButtonIsVisibleAndDisabledWithoutAnAgent()              // exists, i
 - [ ] **Step 4: Run** UI `-only-testing:ElisUITests/ControlCanvasUITests/<method>` for each. Expected: PASS. Then `lsappinfo list | grep -A4 elis.debug` and handle leaked test processes per CLAUDE.md.
 - [ ] **Step 5: Commit** `test(mac): canvas culling, focus, prompts and the titlebar toggle`.
 
+**Amendment (round 3, 2026-12-02).** Levels are `overview` and `detail` (default `detail`), so every `"turn"` above
+reads `"detail"`. The canvas now opens by itself when Claude starts (`docs/superpowers/specs/2026-12-02-agent-canvas-owner-round-3-design.md`
+decision 4): the UI test's fake `claude` makes the tree report `canvas` with no click; a click on
+`titlebar-canvas-toggle` then shows the terminal and holds it (`canvas` absent) while the agent runs; a second click
+shows the canvas again; ending the fake `claude` drops `canvas`. Reuse the existing hosted
+`CanvasPromptModelTests` for prompt-model cases rather than a second file where they fit. Add hosted tests:
+- `testAutoOpenMovesFocusToTheComposerAndAgentEndReturnsItToTheTerminal` (focus follows auto-open and auto-close on
+  the selected session; an unselected session's auto-open takes no focus).
+- `testASentPromptShowsALocalBlockUntilItsTranscriptItemArrives` (scripted feed: send -> `sending` block at the lead
+  tail; a page with `meta.queued` holding the text -> `queued`; the prompt item -> block gone).
+- `testTheSlashMenuFiltersAndCompletes` (`/co` in the composer lists matching `commands`; Tab completes; Esc closes).
+- `testACollapsedPileExpandsOnClick` (pile row label and mark; click -> one row per call).
+- `testComposerTypingClearsACompletedStatusOfItsPane` and `testAnOSCNotificationIsSuppressedWhileTheCanvasOwnsTheKeys`
+  (Task 6 of round 3: `elisApp.paneInput`, `CanvasRegistry.keysFocused`).
+Also run the existing `ControlServerPaneViewTests` and `CanvasPromptModelTests` once.
+
 ### Task 14: Docs, skill, parity, gates
 
 **Files:**
