@@ -161,7 +161,7 @@ enum CanvasPrompt: Equatable {
     }
 
     func dismissLocalPrompt(_ rowID: String) {
-        localPrompts.dismiss(block: rowID)
+        localPrompts.dismiss(row: rowID)
         rebuild(animates: false)
     }
 

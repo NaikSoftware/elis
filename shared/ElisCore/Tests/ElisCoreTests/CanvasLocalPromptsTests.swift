@@ -108,11 +108,11 @@ struct CanvasLocalPromptsTests {
         #expect(prompts.expiry == Self.base.addingTimeInterval(70))
     }
 
-    @Test func aDismissedBlockRemovesItsPrompt() {
+    @Test func aDismissedRowRemovesItsPrompt() {
         var prompts = CanvasLocalPrompts()
         let id = prompts.append("one", now: Self.base)
         _ = prompts.append("two", now: Self.base)
-        prompts.dismiss(block: "local-" + id)
+        prompts.dismiss(row: "local-" + id)
         #expect(prompts.prompts.map(\.text) == ["two"])
     }
 
@@ -122,21 +122,13 @@ struct CanvasLocalPromptsTests {
         #expect(CanvasLocalPrompt.reconcile([local("anything")], items: [clipped], queued: nil, now: Self.base).count == 1)
     }
 
-    @Test func localPromptsFollowTheLeadTailWithoutATurn() {
-        var model = CanvasModel()
-        model.blocks = [CanvasBlock(id: "p", kind: .prompt, turn: 1, lane: .lead, at: 40),
-                        CanvasBlock(id: "x", kind: .reply, turn: 0, lane: .agent("ag"), at: 90)]
-        model.turns = [CanvasTurn(id: 1, start: nil, prompt: "p", blocks: 0..<1)]
+    @Test func rowsDrawEachPromptAsALocalUserRow() {
         var prompts = CanvasLocalPrompts()
         let id = prompts.append("next", now: Self.base)
-        prompts.append(to: &model)
-        let block = model.blocks.last
-        #expect(block?.id == "local-" + id)
-        #expect(block?.local == .sending)
-        #expect(block?.lane == .lead)
-        #expect(block?.at == 40)
-        #expect(block?.text == "next")
-        #expect(model.turns.count == 1)
-        #expect(model.turns[0].blocks == 0..<1)
+        let row = prompts.rows.first
+        #expect(prompts.rows.count == 1)
+        #expect(row?.id == "local-" + id)
+        #expect(row?.local == .sending)
+        #expect(row?.item?.text == "next")
     }
 }

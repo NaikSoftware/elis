@@ -1,3 +1,21 @@
+public struct CanvasRect: Equatable, Sendable {
+    public var x, y, width, height: Double
+
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    public var maxX: Double { x + width }
+    public var maxY: Double { y + height }
+
+    public func intersects(_ other: CanvasRect) -> Bool {
+        x < other.maxX && other.x < maxX && y < other.maxY && other.y < maxY
+    }
+}
+
 /// The chat's one column: rows top to bottom, each `height + gap` in one prefix sum.
 public struct CanvasChatLayout: Sendable {
     public static let gap = 8.0
@@ -52,7 +70,6 @@ public struct CanvasChatLayout: Sendable {
         } else if let item = row.item {
             switch item.kind {
             case "tool": if expanded { lines += wrapped(item.output) }
-            case "thinking": if expanded { lines += wrapped(item.text) }
             case "compact": if expanded { lines += wrapped(row.summary?.text) }
             default: lines = max(1, wrapped(item.text))
             }
