@@ -8,7 +8,6 @@ struct PaneCanvasView: View {
     let session: Session
     let model: PaneCanvasModel
     let store: AppStore
-    let background: Color
     let foreground: Color
     var onClick: (() -> Void)?
 
@@ -39,8 +38,8 @@ struct PaneCanvasView: View {
         // the terminal theme, not the macOS appearance, as AssistantView does: the header and composer are system controls
         .environment(\.colorScheme, GhosttyApp.shared.terminalThemeIsDark ? .dark : .light)
         .foregroundStyle(foreground)
-        // opaque and hit-testable, so no click reaches the hidden terminal beneath
-        .background { ZStack { background; CanvasKeySink(model: model, session: session, onClick: onClick) } }
+        // clear, so the window backing shows with the window's translucency as the terminal does; the sink takes the clicks
+        .background { CanvasKeySink(model: model, session: session, onClick: onClick) }
         .onChange(of: CanvasRebuildKey(revision: model.feed.state.revision, zoom: zoom), initial: true) {
             model.store = store
             model.rebuild()

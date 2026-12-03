@@ -241,7 +241,7 @@ final class PaneCanvasPromptTests: XCTestCase {
         pane.grid = try CanvasPromptModelTests.capture("idle-placeholder-45")
         pane.script = [(.paste("hello there"), try CanvasPromptModelTests.capture("idle-draft-45")),
                        (.key(.enter), try CanvasPromptModelTests.capture("idle-placeholder-45"))]
-        let host = NSHostingView(rootView: PaneCanvasView(session: session, model: model, store: store, background: .black, foreground: .white)
+        let host = NSHostingView(rootView: PaneCanvasView(session: session, model: model, store: store, foreground: .white)
             .frame(width: 700, height: 500))
         window.contentView = host
         window.makeKeyAndOrderFront(nil)

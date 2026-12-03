@@ -212,7 +212,7 @@ extension WindowContentView {
     /// The zoomed pane's agent canvas, over the same model the deck uses; it builds only while the canvas shows.
     func zoomedCanvas(_ session: Session, pane: OverlayPane) -> some View {
         PaneCanvasHost(session: session, pane: pane, shown: true, visible: true, store: store,
-                       background: terminalColor, foreground: chromeText, focusesPane: false)
+                       foreground: chromeText, focusesPane: false)
     }
 }
 

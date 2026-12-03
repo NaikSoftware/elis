@@ -283,8 +283,7 @@ extension WindowContentView {
                 }
                 PaneCanvasHost(session: session, pane: pane,
                                hosted: deckHostsSurface(session: session, surface: pane.paneZoomSurface),
-                               shown: canvased && !covered, visible: gates.visible, store: store,
-                               background: terminalColor, foreground: chromeText)
+                               shown: canvased && !covered, visible: gates.visible, store: store, foreground: chromeText)
                 PaneLeadCover(session: session, pane: pane == .left ? .left : .right, background: terminalColor,
                               foreground: chromeText, hidden: covered, phoneLeads: store.phoneLeads)
                 paneOverlayPanel(session: session, pane: pane, focused: focused, gates: gates)
