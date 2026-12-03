@@ -168,6 +168,9 @@ final class PaneCanvasCullingTests: XCTestCase {
         XCTAssertEqual(model.rows[40].id, "u200")
         model.toggleExpanded(try XCTUnwrap(model.row("group-u190")))
         document.update()
+        // the first scroll uses estimated heights and can leave the run across the top, the row a growth keeps in place
+        document.scroll(toRow: "u200")
+        settle()
         document.scroll(toRow: "u200")
         settle()
         let before = try offset(of: "u200")
