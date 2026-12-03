@@ -7,37 +7,6 @@ extension Notification.Name {
     static let elisFocusCanvasComposer = Notification.Name("elisFocusCanvasComposer")
 }
 
-/// CanvasReplay re-plays the transcript from turn `from`; the clock is `PaneCanvasModel.replayClock`, observed apart so
-/// only the views that show time update with it.
-struct CanvasReplay: Equatable {
-    var from: Int
-    /// 1, 3 or 10 times real time.
-    var speed: Int
-}
-
-/// A block on the header shelf; `title` outlives the block leaving the model during a replay.
-struct CanvasPin: Equatable, Identifiable {
-    var id: String
-    var title: String
-}
-
-/// One MCP call flying from its block to its server's planet and back, started when the call settles in view.
-struct CanvasFlight: Equatable {
-    var server: String
-    var blockID: String
-    var start: Date
-    var duration: Double
-    var failed: Bool
-
-    init(server: String, blockID: String, durationMs: Int, failed: Bool, start: Date) {
-        self.server = server
-        self.blockID = blockID
-        self.start = start
-        duration = min(1.8, max(0.25, Double(durationMs) / 1000))
-        self.failed = failed
-    }
-}
-
 /// What the canvas offers for an open prompt: buttons only for a dialog matched on a coloured grid.
 enum CanvasPrompt: Equatable {
     case none
@@ -46,7 +15,7 @@ enum CanvasPrompt: Equatable {
     case card(PromptMatch)
 }
 
-/// PaneCanvasModel is one session's canvas state: the feed, the model built from it and its layout.
+/// PaneCanvasModel is one session's canvas state: the feed, the chat rows built from it and their layout.
 @MainActor @Observable final class PaneCanvasModel {
     let sessionID: UUID
     /// The pane identity the feed reads; a canvas that moves to another pane gets a new model.
@@ -56,32 +25,25 @@ enum CanvasPrompt: Equatable {
     let remoteHost: Bool
     /// Whether the row's panes run on another Mac or a server, so screen reads and answers are slower.
     let remote: Bool
-    private(set) var model = CanvasModel()
-    private(set) var layout = CanvasLayout(model: CanvasModel(), level: .detail, width: 0, expanded: [], lanes: [])
+    private(set) var rows: [CanvasChatRow] = []
+    private(set) var layout = CanvasChatLayout(rows: [], width: 0, expanded: [], scale: 1)
+    /// Row ids, and the uuids of calls opened inside a run.
     var expanded: Set<String> = []
-    private(set) var lanes: [String] = []
-    private(set) var pins: [CanvasPin] = []
-    private(set) var replay: CanvasReplay?
-    /// What the canvas shows had started by this time while a replay runs.
-    private(set) var replayClock: Date?
-    private(set) var flights: [CanvasFlight] = []
     /// True while a host shows this canvas in a visible window; every ticker pauses without it.
     private(set) var onScreen = false
-    /// Bumped by every rebuild and expansion; the scroller re-reads its mounted blocks on a change.
+    /// Bumped by every rebuild and expansion; the scroller re-reads its mounted rows on a change.
     private(set) var revision = 0
-    @ObservationIgnored private(set) var level = CanvasLevel.detail
-    /// The metrics of the last rebuild, scaled by the page zoom.
-    @ObservationIgnored private(set) var metrics = CanvasMetrics()
+    /// The text scale of the last rebuild, the page zoom.
+    @ObservationIgnored private var scale = 1.0
     @ObservationIgnored weak var document: CanvasDocumentView?
-    @ObservationIgnored private(set) var items: [String: ControlTranscriptItem] = [:]
-    @ObservationIgnored private(set) var blockIndex: [String: Int] = [:]
-    /// Blocks seen by the last rebuild, and those with a call running, so a new or settled block refreshes its previews.
-    @ObservationIgnored private var knownBlocks: Set<String> = []
-    @ObservationIgnored private var runningBlocks: Set<String> = []
-    /// The block the last `toggleExpanded` changed; the scroller keeps it in place instead of following the bottom.
+    @ObservationIgnored private var rowIndex: [String: Int] = [:]
+    /// Rows with paths seen by the last rebuild, and those with a call running, so a new or settled row refreshes its previews.
+    @ObservationIgnored private var knownRows: Set<String> = []
+    @ObservationIgnored private var runningRows: Set<String> = []
+    /// The row the last toggle changed; the scroller keeps it in place instead of following the bottom.
     @ObservationIgnored private(set) var toggled: String?
     @ObservationIgnored var markdown = CanvasMarkdownCache()
-    /// Measured block heights by lane width and block id; a rebuild re-applies them over the estimates.
+    /// Measured row heights by width, scale and row id; a rebuild re-applies them over the estimates.
     @ObservationIgnored private var measured: [String: Double] = [:]
     /// The scroller's width in layout points, rounded down to 20 so a live resize relayouts in steps.
     @ObservationIgnored private var viewportWidth = 0.0
@@ -89,19 +51,9 @@ enum CanvasPrompt: Equatable {
     @ObservationIgnored private var hosts = 0
     @ObservationIgnored weak var keySink: NSView?
     @ObservationIgnored weak var store: AppStore?
-    /// The layout y a level change keeps in place (a pinch's pointer, a clicked overview row); nil keeps the viewport centre.
-    @ObservationIgnored private var levelAnchorY: Double?
-    /// The turn a level change keeps at its viewport offset; the scroller applies it once.
-    @ObservationIgnored private var levelAnchor: (turn: Int, offset: Double)?
-    /// A pinned block the scroller shows once the rebuild a reveal asked for is laid out.
-    @ObservationIgnored private var pendingScroll: String?
-    /// Blocks that arrived at a lane's tail in the last rebuild; the scroller fades each in once.
+    /// Rows that arrived at the tail in the last rebuild; the scroller fades each in once.
     @ObservationIgnored var arrived: Set<String> = []
-    @ObservationIgnored private var tails: [CanvasLane: Int] = [:]
-    @ObservationIgnored private var runningCalls: Set<String> = []
-    @ObservationIgnored private var replayTimes: [String: (start: Date?, done: Date?)] = [:]
-    @ObservationIgnored private var replayMarks: [Date] = []
-    @ObservationIgnored private var replayTick: Date?
+    @ObservationIgnored private var tail: Int?
     /// Set when focus was asked before the key sink reached a window; the sink takes it on arrival.
     @ObservationIgnored var focusPending = false
     @ObservationIgnored var screen: (any CanvasScreenSource)?
@@ -141,8 +93,8 @@ enum CanvasPrompt: Equatable {
     func appeared() {
         hosts += 1
         if hosts == 1 {
-            // what arrived while off screen is history: the catch-up reads as a first load, with no fades or flights
-            (tails, runningCalls) = ([:], [])
+            // what arrived while off screen is history: the catch-up reads as a first load, with no fades
+            tail = nil
             feed.start()
             startScreen()
         }
@@ -160,38 +112,26 @@ enum CanvasPrompt: Equatable {
         onScreen = hosts > 0
     }
 
-    /// rebuild folds the feed into the model; `animates` false shows what changed without arrival motion.
-    func rebuild(level: CanvasLevel, animates: Bool = true) {
+    /// rebuild folds the feed into the rows; `animates` false shows what changed without arrival motion.
+    func rebuild(animates: Bool = true) {
         let state = feed.state
-        if level != self.level { anchorLevelChange() }
-        metrics = CanvasMetrics(scale: HtmlOverlayRegistry.shared.zoom)
+        scale = HtmlOverlayRegistry.shared.zoom
         feedChanged()
-        if let clock = replayClock {
-            model = CanvasBuilder.build(items: cut(state.items, at: clock), pending: [], meta: state.meta,
-                                        agentItems: feed.agentItems.mapValues { cut($0, at: clock) })
-        } else {
-            model = CanvasBuilder.build(items: state.items, pending: state.pending, meta: state.meta, agentItems: feed.agentItems,
-                                        screenPrompt: prompt != .none)
-            localPrompts.update(held: state.held, items: state.items, queued: state.meta?.queued, now: Date())
-            localPrompts.append(to: &model)
-            scheduleLocalExpiry()
-        }
-        followLanes()
-        self.level = level
+        localPrompts.update(held: state.held, items: state.items, queued: state.meta?.queued, now: Date())
+        rows = CanvasChat.rows(state.items, pending: Set(state.pending.map(\.id))) + localPrompts.rows
+        scheduleLocalExpiry()
         toggled = nil
-        index(state.items)
+        rowIndex = Dictionary(rows.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         invalidatePreviews()
         noteArrivals(animates: animates)
         relayout()
     }
 
     private func relayout() {
-        var layout = CanvasLayout(model: model, level: level, width: viewportWidth, expanded: expanded, lanes: lanes, metrics: metrics)
-        if level != .overview {
-            for block in model.blocks {
-                let width = block.lane == .lead ? layout.leadWidth : metrics.agentWidth
-                if let height = measured[measureKey(block.id, width: width)] { layout.setMeasuredHeight(height, of: block.id) }
-            }
+        // a run that backfill renamed is open under a member's key, which the layout does not know
+        var layout = CanvasChatLayout(rows: rows, width: viewportWidth, expanded: Set(rows.filter(isExpanded).map(\.id)), scale: scale)
+        for row in rows {
+            if let height = measured[measureKey(row.id)] { layout.setMeasuredHeight(height, of: row.id) }
         }
         self.layout = layout
         revision += 1
@@ -202,217 +142,26 @@ enum CanvasPrompt: Equatable {
         let quantized = max(0, (width / 20).rounded(.down) * 20)
         guard quantized != viewportWidth else { return false }
         viewportWidth = quantized
-        guard level != .overview else { return false }
         relayout()
         return true
     }
 
-    /// setLevel asks the store for `level`, keeping the turn at layout y `anchor`, else the one at the viewport centre, in place.
-    func setLevel(_ level: CanvasLevel, anchor: Double?) {
-        guard level != self.level else { return }
-        levelAnchorY = anchor
-        store?.setCanvasLevel(level, forSession: sessionID)
-    }
+    func row(_ id: String) -> CanvasChatRow? { rowIndex[id].map { rows[$0] } }
 
-    /// openTurn shows an overview row's turn at detail level where the row was.
-    func openTurn(_ id: Int) {
-        setLevel(.detail, anchor: layout.y(ofTurn: id))
-    }
-
-    func takeLevelAnchor() -> (turn: Int, offset: Double)? {
-        defer { levelAnchor = nil }
-        return levelAnchor
-    }
-
-    /// Runs before the new layout replaces the old one, which is the one that knows what the viewport shows.
-    private func anchorLevelChange() {
-        defer { levelAnchorY = nil }
-        levelAnchor = nil
-        guard let viewport = document?.viewport,
-              let turn = layout.turn(atY: levelAnchorY ?? Double(viewport.midY)), let top = layout.y(ofTurn: turn) else { return }
-        // a long turn's strip can sit far above the viewport; its row must still land on screen
-        let offset = min(max(0, top - Double(viewport.minY)), max(0, Double(viewport.height) - metrics.overviewRow))
-        levelAnchor = (turn, offset)
-    }
-
-    /// expandLane opens an agent's rail as a lane and pages its transcript; a host too old to name an agent keeps its notice.
-    func expandLane(_ agentID: String) {
-        guard feed.state.detailed, !lanes.contains(agentID) else { return }
-        lanes.append(agentID)
-        rebuild(level: level)
-        Task { await feed.loadAgent(agentID) }
-    }
-
-    /// The feed re-reads the open lanes of running agents; a lane whose agent stopped reads its last page once.
-    private func followLanes() {
-        let running = Set(lanes.filter { id in model.rails.contains { $0.id == id && $0.state == "running" } })
-        for stopped in feed.lanes.subtracting(running) { Task { await feed.loadAgent(stopped) } }
-        feed.lanes = running
-    }
-
-    func collapseLane(_ agentID: String) {
-        lanes.removeAll { $0 == agentID }
-        rebuild(level: level)
-    }
-
-    /// pin puts a block on the header shelf, or takes a pinned one off it.
-    func pin(_ blockID: String) {
-        if pins.contains(where: { $0.id == blockID }) { return pins.removeAll { $0.id == blockID } }
-        guard let index = blockIndex[blockID] else { return }
-        let block = model.blocks[index]
-        let line = block.text?.split(whereSeparator: \.isNewline).first.map(String.init)
-        pins.append(CanvasPin(id: blockID, title: line ?? block.chips.first.map { CanvasPile.label([$0]) } ?? "\(block.kind)"))
-    }
-
-    /// shows says a pinned block is in the model now; during a replay one that has not happened yet is not.
-    func shows(_ blockID: String) -> Bool { blockIndex[blockID] != nil }
-
-    /// reveal scrolls to a pinned block, first opening its lane, or the detail level from the overview, where it is laid out.
-    func reveal(_ blockID: String) {
-        guard let index = blockIndex[blockID] else { return }
-        let block = model.blocks[index]
-        var rebuilt = false
-        if case .agent(let agent) = block.lane, !lanes.contains(agent) {
-            expandLane(agent)
-            rebuilt = true
-        }
-        if level == .overview {
-            pendingScroll = blockID
-            setLevel(.detail, anchor: layout.y(ofTurn: block.turn))
-        } else if rebuilt {
-            pendingScroll = blockID
-        } else {
-            scroll(toBlock: blockID)
-        }
-    }
-
-    func takePendingScroll() -> String? {
-        defer { pendingScroll = nil }
-        return pendingScroll
-    }
-
-    // MARK: - Replay
-
-    func startReplay(turn: Int, speed: Int) {
-        guard let start = model.turns.first(where: { $0.id == turn })?.start else { return }
-        (replay, replayMarks) = (nil, [])
-        for item in feed.state.items + feed.agentItems.values.joined() {
-            let times = times(of: item)
-            replayMarks += [times.start, times.done].compactMap { $0 }
-        }
-        replayMarks.sort()
-        replayTick = Date()
-        replay = CanvasReplay(from: turn, speed: speed)
-        replayClock = start
-        rebuild(level: level)
-    }
-
-    func setReplaySpeed(_ speed: Int) { replay?.speed = speed }
-
-    func stopReplay() {
-        guard replay != nil else { return }
-        (replay, replayClock, replayMarks) = (nil, nil, [])
-        rebuild(level: level, animates: false)
-    }
-
-    /// tick moves the replay clock to `now`, or under Reduce Motion one turn a second, the first a second after the
-    /// start; it rebuilds only when the clock crosses an item's start or end.
-    func tick(_ now: Date, reduceMotion: Bool) {
-        guard let replay, let clock = replayClock else { return }
-        let last = replayTick ?? now
-        let next: Date
-        if reduceMotion {
-            guard now.timeIntervalSince(last) >= 1 else { return }
-            next = model.turns.first { ($0.start ?? .distantPast) > clock }?.start ?? .distantFuture
-        } else {
-            next = clock + now.timeIntervalSince(last) * Double(replay.speed)
-        }
-        replayTick = now
-        guard let end = replayMarks.last, next < end else { return stopReplay() }
-        let crossed = marks(upTo: next) != marks(upTo: clock)
-        replayClock = next
-        if crossed { rebuild(level: level) }
-    }
-
-    private func marks(upTo clock: Date) -> Int {
-        var (low, high) = (0, replayMarks.count)
-        while low < high {
-            let mid = (low + high) / 2
-            if replayMarks[mid] <= clock { low = mid + 1 } else { high = mid }
-        }
-        return low
-    }
-
-    /// times parses an item's start and end once; an item first seen during a replay, as an agent lane loaded then,
-    /// adds its marks.
-    private func times(of item: ControlTranscriptItem) -> (start: Date?, done: Date?) {
-        if let known = replayTimes[item.uuid] { return known }
-        let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
-        let times = (start: item.time.flatMap { try? format.parse($0) }, done: item.doneTime.flatMap { try? format.parse($0) })
-        replayTimes[item.uuid] = times
-        if replay != nil {
-            for mark in [times.start, times.done].compactMap({ $0 }) { replayMarks.insert(mark, at: marks(upTo: mark)) }
-        }
-        return times
-    }
-
-    /// cut keeps what had started by `clock`; a call that ends later is still running, with no result yet.
-    private func cut(_ items: [ControlTranscriptItem], at clock: Date) -> [ControlTranscriptItem] {
-        var kept: [ControlTranscriptItem] = [], lastAt = Int.min
-        for item in items {
-            let times = times(of: item)
-            guard let start = times.start else {
-                if item.at <= lastAt { kept.append(item) }
-                continue
-            }
-            guard start <= clock else { continue }
-            lastAt = max(lastAt, item.at)
-            var item = item
-            if let done = times.done, done > clock {
-                (item.running, item.durationMs, item.doneTime, item.isError) = (true, nil, nil, nil)
-                (item.output, item.mark, item.exitCode, item.status) = (nil, nil, nil, nil)
-            }
-            kept.append(item)
-        }
-        return kept
-    }
-
-    // MARK: - Arrivals
-
-    /// A block past its lane's previous tail arrived live; one present at the first load or paged in backward did not.
-    /// An MCP call that settled since the last rebuild flies to its planet.
+    /// A row arrived when it ends past the previous tail; one present at the first load or paged in backward did not.
     private func noteArrivals(animates: Bool) {
-        var tails: [CanvasLane: Int] = [:], running: Set<String> = [], arrived: Set<String> = [], flights: [CanvasFlight] = []
-        let now = Date()
-        for block in model.blocks {
-            let fresh = self.tails[block.lane].map { block.at > $0 } ?? false
-            tails[block.lane] = max(tails[block.lane] ?? .min, block.at)
-            if fresh { arrived.insert(block.id) }
-            for chip in block.chips where chip.server != nil {
-                if chip.running {
-                    running.insert(chip.id)
-                } else if animates, fresh || runningCalls.contains(chip.id), let server = chip.server {
-                    flights.append(CanvasFlight(server: server, blockID: block.id, durationMs: chip.durationMs ?? 0, failed: chip.failed, start: now))
-                }
-            }
+        var arrived: Set<String> = [], newest = tail ?? .min
+        for row in rows {
+            guard let at = row.item?.at ?? row.group.last?.at, row.local == nil else { continue }
+            if let tail, at > tail { arrived.insert(row.id) }
+            newest = max(newest, at)
         }
-        (self.tails, runningCalls, self.arrived) = (tails, running, animates ? arrived : [])
-        let flying = self.flights.filter { now.timeIntervalSince($0.start) < 2 * $0.duration } + flights
-        if flying != self.flights { self.flights = flying }
-        guard !flights.isEmpty else { return }
-        // the orbit's ticker runs while a flight is listed, so a finished one must leave the list
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3.7))
-            guard let self else { return }
-            let now = Date()
-            let flying = self.flights.filter { now.timeIntervalSince($0.start) < 2 * $0.duration }
-            if flying != self.flights { self.flights = flying }
-        }
+        (tail, self.arrived) = (newest, animates ? arrived : [])
     }
 
-    func dismissLocalPrompt(_ blockID: String) {
-        localPrompts.dismiss(block: blockID)
-        rebuild(level: level, animates: false)
+    func dismissLocalPrompt(_ rowID: String) {
+        localPrompts.dismiss(block: rowID)
+        rebuild(animates: false)
     }
 
     /// A paste that never sent changes nothing in the feed, so the timeout rebuilds on its own.
@@ -422,56 +171,52 @@ enum CanvasPrompt: Equatable {
         localExpiry = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, expiry.timeIntervalSinceNow)))
             guard !Task.isCancelled, let self else { return }
-            rebuild(level: level)
+            rebuild()
         }
     }
 
-    func toggleExpanded(_ blockID: String) {
-        if expanded.remove(blockID) == nil { expanded.insert(blockID) }
-        toggled = blockID
+    /// A run stays open under any member's `group-` key, so a backfilled first call does not close it.
+    func isExpanded(_ row: CanvasChatRow) -> Bool {
+        expanded.contains(row.id) || row.group.contains { expanded.contains("group-" + $0.uuid) }
+    }
+
+    func toggleExpanded(_ row: CanvasChatRow) {
+        if isExpanded(row) {
+            expanded.subtract([row.id] + row.group.map { "group-" + $0.uuid })
+        } else {
+            expanded.insert(row.id)
+        }
+        toggled = row.id
         revision += 1
     }
 
-    func scroll(toBlock id: String) {
-        document?.scroll(toBlock: id)
+    /// Opens or closes one call inside the expanded run `rowID`.
+    func toggleCall(_ uuid: String, in rowID: String) {
+        if expanded.remove(uuid) == nil { expanded.insert(uuid) }
+        toggled = rowID
+        revision += 1
     }
 
-    /// Where a flight from `blockID` leaves, in the scroller's visible coordinates; see `CanvasFlightPath`.
-    func flightStart(_ blockID: String, planetY: Double) -> CGPoint {
-        guard let viewport = document?.viewport else { return CGPoint(x: 0, y: planetY) }
-        let visible = CanvasRect(x: viewport.minX, y: viewport.minY, width: viewport.width, height: viewport.height)
-        let start = CanvasFlightPath.start(block: layout.frame(of: .block(blockID)), viewport: visible, planetY: planetY)
-        return CGPoint(x: start.x, y: start.y)
+    func setMeasuredHeight(_ height: Double, of rowID: String) {
+        measured[measureKey(rowID)] = height
+        layout.setMeasuredHeight(height, of: rowID)
     }
 
-    func setMeasuredHeight(_ height: Double, of blockID: String, width: Double) {
-        measured[measureKey(blockID, width: width)] = height
-        layout.setMeasuredHeight(height, of: blockID)
-    }
+    /// A height holds for one width at one text scale.
+    private func measureKey(_ id: String) -> String { "\(Int(viewportWidth))|\(scale)|\(id)" }
 
-    /// A height holds for one lane width at one text scale.
-    private func measureKey(_ id: String, width: Double) -> String { "\(Int(width))|\(metrics.scale)|\(id)" }
-
-    private func index(_ lead: [ControlTranscriptItem]) {
-        var items: [String: ControlTranscriptItem] = [:]
-        for item in lead { items[item.uuid] = item }
-        for lane in feed.agentItems.values { for item in lane { items[item.uuid] = item } }
-        self.items = items
-        blockIndex = Dictionary(model.blocks.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { _, last in last })
-    }
-
-    /// A path a new block names, or a block whose calls just settled, may name a file written since it was read.
+    /// A path a new row names, or a row whose calls just settled, may name a file written since it was read.
     private func invalidatePreviews() {
         var known: Set<String> = [], running: Set<String> = []
-        for block in model.blocks {
-            known.insert(block.id)
-            let runs = block.chips.contains(where: \.running)
-            if runs { running.insert(block.id) }
-            if !knownBlocks.contains(block.id) || (runningBlocks.contains(block.id) && !runs) {
-                for path in block.paths { previews.remove(path) }
+        for row in rows where !row.paths.isEmpty {
+            known.insert(row.id)
+            let runs = row.item?.running == true || row.group.contains { $0.running == true }
+            if runs { running.insert(row.id) }
+            if !knownRows.contains(row.id) || (runningRows.contains(row.id) && !runs) {
+                for path in row.paths { previews.remove(path) }
             }
         }
-        (knownBlocks, runningBlocks) = (known, running)
+        (knownRows, runningRows) = (known, running)
     }
 }
 
@@ -506,7 +251,7 @@ extension PaneCanvasModel {
         let write: @Sendable (PromptWrite) async -> Bool = { [weak self] in await self?.gateWrite($0, identity) ?? false }
         // shown before the gate runs, so an item that lands during the run still confirms it
         let local = localPrompts.append(text, now: Date())
-        rebuild(level: level)
+        rebuild()
         let command = text.hasPrefix("/") && !text.contains(where: \.isNewline)
         let gate = PromptGate(timeout: remote ? .seconds(5) : .seconds(2))
         noteInput(.submit)
@@ -520,14 +265,14 @@ extension PaneCanvasModel {
         if panel {
             // a panel may write no transcript item, and it is answered in the terminal
             localPrompts.remove(local)
-            rebuild(level: level)
+            rebuild()
             showTerminal()
         }
         if result.ok { return true }
         // the paste landed, so the field must not offer the text a second time
         guard result.step == 2 else {
             localPrompts.remove(local)
-            rebuild(level: level)
+            rebuild()
             return refuse(result.reason)
         }
         composerNote = "the message is in Claude's input box but was not sent"
@@ -624,7 +369,7 @@ extension PaneCanvasModel {
     }
 
     /// The agent is gone from the pane, or the pane is: every `Closed on the computer` mark clears.
-    private var blocked: Bool { store?.session(withID: sessionID)?.canvasAvailable != true }
+    var blocked: Bool { store?.session(withID: sessionID)?.canvasAvailable != true }
 
     func startScreen() {
         guard screenLoop == nil else { return }
@@ -641,7 +386,7 @@ extension PaneCanvasModel {
     func pollScreen(now: Date = Date()) async -> Duration {
         let wait: Duration = remote ? .seconds(2) : .milliseconds(700)
         let stale = now.timeIntervalSince(screenPolled) >= (remote ? 15 : 5)
-        guard replay == nil, !answering, !sending, !feed.state.pending.isEmpty || lastDialog || stale,
+        guard !answering, !sending, !feed.state.pending.isEmpty || lastDialog || stale,
               let screen, let session = store?.session(withID: sessionID), let pane = role(in: session) else { return wait }
         screenPolled = now
         let grid = await screen.grid(session: session, pane: pane)
@@ -672,8 +417,7 @@ extension PaneCanvasModel {
         switches = feed.switches
         if switched {
             (lastGrid, lastDialog, limit, statusLine) = (nil, false, nil, nil)
-            // a pin's block is gone with the old transcript, and the block was its only remove control
-            (lanes, pins, expanded, measured) = ([], [], [], [:])
+            (expanded, measured) = ([], [:])
         }
         ledger.feed(pending: feed.state.pending, switched: switched, blocked: blocked)
         refreshPrompt(rebuilds: false)
@@ -683,26 +427,24 @@ extension PaneCanvasModel {
     private func refreshPrompt(rebuilds: Bool = true) {
         guard !answering else { return }
         var next = CanvasPrompt.none
-        if replay == nil {
-            let open = feed.state.pending.filter { !ledger.spent($0.id) }
-            let dialog = lastGrid.flatMap(PromptDialog.read)
-            if let grid = lastGrid, grid.colours, let match = PromptMatch.match(dialog, pending: open), !ledger.suppressed(match.call.id) {
-                ledger.shown(match.call.id)
-                next = .card(match)
-            } else if let dialog {
-                next = .readOnly(open.first { PromptMatch.anchored(dialog, $0) }, dialog)
-            } else if let call = open.first(where: { mark($0.id) != nil }) {
-                next = .readOnly(call, nil)
-            } else if lastGrid == nil, let call = open.first(where: { $0.name == "AskUserQuestion" || $0.name == "ExitPlanMode" }) {
-                next = .readOnly(call, nil)
-            }
+        let open = feed.state.pending.filter { !ledger.spent($0.id) }
+        let dialog = lastGrid.flatMap(PromptDialog.read)
+        if let grid = lastGrid, grid.colours, let match = PromptMatch.match(dialog, pending: open), !ledger.suppressed(match.call.id) {
+            ledger.shown(match.call.id)
+            next = .card(match)
+        } else if let dialog {
+            next = .readOnly(open.first { PromptMatch.anchored(dialog, $0) }, dialog)
+        } else if let call = open.first(where: { mark($0.id) != nil }) {
+            next = .readOnly(call, nil)
+        } else if lastGrid == nil, let call = open.first(where: { $0.name == "AskUserQuestion" || $0.name == "ExitPlanMode" }) {
+            next = .readOnly(call, nil)
         }
         guard next != prompt else { return }
         // a stop reason outlives its prompt and gives way to the next call's card or the next send
         if case .card(let match) = next, match.call.id != reasonCall { promptReason = nil }
         let waiting = (next != .none) != (prompt != .none)
         prompt = next
-        if rebuilds, waiting { rebuild(level: level) }
+        if rebuilds, waiting { rebuild() }
     }
 }
 

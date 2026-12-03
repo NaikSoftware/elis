@@ -258,18 +258,3 @@ struct CanvasMissingChip: View {
         }
     }
 }
-
-/// An image pasted into a prompt: no path to read, so only its size.
-struct CanvasPastedImageChip: View {
-    let bytes: Int
-
-    var body: some View {
-        let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-        Label(size, systemImage: "photo")
-            .canvasFont(11)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Color.secondary.opacity(0.14), in: Capsule())
-            .accessibilityLabel("pasted image, \(size)")
-    }
-}

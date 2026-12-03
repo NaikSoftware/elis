@@ -72,7 +72,7 @@ final class CanvasPromptModelTests: XCTestCase {
         let model = try model()
         try await feed(model, "the pending call") { model.feed.state.pending == pending }
         // the view rebuilds on the first page, which drops any grid read before it
-        model.rebuild(level: .detail)
+        model.rebuild()
         pane.grid = grid
         model.apply(grid)
         return model
@@ -228,25 +228,23 @@ final class CanvasPromptModelTests: XCTestCase {
         XCTAssertNil(model.limit)
     }
 
-    func testANewTranscriptDropsThePinsAndLanes() async throws {
+    func testANewTranscriptClearsTheExpandedRows() async throws {
         let model = try model()
         feedPage = CanvasWindowFixture.page(CanvasWindowFixture.conversation(turns: 1))
         try await feed(model, "the first page") { !model.feed.state.items.isEmpty }
-        model.rebuild(level: .detail)
-        let block = try XCTUnwrap(model.model.blocks.first?.id)
-        model.pin(block)
-        model.expandLane("agent")
-        XCTAssertEqual(model.pins.map(\.id), [block])
+        model.rebuild()
+        let row = try XCTUnwrap(model.rows.first)
+        model.toggleExpanded(row)
+        XCTAssertTrue(model.isExpanded(row))
 
         let switches = model.feed.switches
         var next = CanvasWindowFixture.page([CanvasWindowFixture.item("user", 100, text: "after clear")])
         next.result?.transcript = "t2"
         feedPage = next
         try await feed(model, "the new transcript") { model.feed.switches > switches }
-        model.rebuild(level: .detail)
+        model.rebuild()
 
-        XCTAssertTrue(model.pins.isEmpty)
-        XCTAssertTrue(model.lanes.isEmpty)
+        XCTAssertTrue(model.expanded.isEmpty)
     }
 
     func testOnlyANotFoundReadMarksAFileMissingAndOnlyItIsKept() async throws {
@@ -304,28 +302,26 @@ final class CanvasPromptModelTests: XCTestCase {
         feedPage = CanvasWindowFixture.page(items)
         let model = try model()
         try await feed(model, "the first page") { model.feed.state.items.count == 2 }
-        model.rebuild(level: .detail)
+        model.rebuild()
         pane.grid = try Self.capture("idle-placeholder-45")
         pane.script = [(.paste("hello there"), try Self.capture("idle-draft-45")), (.key(.enter), try Self.capture("idle-placeholder-45"))]
-        func local() -> CanvasBlock? { model.model.blocks.last { $0.local != nil } }
 
         let sent = await model.send(prompt: "hello there")
 
         XCTAssertTrue(sent, model.composerNote ?? "")
-        XCTAssertEqual(local()?.local, .sending)
-        XCTAssertEqual(model.model.blocks.filter { $0.lane == .lead }.last?.id, local()?.id)
+        XCTAssertEqual(model.rows.last?.local, .sending)
 
         var meta = ControlTranscriptMeta()
         meta.queued = ["hello there"]
         feedPage = CanvasWindowFixture.page(items, meta: meta)
         try await feed(model, "the queued meta") { model.feed.state.meta?.queued == ["hello there"] }
-        model.rebuild(level: .detail)
-        XCTAssertEqual(local()?.local, .queued)
+        model.rebuild()
+        XCTAssertEqual(model.rows.last?.local, .queued)
 
         items.append(CanvasWindowFixture.item("user", 20, text: "hello there"))
         feedPage = CanvasWindowFixture.page(items)
         try await feed(model, "the prompt item") { model.feed.state.items.count == 3 }
-        model.rebuild(level: .detail)
-        XCTAssertNil(local())
+        model.rebuild()
+        XCTAssertFalse(model.rows.contains { $0.local != nil })
     }
 }

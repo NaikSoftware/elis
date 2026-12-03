@@ -77,7 +77,7 @@ final class PaneCanvasPromptTests: XCTestCase {
         let model = model()
         wait("the pending call") { model.feed.state.pending == pending }
         // the view rebuilds on the first page, which drops any grid read before it
-        model.rebuild(level: .detail)
+        model.rebuild()
         let grid = try CanvasPromptModelTests.capture(capture)
         pane.grid = grid
         model.apply(grid)
@@ -136,7 +136,7 @@ final class PaneCanvasPromptTests: XCTestCase {
         let model = model()
         wait("the pending call") { model.feed.state.pending == pending }
         // the view rebuilds on the first page, which drops any grid read before it
-        model.rebuild(level: .detail)
+        model.rebuild()
 
         model.apply(ScreenGrid(text: colours.rows.indices.map(colours.text).joined(separator: "\n")))
         _ = show(model)
@@ -253,7 +253,7 @@ final class PaneCanvasPromptTests: XCTestCase {
         XCTAssertNil(scroller(), "the empty state shows before any message")
 
         XCTAssertEqual(run { await model.send(prompt: "hello there") }, true, model.composerNote ?? "")
-        XCTAssertEqual(model.model.blocks.last { $0.local != nil }?.local, .sending)
+        XCTAssertEqual(model.rows.last?.local, .sending)
         wait("the scroller in place of the empty state") { scroller() != nil }
     }
 
@@ -287,13 +287,14 @@ final class PaneCanvasPromptTests: XCTestCase {
         XCTAssertEqual(composer.string, "/mo")
     }
 
-    func testACollapsedPileExpandsOnClick() throws {
-        var items = [CanvasWindowFixture.item("user", 0, text: "go")]
-        for (at, name) in [(1, "Bash"), (2, "Read"), (3, "Grep"), (4, "Bash")] {
-            var tool = CanvasWindowFixture.item("tool", at)
-            (tool.name, tool.id, tool.arg) = (name, "toolu_\(at)", "arg \(at)")
-            items.append(tool)
-        }
+    private func tool(_ at: Int, _ name: String = "Bash") -> ControlTranscriptItem {
+        var tool = CanvasWindowFixture.item("tool", at)
+        (tool.name, tool.id, tool.arg) = (name, "toolu_\(at)", "arg \(at)")
+        return tool
+    }
+
+    func testARunRowExpandsOnClick() throws {
+        let items = [CanvasWindowFixture.item("user", 0, text: "go"), tool(1), tool(2, "Read"), tool(3, "Grep"), tool(4)]
         feedPage = CanvasWindowFixture.page(items)
         let model = model()
         wait("the transcript") { model.feed.state.items.count == items.count }
@@ -302,16 +303,16 @@ final class PaneCanvasPromptTests: XCTestCase {
         scroll.documentView = document
         window.contentView = scroll
         window.makeKeyAndOrderFront(nil)
-        model.rebuild(level: .detail)
+        model.rebuild()
         _ = model.setViewportWidth(700 - 2 * CanvasDocumentView.inset)
         document.update()
-        let pile = try XCTUnwrap(model.model.blocks.first { $0.kind == .pile })
-        XCTAssertEqual(CanvasPile.label(pile.chips), "Bash, Read, Grep and 1 other call")
-        XCTAssertEqual(CanvasPile.mark(pile.chips), "✓")
-        let host = try XCTUnwrap(document.mounted[.block(pile.id)] as? NSHostingView<CanvasElementView>)
-        host.layoutSubtreeIfNeeded()
-        guard case .block(_, expanded: false, detail: let folded) = host.rootView.content else { return XCTFail("not a folded block") }
-        XCTAssertTrue(folded.calls.isEmpty)
+        let run = try XCTUnwrap(model.rows.first { !$0.group.isEmpty })
+        XCTAssertEqual(run.id, "group-u1")
+        XCTAssertEqual(CanvasChat.runLabel(run.group), "Bash, Read, Grep and 1 other call")
+        let host = try XCTUnwrap(document.mounted[run.id] as? NSHostingView<CanvasRowHost>)
+        XCTAssertFalse(host.rootView.content.expanded)
+        func height() -> Double { model.layout.frame(of: run.id)?.height ?? 0 }
+        wait("the folded run to be measured") { host.layoutSubtreeIfNeeded(); return height() < 30 }
 
         let point = host.convert(NSPoint(x: 40, y: host.isFlipped ? 8 : host.bounds.height - 8), to: nil)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
@@ -320,10 +321,33 @@ final class PaneCanvasPromptTests: XCTestCase {
                                                               clickCount: 1, pressure: 1)))
         }
 
-        wait("the click to expand the pile") { model.expanded.contains(pile.id) }
+        wait("the click to expand the run") { model.isExpanded(run) }
         document.update()
-        let expanded = try XCTUnwrap(document.mounted[.block(pile.id)] as? NSHostingView<CanvasElementView>)
-        guard case .block(_, expanded: true, detail: let detail) = expanded.rootView.content else { return XCTFail("the pile did not expand") }
-        XCTAssertEqual(detail.calls.map(\.chip.name), ["Bash", "Read", "Grep", "Bash"])
+        let content = try XCTUnwrap(document.mounted[run.id] as? NSHostingView<CanvasRowHost>).rootView.content
+        XCTAssertTrue(content.expanded)
+        XCTAssertEqual(content.row.group.map(\.arg), ["arg 1", "arg 2", "arg 3", "arg 4"])
+        wait("the four calls to be laid out") { host.layoutSubtreeIfNeeded(); return height() > 60 }
     }
+
+    func testARunStaysExpandedWhenBackfillPrependsACall() throws {
+        var items = [CanvasWindowFixture.item("user", 0, text: "go"), tool(2), tool(3)]
+        feedPage = CanvasWindowFixture.page(items)
+        let model = model()
+        wait("the transcript") { model.feed.state.items.count == items.count }
+        model.rebuild()
+        let run = try XCTUnwrap(model.rows.first { !$0.group.isEmpty })
+        XCTAssertEqual(run.id, "group-u2")
+        model.toggleExpanded(run)
+
+        items.insert(tool(1), at: 1)
+        feedPage = CanvasWindowFixture.page(items)
+        wait("the earlier call") { model.feed.state.items.count == items.count }
+        model.rebuild()
+
+        let grown = try XCTUnwrap(model.rows.first { !$0.group.isEmpty })
+        XCTAssertEqual(grown.id, "group-u1")
+        XCTAssertTrue(model.isExpanded(grown))
+        XCTAssertEqual(model.content(for: grown.id)?.expanded, true)
+    }
+
 }
