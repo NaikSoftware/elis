@@ -521,7 +521,8 @@ struct AssistantCompletionPanel: View {
     var body: some View {
         if !state.completion.isEmpty {
             GeometryReader { box in
-                let tagWidth = Self.tagWidth(state.completion)
+                // the description column keeps about 100 pt in a narrow composer
+                let tagWidth = max(0, min(Self.tagWidth(state.completion), box.size.width - 100))
                 let width = min(max(300, tagWidth + 180), box.size.width)
                 let x = min(max(0, inset + state.completionX), max(0, box.size.width - width))
                 ScrollViewReader { scroller in

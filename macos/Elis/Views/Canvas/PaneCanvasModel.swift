@@ -35,7 +35,6 @@ enum CanvasPrompt: Equatable {
     private(set) var revision = 0
     /// The text scale of the last rebuild, the page zoom.
     @ObservationIgnored private var scale = 1.0
-    @ObservationIgnored weak var document: CanvasDocumentView?
     @ObservationIgnored private var rowIndex: [String: Int] = [:]
     /// Rows with paths seen by the last rebuild, and those with a call running, so a new or settled row refreshes its previews.
     @ObservationIgnored private var knownRows: Set<String> = []

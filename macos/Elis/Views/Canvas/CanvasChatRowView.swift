@@ -425,7 +425,13 @@ private struct CanvasInlineImage: View {
                 CanvasPlaceholder(label: "\(item.mediaType ?? "image") · \(CanvasChat.byteSize(item.bytes ?? 0))")
             }
         }
-        .task(id: item.uuid) { image = item.data.flatMap { Data(base64Encoded: $0) }.flatMap(NSImage.init(data:)) }
+        .task(id: item.uuid) {
+            let data = item.data
+            let thumbnail = await Task.detached(priority: .utility) {
+                data.flatMap { Data(base64Encoded: $0) }.flatMap { PaneCanvasModel.thumbnail($0, path: "image", maxPixels: 400) }
+            }.value
+            image = thumbnail.map { NSImage(cgImage: $0, size: .zero) }
+        }
     }
 }
 

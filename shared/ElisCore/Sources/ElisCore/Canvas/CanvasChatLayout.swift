@@ -71,6 +71,8 @@ public struct CanvasChatLayout: Sendable {
             switch item.kind {
             case "tool": if expanded { lines += wrapped(item.output) }
             case "compact": if expanded { lines += wrapped(row.summary?.text) }
+            case "message", "compactSummary": if expanded { lines += wrapped(item.text) }
+            case "thinking": break
             default: lines = max(1, wrapped(item.text))
             }
         }

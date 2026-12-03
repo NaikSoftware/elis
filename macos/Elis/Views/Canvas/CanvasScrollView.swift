@@ -77,7 +77,6 @@ final class CanvasDocumentView: NSView {
             guard model !== oldValue else { return }
             for view in mounted.values { view.removeFromSuperview() }
             (mounted, contents, stale, revision, switches, pendingHeights, anchorRow) = ([:], [:], [], -1, -1, [:], nil)
-            model.document = self
             DispatchQueue.main.async { [weak self] in self?.reportWidth() }
         }
     }
@@ -102,7 +101,6 @@ final class CanvasDocumentView: NSView {
     init(model: PaneCanvasModel) {
         self.model = model
         super.init(frame: .zero)
-        model.document = self
     }
 
     @available(*, unavailable)
@@ -244,8 +242,10 @@ final class CanvasDocumentView: NSView {
         let top = visibleRect.minY - Self.inset
         let bottom = anchorRow == nil && atBottom
         var shift = 0.0, changed = false
+        // frames from before this flush: a height set earlier in the loop would move the rows below it
+        let layout = model.layout
         for (id, height) in pendingHeights {
-            guard let frame = model.layout.frame(of: id), abs(frame.height - height) > 0.5 else { continue }
+            guard let frame = layout.frame(of: id), abs(frame.height - height) > 0.5 else { continue }
             model.setMeasuredHeight(height, of: id)
             changed = true
             // growth above the viewport would push what the reader is looking at down

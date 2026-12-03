@@ -64,6 +64,22 @@ struct CanvasChatTests {
         #expect(self.rows([tool("r1", "Read"), thought("k1"), item("text", "a1", time: nil)]).map(\.id) == ["r1", "k1", "a1"])
     }
 
+    @Test func onlyARunBeforeTheLastInterruptIsMarkedInterrupted() {
+        let rows = rows([tool("r1", "Read"), tool("r2", "Read"), item("interrupted", "x1", time: nil), tool("r3", "Read"), tool("r4", "Read")])
+        #expect(rows.map(\.id) == ["group-r1", "x1", "group-r3"])
+        #expect(rows.map(\.interruptedAfter) == [true, false, false])
+    }
+
+    @Test func aDayChangeSplitsARun() {
+        func call(_ uuid: String, _ time: String) -> ControlTranscriptItem { tool(uuid, "Read") { $0.time = time } }
+        let rows = rows([
+            call("r1", "2026-11-19T23:58:00Z"), call("r2", "2026-11-19T23:59:00Z"),
+            call("r3", "2026-11-20T00:01:00Z"), thought("k1"), call("r4", "2026-11-20T00:02:00Z"),
+        ])
+        #expect(rows.map(\.id) == ["day-2026-11-19", "group-r1", "day-2026-11-20", "group-r3"])
+        #expect(rows[3].group.map(\.uuid) == ["r3", "k1", "r4"])
+    }
+
     @Test func runLabelNamesThreeToolsAndCountsTheRest() {
         let run = ["Read", "Grep", "mcp__docs__search", "Read", "Bash", "Edit", "Grep", "Write"].enumerated().map { tool("t\($0.offset)", $0.element) }
         #expect(CanvasChat.runLabel(run) == "Read, Grep, search and 5 other calls")

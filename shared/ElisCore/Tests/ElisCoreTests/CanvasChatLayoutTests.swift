@@ -23,6 +23,20 @@ struct CanvasChatLayoutTests {
         CanvasChatLayout(rows: rows, width: 600, expanded: expanded, scale: scale)
     }
 
+    @Test func aThoughtAndAClosedMessageOrSummaryEstimateOneLine() {
+        let long = String(repeating: "word ", count: 400)
+        func row(_ kind: String) -> CanvasChatRow {
+            var item = ControlTranscriptItem(kind: kind, uuid: kind, at: 0)
+            item.text = long
+            return CanvasChatRow(id: kind, item: item)
+        }
+        for kind in ["thinking", "message", "compactSummary"] {
+            #expect(CanvasChatLayout.estimatedHeight(row(kind), expanded: false, width: 600, scale: 1) == 40, "\(kind)")
+        }
+        #expect(CanvasChatLayout.estimatedHeight(row("thinking"), expanded: true, width: 600, scale: 1) == 40)
+        #expect(CanvasChatLayout.estimatedHeight(row("compactSummary"), expanded: true, width: 600, scale: 1) > 40)
+    }
+
     @Test func rowsStackTopToBottomWithTheGap() throws {
         let layout = layout([text("a"), text("b")])
         let first = try #require(layout.frame(of: "a"))

@@ -154,12 +154,25 @@ final class ImageProbeTests: XCTestCase {
             return XCTFail("markup accepted as a picture")
         }
         XCTAssertEqual(markup.description, "not a png, jpg, gif or webp image: /o/logo.png")
+        let huge = try bombPNG()
+        guard case .failure(let bomb) = ImageProbe.probe(huge, path: "/o/bomb.png") else { return XCTFail("bomb accepted") }
+        XCTAssertEqual(bomb.description, "image too large (over 100 megapixels): /o/bomb.png")
+    }
+
+    func testACanvasThumbnailIsCappedAndRefusesABomb() throws {
+        let png = try Data(contentsOf: URL(fileURLWithPath: try writePNG(width: 900, height: 300, name: "wide.png")))
+        let thumbnail = try XCTUnwrap(PaneCanvasModel.thumbnail(png, path: "/o/wide.png", maxPixels: 400))
+        XCTAssertEqual(thumbnail.width, 400)
+        let huge = try bombPNG()
+        XCTAssertNil(PaneCanvasModel.thumbnail(huge, path: "/o/bomb.png", maxPixels: 400))
+    }
+
+    /// A small PNG whose header promises just over 100 megapixels.
+    private func bombPNG() throws -> Data {
         let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 10_001, pixelsHigh: 10_000,
                                                  bitsPerSample: 1, samplesPerPixel: 1, hasAlpha: false, isPlanar: false,
                                                  colorSpaceName: .deviceWhite, bytesPerRow: 0, bitsPerPixel: 0))
-        let huge = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
-        guard case .failure(let bomb) = ImageProbe.probe(huge, path: "/o/bomb.png") else { return XCTFail("bomb accepted") }
-        XCTAssertEqual(bomb.description, "image too large (over 100 megapixels): /o/bomb.png")
+        return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
     }
 
     private func failure(_ path: String) -> String? {
