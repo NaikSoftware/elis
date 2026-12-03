@@ -111,6 +111,14 @@ final class AssistantComposerTests: XCTestCase {
         return SidebarFakeDrag(pasteboard, over: composer)
     }
 
+    func testALongCommandNameWidensTheTagColumnToFit() {
+        let short = [AssistantCompletionRow(tag: "/clear", name: "", icon: .command(panel: false))]
+        let long = [AssistantCompletionRow(tag: "/superpowers:subagent-driven-development", name: "", icon: .command(panel: false))]
+        XCTAssertEqual(AssistantCompletionPanel.tagWidth(short), 120)
+        let font = NSFont.systemFont(ofSize: 13, weight: .medium)
+        XCTAssertGreaterThanOrEqual(AssistantCompletionPanel.tagWidth(long), (long[0].tag as NSString).size(withAttributes: [.font: font]).width)
+    }
+
     func testReturnSendsAndShiftReturnInsertsANewline() async throws {
         var sent: [ControlRequest] = []
         actions.assistant.perform = { request in
