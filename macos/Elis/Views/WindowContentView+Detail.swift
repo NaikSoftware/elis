@@ -68,16 +68,17 @@ extension WindowContentView {
             }
             ForEach(sessions, id: \.id) { session in
                 let isActive = session.id == store.selectedSessionID
+                // the chat over the deck is clear, so the deck hides under it and the window backing shows through
+                let shown = isActive && !store.assistantShown
                 sessionDetail(session, isActive: isActive)
-                    .opacity(isActive ? 1 : 0)
-                    .allowsHitTesting(isActive)
+                    .opacity(shown ? 1 : 0)
+                    .allowsHitTesting(shown)
             }
         }
         // over the deck, never inside a session's detail: the terminals stay mounted and take no keys or clicks
         .overlay {
             if store.assistantShown {
-                AssistantView(model: actions.assistant, store: store, background: terminalColor,
-                              dark: GhosttyApp.shared.terminalThemeIsDark)
+                AssistantView(model: actions.assistant, store: store, dark: GhosttyApp.shared.terminalThemeIsDark)
             }
         }
     }

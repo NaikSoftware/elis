@@ -20,8 +20,6 @@ extension NSImage {
 struct AssistantView: View {
     let model: AssistantModel
     let store: AppStore
-    /// The window backing behind the chat: the terminal background, as the title bar shows it.
-    let background: Color
     let dark: Bool
     @State private var composer = AssistantComposerState()
     @State private var columnWidth: CGFloat = 680
@@ -39,7 +37,6 @@ struct AssistantView: View {
                 .padding(EdgeInsets(top: 12, leading: 32, bottom: 18, trailing: 32))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(background)
         .contentShape(Rectangle())
         .environment(\.colorScheme, dark ? .dark : .light)
     }
