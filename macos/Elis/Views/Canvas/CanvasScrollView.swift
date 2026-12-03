@@ -76,7 +76,7 @@ final class CanvasDocumentView: NSView {
         didSet {
             guard model !== oldValue else { return }
             for view in mounted.values { view.removeFromSuperview() }
-            (mounted, contents, stale, revision, pendingHeights, anchorRow) = ([:], [:], [], -1, [:], nil)
+            (mounted, contents, stale, revision, switches, pendingHeights, anchorRow) = ([:], [:], [], -1, -1, [:], nil)
             model.document = self
             DispatchQueue.main.async { [weak self] in self?.reportWidth() }
         }
@@ -90,6 +90,7 @@ final class CanvasDocumentView: NSView {
     /// Mounted rows whose content a revision may have changed; each is re-read once.
     private var stale: Set<String> = []
     private var revision = -1
+    private var switches = -1
     private var restyle = false
     /// The row an expand or collapse changed, held in place until the next rebuild instead of following the bottom.
     private var anchorRow: String?
@@ -152,7 +153,9 @@ final class CanvasDocumentView: NSView {
         }
         if restyle { stale = Set(mounted.keys) }
         revision = model.revision
-        let bottom = anchorRow == nil && atBottom
+        // a new transcript shares no row with the old one, so nothing of the read position is left to keep
+        let bottom = model.switches != switches || (anchorRow == nil && atBottom)
+        switches = model.switches
         let layout = model.layout
         // the toggled row, else the topmost row in view the new layout still has, stays put while backfill or new heights move it
         let anchor = anchorRow.flatMap { id in mounted[id].map { (id, $0.frame.minY) } }

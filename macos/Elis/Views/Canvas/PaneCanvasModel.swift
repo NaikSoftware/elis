@@ -64,7 +64,8 @@ enum CanvasPrompt: Equatable {
     @ObservationIgnored private var localExpiry: Task<Void, Never>?
     @ObservationIgnored private var lastGrid: ScreenGrid?
     @ObservationIgnored private var lastDialog = false
-    @ObservationIgnored private var switches = 0
+    /// The feed's transcript switches the last rebuild had seen; the scroller lands a new transcript at the bottom.
+    @ObservationIgnored private(set) var switches = 0
     @ObservationIgnored private var screenLoop: Task<Void, Never>?
     @ObservationIgnored private var screenPolled = Date.distantPast
     @ObservationIgnored private var answerTask: Task<Void, Never>?

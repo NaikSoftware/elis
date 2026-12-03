@@ -13,6 +13,7 @@ final class PaneCanvasCullingTests: XCTestCase {
     /// What a `before` page answers once `backfill` is set.
     private var earlier: [ControlTranscriptItem] = []
     private var backfill = false
+    private var transcript = "t1"
 
     override func setUp() async throws {
         try await super.setUp()
@@ -36,7 +37,8 @@ final class PaneCanvasCullingTests: XCTestCase {
             page.result?.start = 0
             return page
         }
-        var page = CanvasWindowFixture.page(items, first: request.args?.transcript == nil)
+        var page = CanvasWindowFixture.page(items, first: request.args?.transcript != transcript)
+        page.result?.transcript = transcript
         page.result?.start = earlier.isEmpty ? 0 : items.first?.at
         return page
     }
@@ -191,6 +193,20 @@ final class PaneCanvasCullingTests: XCTestCase {
 
         XCTAssertEqual(model.rows.first?.id, "u0")
         XCTAssertEqual(try offset(of: "u3500"), before, accuracy: 0.5)
+    }
+
+    func testANewTranscriptLandsAtTheBottom() {
+        mount(CanvasWindowFixture.conversation(turns: 50))
+        scroll(to: 500)
+        settle()
+        XCTAssertLessThan(document.visibleRect.maxY, document.frame.height - 100)
+
+        (transcript, items) = ("t2", Array(CanvasWindowFixture.conversation(turns: 1080).suffix(160)))
+        wait("the new transcript") { model.feed.state.held == "t2" }
+        feed(items.count)
+
+        XCTAssertGreaterThan(document.frame.height, 3000)
+        XCTAssertEqual(document.visibleRect.maxY, document.frame.height, accuracy: 1)
     }
 
     func testAZoomStepAtTheBottomStaysAtTheBottom() {

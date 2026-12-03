@@ -236,15 +236,20 @@ final class CanvasPromptModelTests: XCTestCase {
         let row = try XCTUnwrap(model.rows.first)
         model.toggleExpanded(row)
         XCTAssertTrue(model.isExpanded(row))
+        model.setMeasuredHeight(500, of: row.id)
+        model.rebuild()
+        XCTAssertEqual(model.layout.frame(of: row.id)?.height, 500)
 
         let switches = model.feed.switches
-        var next = CanvasWindowFixture.page([CanvasWindowFixture.item("user", 100, text: "after clear")])
+        var next = CanvasWindowFixture.page([CanvasWindowFixture.item("user", 0, text: "after clear")])
         next.result?.transcript = "t2"
         feedPage = next
         try await feed(model, "the new transcript") { model.feed.switches > switches }
         model.rebuild()
 
         XCTAssertTrue(model.expanded.isEmpty)
+        let height = try XCTUnwrap(model.layout.frame(of: row.id)?.height, "the new transcript reuses the row id")
+        XCTAssertNotEqual(height, 500)
     }
 
     func testOnlyANotFoundReadMarksAFileMissingAndOnlyItIsKept() async throws {

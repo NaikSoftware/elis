@@ -111,12 +111,11 @@ struct CanvasChatRowView: View {
         } content: {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(row.group, id: \.uuid) { call in
-                    let open = content.open.contains(call.uuid)
                     if call.kind == "thinking" {
-                        CanvasThought(item: call, open: open) { model.toggleCall(call.uuid, in: id) }
+                        CanvasThought(item: call)
                     } else {
-                        CanvasToolRow(call: call, open: open, stopped: false, gone: false, mark: call.id.flatMap { content.marks[$0] },
-                                      workflow: nil) { model.toggleCall(call.uuid, in: id) }
+                        CanvasToolRow(call: call, open: content.open.contains(call.uuid), stopped: false, gone: false,
+                                      mark: call.id.flatMap { content.marks[$0] }, workflow: nil) { model.toggleCall(call.uuid, in: id) }
                     }
                 }
             }
@@ -137,7 +136,7 @@ struct CanvasChatRowView: View {
         case "hook": notice(item.text, warning: true)
         case "notice": notice(item.text, warning: item.level == "warning")
         case "message": message(item)
-        case "thinking": CanvasThought(item: item, open: content.expanded, toggle: toggle)
+        case "thinking": CanvasThought(item: item)
         case "command":
             HStack(spacing: 8) {
                 Text(verbatim: "/" + (item.name ?? ""))
@@ -348,19 +347,12 @@ private struct CanvasToolRow: View {
     }
 }
 
-/// `Thought for Ns`, and under a click what was thought.
+/// `Thought for Ns`, a plain line as on the phone.
 private struct CanvasThought: View {
     let item: ControlTranscriptItem
-    let open: Bool
-    let toggle: () -> Void
 
     var body: some View {
-        let text = item.text ?? ""
-        CanvasDisclosure(open: open, toggle: text.isEmpty ? nil : toggle) {
-            Text(verbatim: CanvasChat.thought(item))
-        } content: {
-            Text(verbatim: text).opacity(0.7).textSelection(.enabled)
-        }
+        CanvasDisclosure(open: false, toggle: nil) { Text(verbatim: CanvasChat.thought(item)) } content: { EmptyView() }
     }
 }
 
