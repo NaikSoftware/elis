@@ -91,6 +91,15 @@ public struct CanvasLocalPrompts: Equatable, Sendable {
         prompts = CanvasLocalPrompt.reconcile(prompts, items: Array(items[start...]), queued: queued, now: now)
     }
 
+    /// User rows drawn after the transcript's rows.
+    public var rows: [CanvasChatRow] {
+        prompts.map { prompt in
+            var item = ControlTranscriptItem(kind: "user", uuid: "local-" + prompt.id, at: 0)
+            item.text = prompt.text
+            return CanvasChatRow(id: item.uuid, item: item, local: prompt.state)
+        }
+    }
+
     /// Prompt blocks after the lead's last block, in no turn, so no strip or overview row counts them.
     public func append(to model: inout CanvasModel) {
         let at = model.blocks.last { $0.lane == .lead }?.at ?? 0
