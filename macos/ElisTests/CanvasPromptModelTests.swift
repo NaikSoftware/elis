@@ -213,6 +213,19 @@ final class CanvasPromptModelTests: XCTestCase {
         XCTAssertNil(model.limit)
     }
 
+    func testTheWorkingLineShowsWhileTheAgentIsBusyAndKeepsPollingFast() async throws {
+        let model = try model(onScreen: false)
+        let now = Date()
+        pane.grid = try Self.capture("working-45")
+
+        _ = await model.pollScreen(now: now)
+        XCTAssertNotNil(model.working)
+
+        pane.grid = try Self.capture("idle-placeholder-45")
+        _ = await model.pollScreen(now: now.addingTimeInterval(1))
+        XCTAssertNil(model.working, "a busy screen is read again before the 5 s refresh")
+    }
+
     func testASlowScreenReadKeepsTheLimitBannerCurrent() async throws {
         let model = try model(onScreen: false)
         let now = Date()

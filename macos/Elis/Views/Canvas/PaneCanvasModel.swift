@@ -67,6 +67,8 @@ enum CanvasPrompt: Equatable {
     @ObservationIgnored private(set) var switches = 0
     @ObservationIgnored private var screenLoop: Task<Void, Never>?
     @ObservationIgnored private var screenPolled = Date.distantPast
+    /// The transcript moved since the last screen read, so the agent may have started or stopped working.
+    @ObservationIgnored private var screenDirty = false
     @ObservationIgnored private var answerTask: Task<Void, Never>?
     /// The call `promptReason` is about.
     @ObservationIgnored private var reasonCall: String?
@@ -74,6 +76,8 @@ enum CanvasPrompt: Equatable {
     /// The agent's own limit banner and status rows, from the last screen read.
     private(set) var limit: String?
     private(set) var statusLine: String?
+    /// The agent's spinner line while it works, `Working…` when its screen shows none; nil while idle.
+    private(set) var working: String?
     /// Why the last answer stopped; it gives way to another call's card or the next send.
     private(set) var promptReason: String?
     /// Why the last composer send was refused, under the composer until the next send.
@@ -381,14 +385,14 @@ extension PaneCanvasModel {
         }
     }
 
-    /// One read while a call is pending or the last grid held a dialog, else every 5 s (15 s remote) so the status
-    /// rows and the limit banner stay current; the gate reads for itself while it runs.
+    /// One read while a call is pending, the agent works, the transcript moved or the last grid held a dialog, else every
+    /// 5 s (15 s remote) so the status rows and the limit banner stay current; the gate reads for itself while it runs.
     func pollScreen(now: Date = Date()) async -> Duration {
         let wait: Duration = remote ? .seconds(2) : .milliseconds(700)
         let stale = now.timeIntervalSince(screenPolled) >= (remote ? 15 : 5)
-        guard !answering, !sending, !feed.state.pending.isEmpty || lastDialog || stale,
+        guard !answering, !sending, !feed.state.pending.isEmpty || lastDialog || working != nil || screenDirty || stale,
               let screen, let session = store?.session(withID: sessionID), let pane = role(in: session) else { return wait }
-        screenPolled = now
+        (screenPolled, screenDirty) = (now, false)
         let grid = await screen.grid(session: session, pane: pane)
         if !Task.isCancelled, !answering, !sending { apply(grid) }
         return wait
@@ -396,18 +400,20 @@ extension PaneCanvasModel {
 
     func apply(_ grid: ScreenGrid?) {
         lastGrid = grid
-        var limit: String?, status: String?
+        var limit: String?, status: String?, working: String?
         if let grid {
             ledger.read(grid, pending: feed.state.pending, blocked: blocked)
             let screen = ClaudeScreen.read(grid)
             lastDialog = PromptDialog.read(grid) != nil
             let rows = screen.statusRows.map { grid.text($0).trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             (limit, status) = (screen.limit, rows.isEmpty ? nil : rows.joined(separator: " · "))
+            if screen.busy || screen.working != nil { working = screen.working ?? "Working…" }
         } else {
             lastDialog = false
         }
         if self.limit != limit { self.limit = limit }
         if statusLine != status { statusLine = status }
+        if self.working != working { self.working = working }
         refreshPrompt()
     }
 
@@ -415,8 +421,9 @@ extension PaneCanvasModel {
     private func feedChanged() {
         let switched = feed.switches != switches
         switches = feed.switches
+        screenDirty = true
         if switched {
-            (lastGrid, lastDialog, limit, statusLine) = (nil, false, nil, nil)
+            (lastGrid, lastDialog, limit, statusLine, working) = (nil, false, nil, nil, nil)
             (expanded, measured) = ([], [:])
         }
         ledger.feed(pending: feed.state.pending, switched: switched, blocked: blocked)

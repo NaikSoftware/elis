@@ -1,7 +1,7 @@
 import ElisCore
 import SwiftUI
 
-/// CanvasNowStrip is the line pinned under the canvas: working agents and an open prompt.
+/// CanvasNowStrip is the line pinned under the canvas: the agent's spinner line, working subagents and an open prompt.
 /// `statusLine` and `limitBanner` are the agent's own screen rows, verbatim; Elis computes no meter of its own.
 struct CanvasNowStrip: View {
     let model: PaneCanvasModel
@@ -14,6 +14,13 @@ struct CanvasNowStrip: View {
     var body: some View {
         let agents = model.feed.state.meta?.agents?.filter { $0.state == "running" }.count ?? 0
         HStack(spacing: 14) {
+            if let working = model.working {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text(verbatim: working).truncationMode(.tail)
+                }
+                .layoutPriority(1)
+            }
             if agents > 0 { Text(verbatim: agents == 1 ? "1 agent working" : "\(agents) agents working") }
             if model.prompt != .none || !model.feed.state.pending.isEmpty { CanvasWaiting(live: model.onScreen && !reduceMotion) }
             if let limitBanner { Text(verbatim: limitBanner).foregroundStyle(CanvasPalette.denial) }
