@@ -117,7 +117,7 @@ paths:
   active session's state; it is enabled through `PaletteContext.activeSessionHasOverlay`.
 - View ▸ Show Agent Canvas/Show Terminal, the palette's Toggle Agent Canvas, the title-bar button and `toggle_canvas`
   run `AppActions.toggleCanvas`, the `AppStore.applyView` seam `session.view` uses; enablement is
-  `PaletteContext.canvasAvailable || canvasShown`, and the Less/More Detail items need `canvasShown` ([[control-api]]).
+  `PaletteContext.canvasAvailable || canvasShown` ([[control-api]]).
 - The View menu carries no fullscreen item of Elis's own, and `toggle_fullscreen` rides the key monitor
   rather than a menu shortcut; see [[windows]]. It remains rebindable and control-drivable.
 - Font shortcuts call libghostty binding actions on the key window's first-responder surface, falling back

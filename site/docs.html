@@ -759,31 +759,25 @@ elisctl dashboard --mru --font-size 11    # a fixed cell font size; --auto-size 
           <!-- AGENT CANVAS -->
           <section id="agent-canvas" class="doc-v2" style="scroll-margin-top: 88px; padding-top: 56px">
 <h2>Agent canvas</h2>
-<p>A pane running Claude Code can show its conversation as a canvas instead of a terminal: prompts, replies, tool calls and subagents as blocks you read, and Claude's questions as buttons you click. Claude keeps running in the terminal under it. The canvas is on the Mac only, and only for Claude Code.</p>
+<p>A pane running Claude Code can show its conversation as a canvas instead of a terminal: a chat of prompts, replies, tool calls and subagents, as in <a href="#phone-chat">Chat on the phone</a>, and Claude's questions as buttons you click. Claude keeps running in the terminal under it. The canvas is on the Mac only, and only for Claude Code.</p>
 <h3 id="agent-canvas-open">Open and close it</h3>
 <ul>
 <li>The canvas opens by itself when Claude Code starts in a pane, and the terminal comes back when Claude Code ends.</li>
 <li>⌃⌘C switches the active session between the canvas and the terminal. View ▸ Show Agent Canvas, the palette's Toggle Agent Canvas, the title-bar button (<a href="#settings">Settings ▸ Interface</a>) and the <code>toggle_canvas</code> keymap action do the same. Each is dimmed while the session has no canvas to show or close.</li>
 <li>A switch to the terminal holds while Claude Code runs. The canvas opens again at its next start.</li>
 <li>The canvas covers the pane running Claude Code only: the other pane and the scratch stay terminals. Terminal zoom (⇧⌘↩︎) zooms the canvas. A shown canvas comes back after a relaunch.</li>
-</ul>
-<h3 id="agent-canvas-levels">Overview and Detail</h3>
-<ul>
-<li><strong>Overview</strong> shows one row per turn. <strong>Detail</strong> shows every block of every turn.</li>
-<li>Switch with the <strong>Level</strong> control in the canvas header, a pinch on the trackpad, or View ▸ Canvas: Less Detail and Canvas: More Detail (<code>canvas_level_up</code> and <code>canvas_level_down</code>, no default keys).</li>
 <li>⌘+, ⌘− and ⌘0 scale the canvas text. They share the zoom of pages shown in an overlay.</li>
 </ul>
 <h3 id="agent-canvas-read">Read the conversation</h3>
 <ul>
-<li>Each turn starts with a strip: its number, start time, duration, outcome, lines changed and errors. ▶ replays the turn.</li>
-<li>Long text shows its first lines; a click expands it. Two or more tool calls in a row fold into one row, as in <a href="#phone-chat">Chat on the phone</a>, and a click lists them.</li>
-<li>A subagent is a rail beside Claude's own lane. A click opens its lane with its own blocks.</li>
+<li>The newest message is at the bottom. Your prompts are on the right, Claude's replies on the left.</li>
+<li>Two or more tool calls in a row fold into one row, and a click lists them. A click on a tool call shows its details, diff or picture. A subagent or a workflow keeps its own row.</li>
+<li>At the bottom, the canvas follows new messages. Scrolled up, it keeps the row you read in place.</li>
 <li>A file or picture path in the conversation becomes a card; a click opens it as a page. The strip at the bottom shows what runs now.</li>
-<li>A block can be pinned to the header, and a click on the pin scrolls back to it.</li>
 </ul>
 <h3 id="agent-canvas-send">Send prompts and answer Claude</h3>
 <ul>
-<li>The composer at the end of Claude's lane sends what you type, as typing at Claude's prompt does, also while Claude works. A sent prompt shows at once marked <em>sending</em>, then <em>queued</em> while Claude has it waiting. It reads <em>failed</em> with a dismiss button when Claude's transcript does not show it within 30 seconds.</li>
+<li>The composer at the bottom sends what you type, as typing at Claude's prompt does, also while Claude works. A sent prompt shows at once marked <em>sending</em>, then <em>queued</em> while Claude has it waiting. It reads <em>failed</em> with a dismiss button when Claude's transcript does not show it within 30 seconds.</li>
 <li>Typing <code>/</code> at the start opens Claude's commands with their descriptions. ↑ and ↓ move, Tab or Return completes, and Esc closes the list. A command that opens a panel in Claude, such as <code>/model</code>, switches the session to the terminal, where you answer the panel.</li>
 <li>Claude's questions and permission prompts show their options as buttons, and a click sends the keys you would press. A prompt the canvas cannot answer safely reads <em>answer in the terminal</em>, with a Show terminal button. Buttons need a pane in <a href="#restore-live">Live sessions</a> mode; on any other pane the prompt is read-only.</li>
 <li>Typing, sending and answering in the canvas clear the pane's status and badge as keys in its terminal do. While the canvas has the keys, that pane's notification banners are suppressed as for a focused terminal.</li>
@@ -799,9 +793,9 @@ elisctl dashboard --mru --font-size 11    # a fixed cell font size; --auto-size 
 <li>With an older Elis on the other Mac, the canvas follows only the agent in that Mac's focused pane.</li>
 </ul>
 <h3 id="agent-canvas-script">From a script</h3>
-<pre class="bash"><code>elisctl session view canvas --level overview --target &quot;$ID&quot;
+<pre class="bash"><code>elisctl session view canvas --target &quot;$ID&quot;
 elisctl session view terminal --target &quot;$ID&quot;</code></pre>
-<p><code>tree --json</code> reports the shown canvas as the session's <code>canvas</code>: <code>{pane, level, zoom?}</code>, omitted while the session shows its terminals. The command reference has the refusals: <a href="commands.html#session">session view</a>.</p>
+<p><code>tree --json</code> reports the shown canvas as the session's <code>canvas</code>: <code>{pane, zoom?}</code>, omitted while the session shows its terminals. The command reference has the refusals: <a href="commands.html#session">session view</a>.</p>
 </section>
 
           <!-- NAVIGATION -->
@@ -1490,7 +1484,7 @@ previous_attention_session   next_attention_session
 quick_terminal   session_palette   command_palette
 custom_command_palette   show_attention   show_assistant
 select_theme   toggle_fullscreen   toggle_terminal_zoom
-toggle_canvas   canvas_level_up   canvas_level_down
+toggle_canvas
 dashboard   attach_remote
 open_remote_window   detached_sessions
 edit_flagged_sessions   edit_focused_workspaces</code></pre>
