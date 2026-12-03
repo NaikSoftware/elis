@@ -1052,7 +1052,7 @@ struct AppSettingsTests {
         #expect(InterfaceElement.canvasToggle.section == .titleBar)
         #expect(!InterfaceElement.canvasToggle.hiddenByDefault)
         #expect(InterfaceElement.canvasToggle.displayName == "Agent canvas")
-        #expect(InterfaceElement.canvasToggle.symbolName == "rectangle.3.group")
+        #expect(InterfaceElement.canvasToggle.symbolName == "bubble.left")
         #expect(AppSettings().isInterfaceElementHidden(.canvasToggle) == false)
     }
 }

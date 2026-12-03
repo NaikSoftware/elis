@@ -215,7 +215,7 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
         case .scratch: return "rectangle"
         case .split: return "rectangle.split.2x1"
         case .overlayToggle: return "rectangle.on.rectangle"
-        case .canvasToggle: return "rectangle.3.group"
+        case .canvasToggle: return "bubble.left"
         case .dashboard: return "rectangle.split.2x2"
         case .quickTerminal: return "terminal"
         case .customCommands: return "ellipsis.circle"
