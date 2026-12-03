@@ -155,7 +155,7 @@ public enum CanvasChat {
             return (title, verb == "failed")
         }
         let body = message.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let gist = message.summary ?? String(body.prefix { $0 != "\n" })
+        let gist = message.summary ?? body.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
         return ("Message from \(message.from ?? "another session")" + (gist.isEmpty ? "" : " · " + gist), false)
     }
 
@@ -181,11 +181,9 @@ public enum CanvasChat {
         return date.map(calendar.startOfDay(for:))
     }
 
-    // swiftlint:disable force_try
-    private static let workflowScript = try! NSRegularExpression(
+    private static let workflowScript = try! NSRegularExpression( // swiftlint:disable:this force_try
         pattern: #"^Script file:\s*.+/([^/\n]+?)(?:-wf_[a-zA-Z0-9-]+)?\.js$"#, options: .anchorsMatchLines)
-    private static let workflowSummary = try! NSRegularExpression(pattern: #"^Summary:\s*(.+)$"#, options: .anchorsMatchLines)
-    // swiftlint:enable force_try
+    private static let workflowSummary = try! NSRegularExpression(pattern: #"^Summary:\s*(.+)$"#, options: .anchorsMatchLines) // swiftlint:disable:this force_try
 
     private static func first(_ pattern: NSRegularExpression, in text: String) -> String? {
         guard let match = pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),

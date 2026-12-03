@@ -145,6 +145,7 @@ struct CanvasChatTests {
         #expect(CanvasChat.messageTitle(message("task", from: "worker", status: "completed")) == ("worker finished", false))
         #expect(CanvasChat.messageTitle(message("teammate", from: "alice", summary: "Ready")) == ("Message from alice · Ready", false))
         #expect(CanvasChat.messageTitle(message("teammate", from: "alice", text: "first\nsecond")) == ("Message from alice · first", false))
+        #expect(CanvasChat.messageTitle(message("teammate", from: "alice", text: "first\r\nsecond")) == ("Message from alice · first", false))
         #expect(CanvasChat.messageTitle(message("session")) == ("Message from another session", false))
     }
 
