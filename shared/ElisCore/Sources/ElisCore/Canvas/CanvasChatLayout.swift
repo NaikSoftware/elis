@@ -57,7 +57,9 @@ public struct CanvasChatLayout: Sendable {
             default: lines = max(1, wrapped(item.text))
             }
         }
-        return 2 * padding + line * Double(lines + row.paths.count)
+        // a run shows its file cards only when open
+        let cards = row.group.isEmpty || expanded ? row.paths.count : 0
+        return 2 * padding + line * Double(lines + cards)
     }
 
     private func frame(at index: Int) -> CanvasRect {

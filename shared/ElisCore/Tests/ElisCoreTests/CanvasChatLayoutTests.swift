@@ -13,6 +13,7 @@ struct CanvasChatLayoutTests {
         let calls = (0..<count).map { index in
             var call = ControlTranscriptItem(kind: "tool", uuid: "t\(index)", at: 0)
             call.name = "Read"
+            call.file = "/tmp/f\(index).swift"
             return call
         }
         return CanvasChatRow(id: "group-t0", group: calls)
@@ -60,6 +61,7 @@ struct CanvasChatLayoutTests {
         let collapsed = CanvasChatLayout.estimatedHeight(row, expanded: false, width: 600, scale: 1)
         let expanded = CanvasChatLayout.estimatedHeight(row, expanded: true, width: 600, scale: 1)
         let day = CanvasChatLayout.estimatedHeight(CanvasChatRow(id: "day", day: Date()), expanded: false, width: 600, scale: 1)
+        #expect(!row.paths.isEmpty)
         #expect(collapsed == day)
         #expect(expanded > collapsed)
         #expect(layout([row], expanded: ["group-t0"]).frame(of: "group-t0")?.height == expanded)
