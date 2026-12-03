@@ -69,6 +69,7 @@ enum CanvasPrompt: Equatable {
     @ObservationIgnored private var screenPolled = Date.distantPast
     /// The transcript moved since the last screen read, so the agent may have started or stopped working.
     @ObservationIgnored private var screenDirty = false
+    @ObservationIgnored private var chatMemo = CanvasChatMemo()
     @ObservationIgnored private var answerTask: Task<Void, Never>?
     /// The call `promptReason` is about.
     @ObservationIgnored private var reasonCall: String?
@@ -122,7 +123,7 @@ enum CanvasPrompt: Equatable {
         scale = HtmlOverlayRegistry.shared.zoom
         feedChanged()
         localPrompts.update(held: state.held, items: state.items, queued: state.meta?.queued, now: Date())
-        rows = CanvasChat.rows(state.items, pending: Set(state.pending.map(\.id))) + localPrompts.rows
+        rows = CanvasChat.rows(state.items, pending: Set(state.pending.map(\.id)), memo: &chatMemo) + localPrompts.rows
         scheduleLocalExpiry()
         toggled = nil
         rowIndex = Dictionary(rows.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })

@@ -16,7 +16,8 @@ public struct CanvasChatRow: Equatable, Sendable, Identifiable {
     public var local: CanvasLocalPrompt.State?
 
     public init(id: String, item: ControlTranscriptItem? = nil, group: [ControlTranscriptItem] = [], day: Date? = nil,
-                interruptedAfter: Bool = false, summary: ControlTranscriptItem? = nil, local: CanvasLocalPrompt.State? = nil) {
+                interruptedAfter: Bool = false, summary: ControlTranscriptItem? = nil, local: CanvasLocalPrompt.State? = nil,
+                found: (ControlTranscriptItem) -> [String] = CanvasChatRow.itemPaths) {
         self.id = id
         self.item = item
         self.group = group
@@ -24,15 +25,44 @@ public struct CanvasChatRow: Equatable, Sendable, Identifiable {
         self.interruptedAfter = interruptedAfter
         self.summary = summary
         self.local = local
-        let found = Self.uniquePaths((item.map { [$0] } ?? []) + group.filter { $0.kind == "tool" })
-        paths = Array(found.prefix(CanvasChat.maxPaths))
-        morePaths = found.count - paths.count
+        var seen = Set<String>()
+        let all = ((item.map { [$0] } ?? []) + group.filter { $0.kind == "tool" }).flatMap(found).filter { seen.insert($0).inserted }
+        paths = Array(all.prefix(CanvasChat.maxPaths))
+        morePaths = all.count - paths.count
     }
 
-    private static func uniquePaths(_ items: [ControlTranscriptItem]) -> [String] {
-        var seen = Set<String>()
-        return items.flatMap { [$0.text, $0.arg, $0.args, $0.file, $0.command].compactMap { $0 }.flatMap(PathFinder.paths(in:)) }
-            .filter { seen.insert($0).inserted }
+    /// The strings of an item a path is looked for in.
+    static func searched(_ item: ControlTranscriptItem) -> [String] {
+        [item.text, item.arg, item.args, item.file, item.command].compactMap { $0 }
+    }
+
+    public static func itemPaths(_ item: ControlTranscriptItem) -> [String] { searched(item).flatMap(PathFinder.paths(in:)) }
+}
+
+/// What `CanvasChat.rows` derived from item strings on the last pass, so a long chat polled again parses only what is new.
+public struct CanvasChatMemo: Sendable {
+    /// By item uuid: the strings searched and what they held. An unchanged item keeps its strings' storage, so `==` is cheap.
+    private var paths: [String: (searched: [String], found: [String])] = [:]
+    private var days: [String: Date?] = [:]
+    public init() {}
+
+    var count: Int { paths.count + days.count }
+
+    mutating func paths(_ item: ControlTranscriptItem, last: CanvasChatMemo) -> [String] {
+        let searched = CanvasChatRow.searched(item)
+        if let hit = paths[item.uuid] ?? last.paths[item.uuid], hit.searched == searched {
+            paths[item.uuid] = hit
+            return hit.found
+        }
+        let found = searched.flatMap(PathFinder.paths(in:))
+        paths[item.uuid] = (searched, found)
+        return found
+    }
+
+    mutating func day(_ time: String, last: CanvasChatMemo, _ parse: (String) -> Date?) -> Date? {
+        let day = days[time] ?? last.days[time] ?? parse(time)
+        days[time] = day
+        return day
     }
 }
 
@@ -47,6 +77,17 @@ public enum CanvasChat {
     /// Two or more consecutive tool calls share one row keyed by the first, so a poll that grows it keeps the id;
     /// thinking between them joins it, and Agent/Workflow calls and calls in `pending` keep their own.
     public static func rows(_ items: [ControlTranscriptItem], pending: Set<String>, calendar: Calendar = .current) -> [CanvasChatRow] {
+        var memo = CanvasChatMemo()
+        return rows(items, pending: pending, calendar: calendar, memo: &memo)
+    }
+
+    /// `memo` keeps only what this pass used, so it holds no more than the items given; one memo serves one calendar.
+    public static func rows(_ items: [ControlTranscriptItem], pending: Set<String>, calendar: Calendar = .current,
+                            memo: inout CanvasChatMemo) -> [CanvasChatRow] {
+        let last = memo
+        var next = CanvasChatMemo()
+        defer { memo = next }
+        func found(_ item: ControlTranscriptItem) -> [String] { next.paths(item, last: last) }
         var rows: [CanvasChatRow] = []
         let lastStop = items.lastIndex { $0.kind == "interrupted" } ?? -1
         var run: [ControlTranscriptItem] = []
@@ -56,11 +97,11 @@ public enum CanvasChat {
             let tail = run.reversed().prefix { $0.kind == "thinking" }.count
             let calls = Array(run.dropLast(tail))
             if calls.count >= 2 {
-                rows.append(CanvasChatRow(id: "group-" + calls[0].uuid, group: calls, interruptedAfter: runEnd < lastStop))
+                rows.append(CanvasChatRow(id: "group-" + calls[0].uuid, group: calls, interruptedAfter: runEnd < lastStop, found: found))
             } else {
-                rows += calls.map { CanvasChatRow(id: $0.uuid, item: $0) }
+                rows += calls.map { CanvasChatRow(id: $0.uuid, item: $0, found: found) }
             }
-            rows += run.suffix(tail).map { CanvasChatRow(id: $0.uuid, item: $0) }
+            rows += run.suffix(tail).map { CanvasChatRow(id: $0.uuid, item: $0, found: found) }
             run = []
         }
 
@@ -68,10 +109,10 @@ public enum CanvasChat {
         for (n, item) in items.enumerated() {
             if item.kind == "compactSummary", run.isEmpty, let last = rows.last, let divider = last.item, divider.kind == "compact",
                last.summary == nil {
-                rows[rows.count - 1] = CanvasChatRow(id: divider.uuid, item: divider, interruptedAfter: last.interruptedAfter, summary: item)
+                rows[rows.count - 1] = CanvasChatRow(id: divider.uuid, item: divider, interruptedAfter: last.interruptedAfter, summary: item, found: found)
                 continue
             }
-            if let day = day(item, calendar), day != shown {
+            if let day = item.time.flatMap({ next.day($0, last: last) { day($0, calendar) } }), day != shown {
                 flush()
                 let parts = calendar.dateComponents([.year, .month, .day], from: day)
                 let id = String(format: "day-%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
@@ -88,7 +129,7 @@ public enum CanvasChat {
                 continue
             }
             flush()
-            rows.append(CanvasChatRow(id: item.uuid, item: item, interruptedAfter: n < lastStop))
+            rows.append(CanvasChatRow(id: item.uuid, item: item, interruptedAfter: n < lastStop, found: found))
         }
         flush()
         return rows
@@ -174,8 +215,7 @@ public enum CanvasChat {
 
     private static func isWorkflow(_ item: ControlTranscriptItem) -> Bool { item.name == "Workflow" }
 
-    private static func day(_ item: ControlTranscriptItem, _ calendar: Calendar) -> Date? {
-        guard let time = item.time else { return nil }
+    private static func day(_ time: String, _ calendar: Calendar) -> Date? {
         let date = (try? Date(time, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
             ?? (try? Date(time, strategy: Date.ISO8601FormatStyle()))
         return date.map(calendar.startOfDay(for:))

@@ -43,6 +43,20 @@ struct CanvasChatTests {
         #expect(rows[3].item == nil)
     }
 
+    @Test func aMemoGivesTheSameRowsAndKeepsOnlyTheLastPass() {
+        var edited = tool("e1", "Edit") { $0.file = "/tmp/b.swift" }
+        let items = [item("user", "u1", text: "see /tmp/a.swift", time: "2026-11-19T12:00:00.000Z"), edited]
+        var memo = CanvasChatMemo()
+        #expect(CanvasChat.rows(items, pending: [], calendar: Self.utc, memo: &memo) == rows(items))
+        #expect(CanvasChat.rows(items, pending: [], calendar: Self.utc, memo: &memo) == rows(items))
+        #expect(memo.count == 3)
+
+        edited.file = "/tmp/c.swift"
+        #expect(CanvasChat.rows([edited], pending: [], calendar: Self.utc, memo: &memo) == rows([edited]))
+        #expect(rows([edited]).first?.paths == ["/tmp/c.swift"])
+        #expect(memo.count == 1)
+    }
+
     @Test func anItemWithoutTimeAddsNoDayRow() {
         #expect(rows([item("user", "u1", time: nil)]).map(\.id) == ["u1"])
     }

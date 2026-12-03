@@ -60,9 +60,19 @@ public struct CanvasChatLayout: Sendable {
     public static func estimatedHeight(_ row: CanvasChatRow, expanded: Bool, width: Double, scale: Double) -> Double {
         let line = 16 * scale
         let perLine = max(1, Int((width - 2 * padding) / (7 * scale)))
+        // scalars, not characters: every rebuild estimates every row, and a guess needs no grapheme breaking
         func wrapped(_ text: String?) -> Int {
             guard let text, !text.isEmpty else { return 0 }
-            return text.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + max(1, ($1.count + perLine - 1) / perLine) }
+            var lines = 0, run = 0
+            for scalar in text.unicodeScalars {
+                if scalar == "\n" {
+                    lines += max(1, (run + perLine - 1) / perLine)
+                    run = 0
+                } else {
+                    run += 1
+                }
+            }
+            return lines + max(1, (run + perLine - 1) / perLine)
         }
         var lines = 1
         if !row.group.isEmpty {
