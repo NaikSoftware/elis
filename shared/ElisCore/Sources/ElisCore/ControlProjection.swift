@@ -556,16 +556,14 @@ public struct ControlSessionNode: Codable, Sendable, Equatable {
     }
 }
 
-/// ControlCanvasNode is a session's shown agent canvas: its pane (`left|right`), its level, and the app-wide page zoom
-/// it renders at, omitted at 1.
+/// ControlCanvasNode is a session's shown agent canvas: its pane (`left|right`) and the app-wide page zoom it renders
+/// at, omitted at 1.
 public struct ControlCanvasNode: Codable, Equatable, Sendable {
     public let pane: String
-    public let level: String
     public let zoom: Double?
 
-    public init(pane: String, level: String, zoom: Double? = nil) {
+    public init(pane: String, zoom: Double? = nil) {
         self.pane = pane
-        self.level = level
         self.zoom = zoom
     }
 }

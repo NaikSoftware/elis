@@ -320,7 +320,7 @@ final class PaneCanvasFocusTests: XCTestCase {
         }
 
         let view = fixture.server.setSessionView(session.id.uuidString, window: nil,
-                                                 options: SessionViewOptions(mode: .canvas, level: nil, pane: nil, paneID: nil))
+                                                 options: SessionViewOptions(mode: .canvas, pane: nil, paneID: nil))
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
 
         XCTAssertTrue(view.ok, view.error ?? "")

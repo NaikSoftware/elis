@@ -7,7 +7,7 @@ final class ControlCanvasUITests: ControlAPITestCase {
     }
 
     private func pollCanvas(_ id: String, shown: Bool, timeout: TimeInterval = 10) -> Bool {
-        poll(until: shown ? canvas(id)?["pane"] as? String == "left" && canvas(id)?["level"] as? String == "detail" : canvas(id) == nil,
+        poll(until: shown ? canvas(id)?["pane"] as? String == "left" : canvas(id) == nil,
              timeout: timeout)
     }
 

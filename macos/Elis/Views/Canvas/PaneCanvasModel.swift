@@ -284,7 +284,7 @@ extension PaneCanvasModel {
     @discardableResult
     func showTerminal() -> Bool {
         guard let store, let session = store.session(withID: sessionID),
-              case .success = store.applyView(.terminal, level: nil, pane: nil, forSession: sessionID) else { return false }
+              case .success = store.applyView(.terminal, pane: nil, forSession: sessionID) else { return false }
         CanvasRegistry.shared.viewChanged(session)
         return true
     }

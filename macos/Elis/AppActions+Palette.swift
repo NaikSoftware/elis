@@ -116,8 +116,6 @@ extension AppActions {
         case .toggleOverlay: toggleOverlays()
         case .toggleTerminalZoom: toggleTerminalZoom()
         case .toggleCanvas: toggleCanvas()
-        case .canvasLevelUp: stepCanvasLevel(-1)
-        case .canvasLevelDown: stepCanvasLevel(1)
         case .toggleSidebar: toggleSidebar()
         case .toggleFilePanel: toggleFilePanel()
         case .toggleFlag: toggleFlagActiveSession()

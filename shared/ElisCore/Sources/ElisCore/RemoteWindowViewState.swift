@@ -38,7 +38,7 @@ public struct RemoteWindowViewState: Codable, Equatable, Sendable {
             case focusedPane, fontSize, splitRatio, background, paneBackgrounds, collapsed, context, canvas
         }
 
-        /// A canvas level this build does not know drops the canvas, not the whole window's view state.
+        /// A malformed canvas drops the canvas, not the whole window's view state.
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             focusedPane = try c.decodeIfPresent(UUID.self, forKey: .focusedPane)

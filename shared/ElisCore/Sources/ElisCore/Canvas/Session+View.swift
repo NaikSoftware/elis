@@ -11,7 +11,7 @@ extension Session {
     /// restoreCanvas sets a saved canvas awaiting its agent; nil, or one whose pane the row no longer has, clears it.
     func restoreCanvas(_ saved: CanvasSnapshot?) {
         guard let saved, saved.pane == paneIdentity || saved.pane == splitPaneIdentity else { return canvas = nil }
-        canvas = SessionCanvas(pane: saved.pane, level: saved.level, awaitingAgent: true)
+        canvas = SessionCanvas(pane: saved.pane, awaitingAgent: true)
     }
 
     /// paneCanvasVisible says the canvas stands in for `pane`'s terminal now.

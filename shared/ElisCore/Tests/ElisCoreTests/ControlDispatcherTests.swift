@@ -703,35 +703,25 @@ struct ControlDispatcherTests {
                                   .sessionLead(target: "active", window: nil, pane: nil)])
     }
 
-    @Test func sessionViewDefaultsToToggleAndRoutesItsArguments() async {
+    @Test func sessionViewDefaultsToToggle() async {
         let actions = MockControlActions()
-        let dispatcher = ControlDispatcher(actions: actions)
 
-        _ = await dispatcher.dispatch(ControlRequest(cmd: .sessionView, target: "s", args: ControlArgs(window: "w")))
-        _ = await dispatcher.dispatch(ControlRequest(cmd: .sessionView, target: "s",
-                                                     args: ControlArgs(mode: "canvas", level: "overview", window: "w", pane: "split", paneID: "tok")))
+        _ = await ControlDispatcher(actions: actions).dispatch(ControlRequest(cmd: .sessionView, target: "s", args: ControlArgs(window: "w")))
 
-        #expect(actions.calls == [
-            .sessionView(target: "s", window: "w", SessionViewOptions(mode: .toggle)),
-            .sessionView(target: "s", window: "w", SessionViewOptions(mode: .canvas, level: .overview, pane: .right, paneID: "tok")),
-        ])
+        #expect(actions.calls == [.sessionView(target: "s", window: "w", SessionViewOptions(mode: .toggle))])
     }
 
-    @Test func sessionViewAcceptsTurnAndEventAsDetail() async {
+    @Test func sessionViewPassesModeAndPane() async {
         let actions = MockControlActions()
-        let dispatcher = ControlDispatcher(actions: actions)
 
-        for level in ["turn", "event", "detail"] {
-            _ = await dispatcher.dispatch(ControlRequest(cmd: .sessionView, target: "s", args: ControlArgs(level: level)))
-        }
+        _ = await ControlDispatcher(actions: actions).dispatch(ControlRequest(cmd: .sessionView, target: "s",
+                                                                              args: ControlArgs(mode: "canvas", pane: "split", paneID: "tok")))
 
-        #expect(actions.calls == Array(repeating: .sessionView(target: "s", window: nil, SessionViewOptions(mode: .toggle, level: .detail)), count: 3))
+        #expect(actions.calls == [.sessionView(target: "s", window: nil, SessionViewOptions(mode: .canvas, pane: .right, paneID: "tok"))])
     }
 
     @Test(arguments: [
         (ControlArgs(mode: "split"), "invalid view mode"),
-        (ControlArgs(mode: "split", level: "deep"), "invalid view mode"),
-        (ControlArgs(level: "deep", pane: "middle"), "invalid canvas level"),
         (ControlArgs(pane: "middle"), "invalid pane: middle"),
         (ControlArgs(pane: "scratch"), "session.view takes --pane left or right"),
     ])
