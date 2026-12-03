@@ -79,8 +79,8 @@ public struct CanvasLocalPrompts: Equatable, Sendable {
 
     public mutating func remove(_ id: String) { prompts.removeAll { $0.id == id } }
 
-    /// Removes the prompt `append(to:)` drew as `blockID`.
-    public mutating func dismiss(block blockID: String) { prompts.removeAll { "local-" + $0.id == blockID } }
+    /// Removes the prompt `rows` drew as `rowID`.
+    public mutating func dismiss(row rowID: String) { prompts.removeAll { "local-" + $0.id == rowID } }
 
     /// Folds the lead feed in; `items` sorted by `at` as `CanvasFeedState` keeps them, and a new `held` counts all as new.
     public mutating func update(held: String?, items: [ControlTranscriptItem], queued: [String]?, now: Date) {
@@ -91,13 +91,12 @@ public struct CanvasLocalPrompts: Equatable, Sendable {
         prompts = CanvasLocalPrompt.reconcile(prompts, items: Array(items[start...]), queued: queued, now: now)
     }
 
-    /// Prompt blocks after the lead's last block, in no turn, so no strip or overview row counts them.
-    public func append(to model: inout CanvasModel) {
-        let at = model.blocks.last { $0.lane == .lead }?.at ?? 0
-        for prompt in prompts {
-            var block = CanvasBlock(id: "local-" + prompt.id, kind: .prompt, turn: model.turns.count, lane: .lead, at: at, text: prompt.text)
-            block.local = prompt.state
-            model.blocks.append(block)
+    /// User rows drawn after the transcript's rows.
+    public var rows: [CanvasChatRow] {
+        prompts.map { prompt in
+            var item = ControlTranscriptItem(kind: "user", uuid: "local-" + prompt.id, at: 0)
+            item.text = prompt.text
+            return CanvasChatRow(id: item.uuid, item: item, local: prompt.state)
         }
     }
 }

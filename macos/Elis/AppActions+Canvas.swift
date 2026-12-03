@@ -6,14 +6,8 @@ extension AppActions {
     /// button and `toggle_canvas` chord share it.
     func toggleCanvas() {
         guard uiActionsEnabled, let store, let session = store.activeSession else { return }
-        guard case .success = store.applyView(.toggle, level: nil, pane: nil, forSession: session.id) else { return NSSound.beep() }
+        guard case .success = store.applyView(.toggle, pane: nil, forSession: session.id) else { return NSSound.beep() }
         canvasViewChanged(session)
-    }
-
-    /// stepCanvasLevel moves the shown canvas toward `detail` for a positive step, toward `overview` for a negative one.
-    func stepCanvasLevel(_ step: Int) {
-        guard uiActionsEnabled, let store, let session = store.activeSession else { return }
-        store.stepCanvasLevel(step, forSession: session.id)
     }
 
     /// canvasViewChanged follows every view change: a selected session in the key window hands the keyboard to

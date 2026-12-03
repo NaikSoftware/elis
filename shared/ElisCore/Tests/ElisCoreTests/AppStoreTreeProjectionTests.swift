@@ -26,14 +26,14 @@ struct AppStoreTreeProjectionTests {
         #expect(paneIDs() == ["left": nil, "right": "one"])
     }
 
-    @Test func aCanvasSessionProjectsItsPaneAndLevel() throws {
+    @Test func aCanvasSessionProjectsItsPane() throws {
         let store = makeStore()
         let session = try #require(store.addSession(toWorkspace: store.addWorkspace(name: "work").id, cwd: "/a"))
         session.hasSplit = true
         session.splitPaneIdentity = UUID()
         session.canvas = SessionCanvas(pane: try #require(session.splitPaneIdentity))
 
-        #expect(store.controlTree().workspaces[0].sessions[0].canvas == ControlCanvasNode(pane: "right", level: "detail", zoom: nil))
+        #expect(store.controlTree().workspaces[0].sessions[0].canvas == ControlCanvasNode(pane: "right", zoom: nil))
         #expect(store.canvasNode(session, zoom: 1.25)?.zoom == 1.25)
         #expect(store.canvasNode(session, zoom: 1)?.zoom == nil)
     }

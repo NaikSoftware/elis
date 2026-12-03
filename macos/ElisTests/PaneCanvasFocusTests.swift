@@ -199,16 +199,20 @@ final class PaneCanvasFocusTests: XCTestCase {
                                          follow: false, pane: .left, page: nil)
     }
 
+    private var canvasScroll: NSScrollView? {
+        fixture.window.contentView.flatMap { CanvasWindowFixture.find(CanvasDocumentView.self, in: $0) }?.enclosingScrollView
+    }
+
     /// What the window hit-tests at the canvas scroller's centre.
     private func hitAtTheCanvas() -> NSView? {
-        guard let scroll = fixture.model?.document?.enclosingScrollView, let frame = fixture.window.contentView?.superview else { return nil }
+        guard let scroll = canvasScroll, let frame = fixture.window.contentView?.superview else { return nil }
         let point = scroll.convert(NSPoint(x: scroll.bounds.midX, y: scroll.bounds.midY), to: nil)
         return frame.hitTest(frame.convert(point, from: nil))
     }
 
     private func inCanvas(_ view: NSView?) -> Bool {
         guard let view, let sink = fixture.model?.keySink else { return false }
-        let scroll = fixture.model?.document?.enclosingScrollView
+        let scroll = canvasScroll
         return view === sink || scroll.map(view.isDescendant(of:)) == true
     }
 
@@ -320,7 +324,7 @@ final class PaneCanvasFocusTests: XCTestCase {
         }
 
         let view = fixture.server.setSessionView(session.id.uuidString, window: nil,
-                                                 options: SessionViewOptions(mode: .canvas, level: nil, pane: nil, paneID: nil))
+                                                 options: SessionViewOptions(mode: .canvas, pane: nil, paneID: nil))
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
 
         XCTAssertTrue(view.ok, view.error ?? "")

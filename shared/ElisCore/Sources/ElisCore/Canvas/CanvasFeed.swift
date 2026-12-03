@@ -141,22 +141,15 @@ public struct CanvasFeedState: Equatable, Sendable {
     public typealias Perform = @MainActor (ControlRequest) async -> ControlResponse
 
     public private(set) var state = CanvasFeedState()
-    public private(set) var agentItems: [String: [ControlTranscriptItem]] = [:]
     @ObservationIgnored private let session: String
     @ObservationIgnored private let paneID: String?
     @ObservationIgnored private let remote: Bool
     @ObservationIgnored private let perform: Perform
     @ObservationIgnored private let sleep: @Sendable (Duration) async -> Void
     @ObservationIgnored private(set) var loop: Task<Void, Never>?
-    @ObservationIgnored private var agents: [String: CanvasFeedState] = [:]
-    @ObservationIgnored private var loadingAgents: Set<String> = []
     @ObservationIgnored private var unchangedPolls = 0
-    /// Bumped by `stop` and by a new lead transcript, so an agent load begun before either is dropped.
-    @ObservationIgnored private var generation = 0
     /// Counts a reset page or a new held transcript (`PromptLedger.feed`'s `switched`).
     @ObservationIgnored public private(set) var switches = 0
-    /// Agents whose own pages every lead poll reads again: the open lanes of running agents.
-    @ObservationIgnored public var lanes: Set<String> = []
 
     public init(session: UUID, paneID: UUID?, remote: Bool, perform: @escaping Perform,
                 sleep: @escaping @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
@@ -179,27 +172,8 @@ public struct CanvasFeedState: Equatable, Sendable {
     }
 
     public func stop() {
-        generation += 1
         loop?.cancel()
         loop = nil
-    }
-
-    /// Pages one agent's own file under its own cursors; a host too old for `--detail` cannot name an agent.
-    public func loadAgent(_ agentId: String) async {
-        guard state.detailed, loadingAgents.insert(agentId).inserted else { return }
-        defer { loadingAgents.remove(agentId) }
-        let generation = generation
-        var agent = agents[agentId] ?? CanvasFeedState(agent: agentId)
-        var earlier = false
-        repeat {
-            let response = await perform(agent.request(session: session, paneID: paneID, earlier: earlier))
-            guard !Task.isCancelled, generation == self.generation else { return }
-            agent.apply(response, earlier: earlier)
-            guard response.ok else { break }
-            earlier = agent.backfills
-        } while earlier
-        agents[agentId] = agent
-        if agentItems[agentId] != agent.items { agentItems[agentId] = agent.items }
     }
 
     public static func interval(remote: Bool, unchangedPolls: Int) -> Duration {
@@ -215,17 +189,9 @@ public struct CanvasFeedState: Equatable, Sendable {
         let changed = updated.revision != state.revision
         let advanced = (updated.next ?? 0) > (state.next ?? 0) && !(response.result?.items ?? []).isEmpty
         if updated.held != state.held || response.result?.reset == true {
-            generation += 1
             switches += 1
-            agents = [:]
-            lanes = []
-            if !agentItems.isEmpty { agentItems = [:] }
         }
         if updated != state { state = updated }
-        if response.ok, !state.backfills {
-            for agent in lanes.sorted() { await loadAgent(agent) }
-            guard !Task.isCancelled else { return nil }
-        }
         if response.ok, state.backfills { return .zero }
         if response.ok, !earlier, advanced, let next = response.result?.next, let size = response.result?.size, next < size { return .zero }
         unchangedPolls = changed ? 0 : unchangedPolls + 1

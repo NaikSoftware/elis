@@ -131,10 +131,6 @@ struct CanvasFeedTests {
         #expect(script.requests[3].args?.after == "30")
         #expect(feed.state.items.map(\.uuid) == ["b"])
         #expect(feed.state.notice == Self.tooOld)
-        let count = script.requests.count
-        await feed.loadAgent("abc")
-        #expect(script.requests.count == count)
-        #expect(feed.agentItems.isEmpty)
     }
 
     @Test func aPageWithTheSameUuidTwiceKeepsTheLastCopy() {
@@ -144,60 +140,6 @@ struct CanvasFeedTests {
         state.apply(page([item("t", at: 30, output: "later")]))
         #expect(state.items.map(\.uuid) == ["a", "t"])
         #expect(state.items.last?.output == "later")
-    }
-
-    @Test func aNewLeadTranscriptDropsTheAgentLanes() async {
-        let script = Script([page([item("a", at: 0)], transcript: "s1", start: 0, next: 10)])
-        let feed = await run(script)
-        script.responses = [page([item("y", at: 0)], transcript: "s1", start: 0, next: 10)]
-        await feed.loadAgent("abc")
-        #expect(feed.agentItems["abc"]?.map(\.uuid) == ["y"])
-        script.responses = [page([item("a", at: 0)], transcript: "s1", start: 0, next: 10),
-                            page([item("b", at: 0)], transcript: "s2", start: 0, next: 20, reset: true)]
-        feed.start()
-        await feed.loop?.value
-        #expect(feed.agentItems.isEmpty)
-        #expect(feed.state.items.map(\.uuid) == ["b"])
-        script.responses = [page([item("x", at: 5)], transcript: "s2", start: 0, next: 10)]
-        await feed.loadAgent("abc")
-        #expect(script.requests.last?.args?.after == nil)
-        #expect(feed.agentItems["abc"]?.map(\.uuid) == ["x"])
-    }
-
-    @Test func everyLeadPollReadsTheFollowedLanes() async {
-        let script = Script([page([item("a", at: 0)], next: 10)])
-        let feed = await run(script)
-        script.responses = [page([item("b", at: 10)], next: 20), page([item("x", at: 0)], next: 10),
-                            page([item("c", at: 20)], next: 30), page([item("y", at: 10)], next: 20)]
-        feed.lanes = ["abc"]
-        feed.start()
-        await feed.loop?.value
-        #expect(script.requests.dropFirst(2).map { $0.args?.agent } == [nil, "abc", nil, "abc", nil])
-        #expect(script.requests[5].args?.after == "10")
-        #expect(feed.agentItems["abc"]?.map(\.uuid) == ["x", "y"])
-    }
-
-    @Test func aNewLeadTranscriptStopsFollowingTheLanes() async {
-        let script = Script([page([item("a", at: 0)], transcript: "s2", next: 10, reset: true)])
-        let feed = CanvasFeed(session: UUID(), paneID: nil, remote: false, perform: { script.perform($0) }, sleep: { _ in })
-        script.feed = feed
-        feed.lanes = ["abc"]
-        feed.start()
-        await feed.loop?.value
-        #expect(feed.lanes.isEmpty)
-        #expect(script.requests.allSatisfy { $0.args?.agent == nil })
-    }
-
-    @Test func loadAgentDropsAPageThatArrivesAfterStop() async {
-        let script = Script([page([item("x", at: 0)], start: 0, next: 10)])
-        let feed = CanvasFeed(session: UUID(), paneID: nil, remote: false, perform: { request in
-            script.feed?.stop()
-            return script.perform(request)
-        }, sleep: { _ in })
-        script.feed = feed
-        await feed.loadAgent("abc")
-        #expect(script.requests.count == 1)
-        #expect(feed.agentItems.isEmpty)
     }
 
     @Test func aReadErrorKeepsTheItems() {
@@ -286,17 +228,5 @@ struct CanvasFeedTests {
         #expect(feed.loop == nil)
         await Task.yield()
         #expect(script.requests.count == 3)
-    }
-
-    @Test func loadAgentPagesTheAgentsOwnFile() async {
-        let script = Script([page([item("x2", at: 90)], transcript: "s1", start: 80, next: 100),
-                             page([item("x1", at: 0)], transcript: "s1", start: 0, next: 80)])
-        let feed = CanvasFeed(session: UUID(), paneID: nil, remote: false, perform: { script.perform($0) }, sleep: { _ in })
-        await feed.loadAgent("abc")
-        #expect(script.requests.map { $0.args?.agent } == ["abc", "abc"])
-        #expect(script.requests[0].args?.detailed == true)
-        #expect(script.requests[1].args?.before == "80")
-        #expect(feed.agentItems["abc"]?.map(\.uuid) == ["x1", "x2"])
-        #expect(feed.state.items.isEmpty)
     }
 }

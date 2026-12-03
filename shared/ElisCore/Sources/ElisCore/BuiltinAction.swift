@@ -14,7 +14,7 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
     case toggleSplit = "toggle_split", toggleHorizontalSplit = "toggle_horizontal_split"
     case toggleScratch = "toggle_scratch", toggleTerminalZoom = "toggle_terminal_zoom", toggleOverlay = "toggle_overlay"
     case toggleSearch = "toggle_search"
-    case toggleCanvas = "toggle_canvas", canvasLevelUp = "canvas_level_up", canvasLevelDown = "canvas_level_down"
+    case toggleCanvas = "toggle_canvas"
     case toggleSidebar = "toggle_sidebar", toggleFilePanel = "toggle_file_panel", selectTheme = "select_theme", toggleFullscreen = "toggle_fullscreen"
     case toggleFlaggedView = "toggle_flagged_view", toggleFlag = "toggle_flag", focusWorkspace = "focus_workspace"
     case toggleWorkspaceFilter = "toggle_workspace_filter"
@@ -75,9 +75,7 @@ public enum BuiltinAction: String, CaseIterable, Sendable {
              .clearStatus, .firstSession, .lastSession, .selectTheme, .toggleFlaggedView, .focusWorkspace,
              .toggleWorkspaceFilter, .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse,
              .previousWindow, .nextWindow, .editFlaggedSessions, .editFocusedWorkspaces, .openRemoteWindow, .detachedSessions,
-             .showAssistant,
-             // ⌃⌘↑/⌃⌘↓ are libghostty's resize_split defaults at GHOSTTY_REV
-             .canvasLevelUp, .canvasLevelDown:
+             .showAssistant:
             return nil
         }
     }

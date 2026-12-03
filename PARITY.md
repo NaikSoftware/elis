@@ -36,9 +36,9 @@ Commands for these answer `<cmd> is not supported on this platform (<reason>)` o
   (a covered Live pane takes the lead back with a key).
 - Per-session background (`session background`): Konsole takes it from the profile.
 - The agent canvas (`session view`, `session file`), not ported yet: the canvas opening when Claude Code starts and
-  closing when it ends, Overview and Detail, the composer with its `/` menu and `sending`/`queued`/`failed` prompts,
+  closing when it ends, the chat, the composer with its `/` menu and `sending`/`queued`/`failed` prompts,
   folded tool groups, prompt answer buttons, the status, badge and banner rules for canvas input, the
-  `toggle_canvas` and `canvas_level_up|down` actions, and Settings ▸ Interface ▸ Agent canvas.
+  `toggle_canvas` action, and Settings ▸ Interface ▸ Agent canvas.
 - `surface cursor`, `config reload`, `session wait`, `clipboard set`, `terminfo`,
   `session new --wait|--after|--before`, per-call status colour, shape, sound and pane.
 - Global hotkey; keymap `--repeat` is parsed and not honoured.

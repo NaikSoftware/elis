@@ -89,14 +89,19 @@ extension PaneCanvasModel {
         return read
     }
 
+    /// thumbnail is the picture at most `maxPixels` a side, nil when `ImageProbe` refuses it; callers run it off the main actor.
+    nonisolated static func thumbnail(_ data: Data, path: String, maxPixels: Int) -> CGImage? {
+        guard case .success = ImageProbe.probe(data, path: path), let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+        ] as CFDictionary)
+    }
+
     nonisolated private static func decode(_ file: ControlFileRead) -> CanvasFilePreview {
-        if let base64 = file.data, let data = Data(base64Encoded: base64), case .success = ImageProbe.probe(data, path: file.path),
-           let source = CGImageSourceCreateWithData(data as CFData, nil),
-           let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-               kCGImageSourceCreateThumbnailFromImageAlways: true,
-               kCGImageSourceCreateThumbnailWithTransform: true,
-               kCGImageSourceThumbnailMaxPixelSize: 2 * CanvasFileCard.width,
-           ] as CFDictionary) {
+        if let base64 = file.data, let data = Data(base64Encoded: base64),
+           let thumbnail = thumbnail(data, path: file.path, maxPixels: 2 * CanvasFileCard.width) {
             return .image(NSImage(cgImage: thumbnail, size: .zero), bytes: file.size)
         }
         let head = (file.text ?? "").split(separator: "\n", maxSplits: CanvasFileCard.lines, omittingEmptySubsequences: false)
@@ -256,20 +261,5 @@ struct CanvasMissingChip: View {
             }
             .padding(10)
         }
-    }
-}
-
-/// An image pasted into a prompt: no path to read, so only its size.
-struct CanvasPastedImageChip: View {
-    let bytes: Int
-
-    var body: some View {
-        let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-        Label(size, systemImage: "photo")
-            .canvasFont(11)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(Color.secondary.opacity(0.14), in: Capsule())
-            .accessibilityLabel("pasted image, \(size)")
     }
 }

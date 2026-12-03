@@ -10,7 +10,6 @@ struct PaneCanvasHost: View {
     let shown: Bool
     let visible: Bool
     let store: AppStore
-    let background: Color
     let foreground: Color
     /// Whether a click moves split focus to this pane; false in the zoom host, which must not write `splitFocused`.
     var focusesPane = true
@@ -23,7 +22,7 @@ struct PaneCanvasHost: View {
         let live = model.flatMap { CanvasRegistry.shared.existing($0.sessionID) === $0 ? $0 : nil }
         ZStack {
             if canvased, let model = live, model.paneIdentity == session.canvas?.pane {
-                PaneCanvasView(session: session, model: model, store: store, background: background, foreground: foreground,
+                PaneCanvasView(session: session, model: model, store: store, foreground: foreground,
                                onClick: paneClick)
                     .id(ObjectIdentifier(model))
                     // a background session's canvas stays built at opacity 0 but does not poll

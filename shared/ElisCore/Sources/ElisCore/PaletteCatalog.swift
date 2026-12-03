@@ -153,7 +153,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
     case previousWindow, nextWindow
     case firstSession, lastSession, showAttention
     case toggleSplit, toggleHorizontalSplit, closeSplit, swapPanes, toggleScratch, toggleOverlay, toggleTerminalZoom
-    case toggleCanvas, canvasLevelUp, canvasLevelDown
+    case toggleCanvas
     case toggleSidebar, toggleFilePanel, toggleFlag, focusWorkspace
     case find, quickTerminal, dashboard, showAssistant, toggleFullscreen
     case increaseFontSize, decreaseFontSize, resetFontSize, selectTheme
@@ -193,8 +193,6 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
             return context.hasActiveSession && context.activeSessionHasOverlay
         case .toggleCanvas:
             return context.hasActiveSession && (context.canvasAvailable || context.canvasShown)
-        case .canvasLevelUp, .canvasLevelDown:
-            return context.hasActiveSession && context.canvasShown
         case .renameWorkspace, .focusWorkspace, .addWorkspaceToFocus, .toggleWorkspaceCollapse, .editFocusedWorkspaces:
             return context.hasCurrentWorkspace
         case .editFlaggedSessions:
@@ -329,8 +327,6 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .toggleOverlay: return "Toggle Overlays"
         case .toggleTerminalZoom: return "Toggle Terminal Zoom"
         case .toggleCanvas: return "Toggle Agent Canvas"
-        case .canvasLevelUp: return "Canvas: Less Detail"
-        case .canvasLevelDown: return "Canvas: More Detail"
         case .toggleSidebar: return "Toggle Sidebar"
         case .toggleFilePanel: return "Toggle File Panel"
         case .toggleFlag: return context.activeSessionFlagged ? "Unflag Session" : "Flag Session"
@@ -402,8 +398,6 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .toggleOverlay: return .toggleOverlay
         case .toggleTerminalZoom: return .toggleTerminalZoom
         case .toggleCanvas: return .toggleCanvas
-        case .canvasLevelUp: return .canvasLevelUp
-        case .canvasLevelDown: return .canvasLevelDown
         case .toggleSidebar: return .toggleSidebar
         case .toggleFilePanel: return .toggleFilePanel
         case .toggleFlag: return .toggleFlag

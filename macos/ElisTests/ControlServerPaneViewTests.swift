@@ -36,12 +36,12 @@ final class ControlServerPaneViewTests: XCTestCase {
         return (store, session)
     }
 
-    private func view(_ server: ControlServer, _ session: Session, _ mode: CanvasViewRequest = .toggle, level: CanvasLevel? = nil,
-                      pane: StatusPane? = nil, paneID: String? = nil) -> ControlResponse {
-        server.setSessionView(session.id.uuidString, window: nil, options: SessionViewOptions(mode: mode, level: level, pane: pane, paneID: paneID))
+    private func view(_ server: ControlServer, _ session: Session, _ mode: CanvasViewRequest = .toggle, pane: StatusPane? = nil,
+                      paneID: String? = nil) -> ControlResponse {
+        server.setSessionView(session.id.uuidString, window: nil, options: SessionViewOptions(mode: mode, pane: pane, paneID: paneID))
     }
 
-    func testViewCanvasAnswersPaneTextAndLevel() throws {
+    func testViewCanvasAnswersPaneAndText() throws {
         let server = makeServer()
         let (_, session) = try session()
 
@@ -50,14 +50,12 @@ final class ControlServerPaneViewTests: XCTestCase {
         XCTAssertTrue(response.ok, response.error ?? "")
         XCTAssertEqual(response.result?.id, session.id.uuidString)
         XCTAssertEqual(response.result?.text, "canvas")
-        XCTAssertEqual(response.result?.level, "detail")
         XCTAssertEqual(response.result?.pane, "left")
         XCTAssertEqual(session.canvasPane, .left)
 
         let back = view(server, session, .terminal)
         XCTAssertEqual(back.result?.text, "terminal")
         XCTAssertEqual(back.result?.pane, "left")
-        XCTAssertNil(back.result?.level)
         XCTAssertNil(session.canvas)
     }
 
@@ -70,12 +68,6 @@ final class ControlServerPaneViewTests: XCTestCase {
         let (_, session) = try session()
         XCTAssertEqual(view(makeServer(), session, .canvas, pane: .right),
                        ControlResponse(ok: false, error: "the agent canvas shows on the agent pane: left"))
-    }
-
-    func testViewTerminalWithALevelIsRefused() throws {
-        let (_, session) = try session()
-        XCTAssertEqual(view(makeServer(), session, .terminal, level: .detail),
-                       ControlResponse(ok: false, error: "session.view terminal takes no --level"))
     }
 
     func testAnUnknownPaneIDIsRefused() throws {

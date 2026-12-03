@@ -729,10 +729,9 @@ On the Mac, a pane running Claude Code can show the conversation as an agent can
 when Claude Code starts; these switch it by hand. Search needs the terminal, so show it first.
 
 ```bash
-elisctl session view canvas --level overview --target "$ID"   # one row per turn
-elisctl session view canvas --level detail --target "$ID"     # every block
+elisctl session view canvas --target "$ID"                    # the chat
 elisctl session view terminal --target "$ID"                  # back to the terminal
-elisctl tree --json | jq --arg s "$ID" '.result.tree.workspaces[].sessions[] | select(.id == $s) | .canvas'   # {pane, level, zoom?} or null
+elisctl tree --json | jq --arg s "$ID" '.result.tree.workspaces[].sessions[] | select(.id == $s) | .canvas'   # {pane, zoom?} or null
 ```
 
 ## Notify the user in a specific session

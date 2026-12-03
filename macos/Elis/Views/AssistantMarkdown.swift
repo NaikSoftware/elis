@@ -12,7 +12,15 @@ struct AssistantMarkdown: View {
     var scale = 1.0
 
     struct Block: Identifiable, Sendable {
-        enum Kind: Equatable { case paragraph, header, code, item(String) }
+        enum Kind: Equatable, Sendable { case paragraph, header, code, item(String), table(Table) }
+
+        /// A table's cells by row, the header first; an empty cell has no runs, so a row ends at its last filled cell.
+        struct Table: Equatable, Sendable {
+            let identity: Int
+            let alignments: [PresentationIntent.TableColumn.Alignment]
+            var rows: [[AttributedString]] = []
+            var row: Int?
+        }
         let id: Int
         let kind: Kind
         /// list is the identity of the list an item belongs to; consecutive items of one list sit closer.
@@ -61,6 +69,34 @@ struct AssistantMarkdown: View {
                 Text(verbatim: marker).font(.system(size: 13 * scale)).frame(width: 18 * scale, alignment: .leading)
                 line(content)
             }
+        case .table(let table):
+            tableView(table)
+        }
+    }
+
+    private func tableView(_ table: Block.Table) -> some View {
+        Grid(alignment: .topLeading, horizontalSpacing: 14 * scale, verticalSpacing: 4 * scale) {
+            ForEach(table.rows.indices, id: \.self) { row in
+                GridRow {
+                    ForEach(table.alignments.indices, id: \.self) { column in
+                        let cell = column < table.rows[row].count ? table.rows[row][column] : AttributedString()
+                        let text = Self.text(scale == 1 ? cell : Self.scaled(cell, by: scale))
+                        line(row == 0 ? text.fontWeight(.semibold) : text)
+                            .gridColumnAlignment(Self.alignment(table.alignments[column]))
+                    }
+                }
+                if row == 0 { Divider() }
+            }
+        }
+        .padding(8)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private static func alignment(_ alignment: PresentationIntent.TableColumn.Alignment) -> HorizontalAlignment {
+        switch alignment {
+        case .center: .center
+        case .right: .trailing
+        default: .leading
         }
     }
 
@@ -149,6 +185,12 @@ struct AssistantMarkdown: View {
         var current: (intent: PresentationIntent?, content: AttributedString)?
         func flush() {
             guard let current else { return }
+            if let cell = tableCell(current.intent) {
+                var content = current.content
+                while content.characters.last?.isNewline == true { content.characters.removeLast() }
+                add(cell, content, to: &blocks)
+                return
+            }
             blocks.append(block(id: blocks.count, intent: current.intent, content: current.content))
         }
         for run in parsed.runs {
@@ -161,6 +203,41 @@ struct AssistantMarkdown: View {
         }
         flush()
         return blocks
+    }
+
+    private struct TableCell { let table: Int, columns: [PresentationIntent.TableColumn], row: Int, column: Int }
+
+    /// tableCell names the table, row and column a run sits in; nil outside a table.
+    nonisolated private static func tableCell(_ intent: PresentationIntent?) -> TableCell? {
+        var table: (Int, [PresentationIntent.TableColumn])?, row: Int?, column: Int?
+        for component in intent?.components ?? [] {
+            switch component.kind {
+            case .table(let columns): table = (component.identity, columns)
+            case .tableHeaderRow, .tableRow: row = component.identity
+            case .tableCell(let index): column = index
+            default: continue
+            }
+        }
+        guard let table, let row, let column else { return nil }
+        return TableCell(table: table.0, columns: table.1, row: row, column: column)
+    }
+
+    /// add puts a cell into the table block it belongs to, starting that block at the table's first cell.
+    nonisolated private static func add(_ cell: TableCell, _ content: AttributedString, to blocks: inout [Block]) {
+        var table = Block.Table(identity: cell.table, alignments: cell.columns.map(\.alignment))
+        if let last = blocks.last, case .table(let open) = last.kind, open.identity == cell.table {
+            table = open
+            blocks.removeLast()
+        }
+        if table.row != cell.row {
+            table.rows.append([])
+            table.row = cell.row
+        }
+        var row = table.rows.removeLast()
+        while row.count < cell.column { row.append(AttributedString()) }
+        row.append(content)
+        table.rows.append(row)
+        blocks.append(Block(id: blocks.count, kind: .table(table), list: nil, content: AttributedString()))
     }
 
     nonisolated private static func block(id: Int, intent: PresentationIntent?, content: AttributedString) -> Block {

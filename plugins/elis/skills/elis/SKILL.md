@@ -475,7 +475,7 @@ omitted when expanded).
   `--agent ID` pages one subagent's conversation (`agentId` in `meta.agents`); `--detail` adds per-turn `turn` items.
 - `session file PATH [--max-bytes N] [--json]`: read a file the session's Claude transcript mentions (a screenshot, a
   log) on the host running it: a text head, or an image in base64 with `--json`. reference.md has the scope and errors.
-- `session view [terminal|canvas|toggle] [--level overview|detail]` (Mac only): show the agent canvas, a native view of
+- `session view [terminal|canvas|toggle]` (Mac only): show the agent canvas, a native view of
   the Claude Code conversation, in place of the agent pane's terminal, or the terminal again; `toggle` is the default.
   Read it back as the session's `canvas` in `tree`. It is this Mac's view: from inside a remote pane it reaches the
   host running the pane, not the Mac you look at. reference.md has the refusals.
