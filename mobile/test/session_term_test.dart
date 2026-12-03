@@ -2965,6 +2965,87 @@ void main() {
     expect([for (final c in _claims(h)) c['pane']], ['left', 'right']);
     await h.stop();
   });
+
+  testWidgets('closingSessionFromMenuLeavesWithoutErrors', (t) async {
+    final h = Harness(t, treeOf());
+    await h.start();
+    await h.opened();
+    await _lead(h);
+    h.r.held['session.close'] = [];
+    final seenBefore = h.r.calls.where((c) => c == 'session.seen').length;
+    await t.tap(find.byKey(const Key('sessionMenu')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('closeSession')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('closeSession')));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FilledButton, 'Close'));
+    await t.pump();
+    expect(h.r.closes, contains(2)); // watch closed before the host kills the session
+    h.r.tree = {'workspaces': []};
+    h.r.errors['session.grid'] = "no session matches 's1'";
+    h.r.errors['session.text'] = "no session matches 's1'";
+    h.r.send(h.r.held.remove('session.close')!.single);
+    await t.pumpAndSettle(const Duration(milliseconds: 500));
+    expect(find.byType(SessionScreen), findsNothing);
+    expect(find.byKey(const Key('notice')), findsNothing);
+    expect(h.r.lastWatch, 2);
+    expect(h.r.grids, isEmpty);
+    expect(h.r.calls.where((c) => c == 'session.seen').length, seenBefore);
+    await h.stop();
+  });
+
+  testWidgets('failedCloseSessionReportsErrorAndReopens', (t) async {
+    final h = Harness(t, treeOf());
+    await h.start();
+    await h.opened();
+    h.r.errors['session.close'] = 'could not close';
+    await t.tap(find.byKey(const Key('sessionMenu')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('closeSession')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('closeSession')));
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(FilledButton, 'Close'));
+    await t.pumpAndSettle();
+    expect(find.byType(SessionScreen), findsOneWidget);
+    expect(find.text('could not close'), findsOneWidget);
+    expect(h.r.lastWatch, greaterThan(2));
+    await h.stop();
+  });
+
+  testWidgets('sessionEndedOnComputerLeavesQuietly', (t) async {
+    final h = Harness(t, treeOf());
+    await h.start();
+    await h.opened();
+    await _lead(h);
+    h.r.tree = {'workspaces': []};
+    h.r.errors['session.grid'] = "no session matches 's1'";
+    h.r.send([
+      ...json(LinkKind.close, _claimCh, {'reason': 'session ended'}),
+      ...json(LinkKind.close, 2, {'reason': 'session ended'}),
+    ]);
+    await t.pumpAndSettle(const Duration(milliseconds: 500));
+    expect(find.byType(SessionScreen), findsNothing);
+    expect(find.byKey(const Key('notice')), findsNothing);
+    expect(h.r.lastWatch, 2);
+    expect(h.r.grids, isEmpty);
+    await h.stop();
+  });
+
+  testWidgets('sessionEndedOnRestartReopensOnce', (t) async {
+    final h = Harness(t, treeOf());
+    await h.start();
+    await h.opened();
+    h.r.send(json(LinkKind.close, 2, {'reason': 'session ended'}));
+    await t.pump();
+    await t.pump();
+    expect(h.r.lastWatch, 4);
+    expect(find.byKey(const Key('notice')), findsNothing);
+    await h.opened();
+    expect(find.byType(TerminalView), findsOneWidget);
+    await h.stop();
+  });
 }
 
 /// Taps the session menu's composer item, which reads [label], and lets the sheet close.

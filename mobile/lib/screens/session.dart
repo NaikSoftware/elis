@@ -125,6 +125,8 @@ class _SessionScreenState extends State<SessionScreen> {
   Mux? _pagesMux;
   var _pagesRetry = true;
   bool _pageShown = false; // a sheet on screen; when one appears, typing leaves the terminal behind it
+  bool _closing = false; // session.close is in flight, or the screen is leaving because the session closed
+  bool _left = false;
 
   ElisModel get m => widget.model;
   Session? get s => m.session(widget.sessionId);
@@ -205,7 +207,7 @@ class _SessionScreenState extends State<SessionScreen> {
 
   void _syncFeed() {
     if (!mounted) return;
-    if (_inChat && _foreground && (s == null || chatAvailable(s!, pane))) return _chatFeed.start();
+    if (!_closing && _inChat && _foreground && (s == null || chatAvailable(s!, pane))) return _chatFeed.start();
     _feed?.stop();
   }
 
@@ -288,17 +290,59 @@ class _SessionScreenState extends State<SessionScreen> {
   // a visit as on the computer: an auto-reset status (an agent's Done) clears on the way in and on the way out
   void _visit() => unawaited(m.act('session.seen', target: widget.sessionId));
 
-  @override
-  void dispose() {
-    poll?.cancel();
+  void _stopChannels() {
     _leadResize?.cancel();
+    _leadResize = null;
     _fitRetry?.cancel();
+    _fitRetry = null;
     _startTimer?.cancel();
+    _startTimer = null;
     term?.removeListener(_onTerm);
     term?.close();
+    term = null;
+    _claimed = null;
+    _live = null;
     for (final t in _closedRecently.values) {
       t.cancel();
     }
+    _closedRecently.clear();
+    _feed?.stop();
+    _pages?.dispose();
+    _pages = null;
+    _pagesMux = null;
+  }
+
+  void _leave() {
+    if (_left) return;
+    _left = true;
+    _closing = true;
+    _stopChannels();
+    if (mounted) Navigator.of(context).maybePop();
+  }
+
+  Future<String?> _closeSession() async {
+    _closing = true;
+    _stopChannels();
+    final err = await m.act('session.close', target: widget.sessionId);
+    if (err != null) {
+      _closing = false;
+      if (mounted) {
+        _syncTerm();
+        _syncFit();
+        _syncFeed();
+        unawaited(_load());
+        setState(() {});
+      }
+      return err;
+    }
+    _leave();
+    return null;
+  }
+
+  @override
+  void dispose() {
+    poll?.cancel();
+    _stopChannels();
     m.removeListener(_onModel);
     unawaited(_events?.cancel());
     _ledger?.dispose();
@@ -306,9 +350,12 @@ class _SessionScreenState extends State<SessionScreen> {
     _gate.dispose();
     _grids.dispose();
     _lifecycle.dispose();
-    _pages?.dispose();
-    _release(pane);
-    _visit();
+    if (_closing || s == null) {
+      m.fitted.removeWhere((k, _) => k.startsWith('${widget.sessionId}/'));
+    } else {
+      _release(pane);
+      _visit();
+    }
     input.dispose();
     inputFocus.dispose();
     _keyboard.dispose();
@@ -320,9 +367,10 @@ class _SessionScreenState extends State<SessionScreen> {
   void _onModel() {
     if (!mounted) return;
     if (m.loaded && s == null) {
-      Navigator.of(context).maybePop(); // closed on the computer
+      _leave(); // closed on the computer
       return;
     }
+    if (_closing) return;
     _pickStart();
     if (pane == 'right' && s?.hasSplit != true) pane = 'left';
     if (s case final s?) {
@@ -343,7 +391,8 @@ class _SessionScreenState extends State<SessionScreen> {
   void _syncTerm() {
     _syncPages(); // first, so the watch keeps its channel id after the present channel's
     _refused.removeWhere((p) => s?.livePanes.contains(p) != true); // a restarted session gets another try
-    final want = _foreground &&
+    final want = !_closing &&
+        _foreground &&
         !m.background &&
         m.state == LinkState.connected &&
         m.mux != null &&
@@ -361,7 +410,7 @@ class _SessionScreenState extends State<SessionScreen> {
   }
 
   void _syncPages() {
-    final mux = widget.pages && m.state == LinkState.connected ? m.mux : null;
+    final mux = !_closing && widget.pages && m.state == LinkState.connected ? m.mux : null;
     // a relay CLOSE (Elis restarted, the ssh dropped) or a refused OPEN: open once more, and again after each terminal OPENED
     final reopen = mux != null && _pages?.ended != null && _pages!.supported && _pagesRetry;
     if (mux == _pagesMux && !reopen) return;
@@ -373,6 +422,7 @@ class _SessionScreenState extends State<SessionScreen> {
   }
 
   void _onPages() {
+    if (_closing) return;
     if (_pages?.ended != null) scheduleMicrotask(() => mounted ? _syncPages() : null); // not inside its own notify
     final shown = _pages?.page?.hidden == false;
     if (shown && !_pageShown) {
@@ -391,7 +441,7 @@ class _SessionScreenState extends State<SessionScreen> {
 
   void _onTerm() {
     final t = term;
-    if (!mounted || t == null) return;
+    if (!mounted || _closing || t == null) return;
     _unread = 2;
     _grids.value++;
     if (t.opened) _openedPanes.add(t.pane);
@@ -401,14 +451,22 @@ class _SessionScreenState extends State<SessionScreen> {
       term = null;
       _live = null; // the next stream picks the view again
       _claimed = null;
-      _typeAll(t.takeUnsent(), t.pane); // input queued for a lead that will not come: never lost silently
+      if (reason != 'session ended') _typeAll(t.takeUnsent(), t.pane); // input queued for a lead that will not come: never lost silently
       if (reason == 'Disconnected' || reason == revokedMessage) {
         // the disconnected state shows; the next mux reopens
       } else if (!t.opened) {
         _refused.add(t.pane); // the relay's refusal is already readable: said once
         report(context, reason);
+      } else if (reason == 'session ended') {
+        // refresh first: if the session closed before the tree updated, leave quietly instead of reopening a dead id
+        final repeat = _closedRecently[t.pane] != null;
+        _closedRecently[t.pane] ??= Timer(const Duration(seconds: 10), () => _closedRecently.remove(t.pane));
+        if (repeat) _refused.add(t.pane);
+        unawaited(_afterSessionEnded(t.pane, repeat: repeat));
+        setState(() {});
+        return;
       } else if (_closedRecently[t.pane] == null) {
-        // closed mid-stream (`stalled`, `pane moved`, `session ended`): open once more, quietly
+        // closed mid-stream (`stalled`, `pane moved`): open once more, quietly
         _closedRecently[t.pane] = Timer(const Duration(seconds: 10), () => _closedRecently.remove(t.pane));
         _syncTerm();
       } else {
@@ -427,15 +485,19 @@ class _SessionScreenState extends State<SessionScreen> {
       }
       if (t.leadLost case final r? when _claimed == t) {
         _claimed = null;
-        if (r != 'Disconnected' && r != revokedMessage && r.isNotEmpty) {
-          autoFit.wanted = false; // the Mac took control: refitting would resize its terminal under its user
-          _macTookBack = true;
-          _stale = true;
-          report(context, '${r[0].toUpperCase()}${r.substring(1)}${r.endsWith('.') ? '' : '.'}');
+        if (r == 'session ended') {
+          unawaited(m.refresh());
         } else {
-          _coveredTries = 3;
+          if (r != 'Disconnected' && r != revokedMessage && r.isNotEmpty) {
+            autoFit.wanted = false; // the Mac took control: refitting would resize its terminal under its user
+            _macTookBack = true;
+            _stale = true;
+            report(context, '${r[0].toUpperCase()}${r.substring(1)}${r.endsWith('.') ? '' : '.'}');
+          } else {
+            _coveredTries = 3;
+          }
+          unawaited(_syncFit());
         }
-        unawaited(_syncFit());
       }
       if (t.inputLost case final lost?) report(context, lost);
       if (_leadResize?.isActive != true) _resizeLead(); // the screen changed while the claim waited for its LEAD
@@ -444,6 +506,17 @@ class _SessionScreenState extends State<SessionScreen> {
       }
     }
     setState(() {});
+  }
+
+  Future<void> _afterSessionEnded(String p, {required bool repeat}) async {
+    await m.refresh();
+    if (!mounted || _closing || s == null) return;
+    if (repeat && p == pane && s!.livePanes.contains(p)) {
+      report(context, 'The live terminal closed (session ended). Showing the text view.');
+    }
+    _syncTerm();
+    unawaited(_load());
+    unawaited(_syncFit());
   }
 
   // asked for, the lead is pending (the relay can wait 10 s for zmx) or held; input goes to it only once [leading]
@@ -500,7 +573,7 @@ class _SessionScreenState extends State<SessionScreen> {
   }
 
   Future<void> _takeOver(TermSession t) async {
-    bool mine() => mounted && _lead && _claimed == t; // a pause or pane switch meanwhile closed [t]: nothing to say
+    bool mine() => mounted && !_closing && _lead && _claimed == t; // a pause or pane switch meanwhile closed [t]: nothing to say
     await _replay; // a lead taken before the Mac typed the replay would have zmx drop it
     if (!mine()) return;
     final (int, int) g;
@@ -527,7 +600,7 @@ class _SessionScreenState extends State<SessionScreen> {
       await before;
       for (final text in unsent) {
         final e = await m.act('session.type', target: widget.sessionId, args: {'text': text, 'pane': pane});
-        if (e != null) return mounted ? report(context, e) : null;
+        if (e != null) return mounted && !_closing ? report(context, e) : null;
       }
     }();
   }
@@ -589,7 +662,7 @@ class _SessionScreenState extends State<SessionScreen> {
   /// sends the whole history; two, as the computer's screen can lag the stream's bytes.
   Future<void> _load({bool tick = false}) async {
     // a delayed read (after a fit, a key) can fire after the screen closed
-    if (!mounted || polling || m.state != LinkState.connected || m.background || ModalRoute.of(context)?.isCurrent != true) return;
+    if (!mounted || _closing || polling || m.state != LinkState.connected || m.background || ModalRoute.of(context)?.isCurrent != true) return;
     if (_inChat ? term != null : _termShown || (tick && term?.opened == true && _unread == 0)) {
       if (s != null && s!.unseen > 0) unawaited(m.act('session.seen', target: widget.sessionId));
       return;
@@ -617,7 +690,7 @@ class _SessionScreenState extends State<SessionScreen> {
       }
       if (s != null && s!.unseen > 0) unawaited(m.act('session.seen', target: widget.sessionId));
     } on ElisError catch (e) {
-      if (mounted) setState(() => error = e.message);
+      if (mounted && !_closing) setState(() => error = e.message);
     } on TimeoutException {
       // keep the last screen
     } finally {
@@ -672,7 +745,7 @@ class _SessionScreenState extends State<SessionScreen> {
 
   /// True when a call was made and succeeded.
   Future<bool> _fitOnce() async {
-    if (!mounted || _inChat) return false; // Chat never resizes Claude
+    if (!mounted || _closing || _inChat) return false; // Chat never resizes Claude
     final visible = _foreground && !m.background && m.state == LinkState.connected;
     final fit = m.fitted[_fitKey];
     // a fit at another grid than the screen's now (a rotation) is made again
@@ -697,6 +770,7 @@ class _SessionScreenState extends State<SessionScreen> {
       }
       ok = true;
     } on ElisError catch (e) {
+      if (_closing) return false;
       final first = _resetTries == null;
       if (quiet) {
         autoFit.wanted = false;
@@ -710,9 +784,11 @@ class _SessionScreenState extends State<SessionScreen> {
         if (mounted && (on || first)) report(context, e.message);
       }
     } on TimeoutException {
+      if (_closing) return false;
       autoFit.wanted = false;
       if (mounted) report(context, 'The computer did not answer.');
     }
+    if (_closing) return false;
     // the screen closed or moved to the other pane during the call: that fit has no viewer any more
     if (!mounted || key != _fitKey) _release(key.split('/').last);
     if (!mounted) return false;
@@ -838,7 +914,7 @@ class _SessionScreenState extends State<SessionScreen> {
             tooltip: 'Session actions',
             icon: const Icon(Icons.more_vert),
             onPressed: () => showSessionActions(context, m, s,
-                onClosed: () => Navigator.of(context).maybePop(),
+                onClose: _closeSession,
                 onComposer: () => setState(() {}),
                 autoMode: ModePicks.of(s.id) == null,
                 onAutoMode: () {

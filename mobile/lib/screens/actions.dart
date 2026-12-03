@@ -91,7 +91,7 @@ Future<String?> pickTint(BuildContext context, String title) => showModalBottomS
       ),
     );
 
-Future<void> showSessionActions(BuildContext context, ElisModel m, Session s, {VoidCallback? onClosed, VoidCallback? onComposer, bool? autoMode, VoidCallback? onAutoMode}) {
+Future<void> showSessionActions(BuildContext context, ElisModel m, Session s, {Future<String?> Function()? onClose, VoidCallback? onComposer, bool? autoMode, VoidCallback? onAutoMode}) {
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
@@ -165,9 +165,8 @@ Future<void> showSessionActions(BuildContext context, ElisModel m, Session s, {V
             _item(Icons.close, 'Close session', key: const Key('closeSession'), color: C.danger, () async {
               Navigator.pop(sheet);
               if (!await confirm(context, 'Close "${s.name}"?', 'Its terminal and the program running in it end on the computer.', 'Close')) return;
-              final err = await m.act('session.close', target: s.id);
+              final err = await (onClose?.call() ?? m.act('session.close', target: s.id));
               if (context.mounted) report(context, err);
-              if (err == null) onClosed?.call();
             }),
             const SizedBox(height: 8),
           ]),
