@@ -426,7 +426,7 @@ struct ClaudeTranscriptTests {
     @Test func builtinCatalogPinsPanelSetAndUniqueNames() {
         let names = ClaudeCommandCatalog.builtins.map(\.name)
         #expect(names == names.sorted() && Set(names).count == names.count)
-        #expect(ClaudeCommandCatalog.builtins.filter { $0.panel == true }.map(\.name) == ["config", "model", "resume", "rewind", "tasks", "usage"])
+        #expect(ClaudeCommandCatalog.builtins.filter { $0.panel == true }.map(\.name) == ["config", "model", "resume", "rewind", "tasks", "usage", "workflows"])
         #expect(ClaudeCommandCatalog.builtins.allSatisfy { $0.source == "builtin" && !$0.description.isEmpty })
     }
 
