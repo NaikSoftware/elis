@@ -55,8 +55,6 @@ QString unsupportedReason(const QString &cmd)
 #endif
         {"session.overlay.job.run", "remote overlay jobs need a remote viewer, which Elis does not have"},
         {"session.overlay.page.serve", "page overlays need Qt WebEngine, which Elis does not have"},
-        {"session.file", "the agent canvas is not ported yet"},
-        {"session.view", "the agent canvas is not ported yet"},
         {"quick", "Elis has no quick terminal"},
         {"session.scratch", "Elis has no scratch terminal"},
         {"session.background", "Konsole takes a pane's background from its profile, not per session"},

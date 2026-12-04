@@ -20,6 +20,8 @@ extension NSImage {
 struct AssistantView: View {
     let model: AssistantModel
     let store: AppStore
+    /// The window backing behind the chat: the terminal background, as the title bar shows it.
+    let background: Color
     let dark: Bool
     @State private var composer = AssistantComposerState()
     @State private var columnWidth: CGFloat = 680
@@ -37,6 +39,7 @@ struct AssistantView: View {
                 .padding(EdgeInsets(top: 12, leading: 32, bottom: 18, trailing: 32))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(background)
         .contentShape(Rectangle())
         .environment(\.colorScheme, dark ? .dark : .light)
     }
@@ -349,7 +352,7 @@ private struct AssistantComposerBox: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            AssistantComposer(driver: .assistant(model: model, store: store), store: store, state: state)
+            AssistantComposer(model: model, store: store, state: state)
                 .frame(height: CGFloat(state.lines) * AssistantComposerTextView.lineHeight)
             HStack(spacing: 4) {
                 providerButton
@@ -376,7 +379,7 @@ private struct AssistantComposerBox: View {
             }
         }
         .background(AssistantDropZone(state: state, ring: state.focused && !state.dropping).padding(-AssistantDropZone.ringRoom))
-        .overlay(alignment: .topLeading) { AssistantCompletionPanel(state: state, dark: dark, inset: 12) }
+        .overlay(alignment: .topLeading) { completionPanel }
         .onAppear(perform: detectProviders)
     }
 
@@ -506,27 +509,18 @@ private struct AssistantComposerBox: View {
         .accessibilityLabel("Send")
         .accessibilityIdentifier("assistant-send")
     }
-}
 
-/// The completion pop-up above a composer: the assistant's `@` tags and the canvas's `/` commands.
-struct AssistantCompletionPanel: View {
-    let state: AssistantComposerState
-    let dark: Bool
-    /// The text view's leading edge in the view the panel overlays.
-    let inset: CGFloat
+    // MARK: - Completion
 
-    var body: some View {
+    @ViewBuilder private var completionPanel: some View {
         if !state.completion.isEmpty {
             GeometryReader { box in
-                // 64 pt of row chrome plus about 100 pt left for the description in a narrow composer
-                let tagWidth = max(0, min(Self.tagWidth(state.completion), box.size.width - 164))
-                let width = min(max(300, tagWidth + 180), box.size.width)
-                let x = min(max(0, inset + state.completionX), max(0, box.size.width - width))
+                let x = min(max(0, 12 + state.completionX), max(0, box.size.width - 300))
                 ScrollViewReader { scroller in
                     ScrollView {
                         VStack(spacing: 0) {
                             ForEach(Array(state.completion.enumerated()), id: \.element.id) { index, row in
-                                completionRow(row, tagWidth: tagWidth, highlighted: index == state.highlighted)
+                                completionRow(row, highlighted: index == state.highlighted)
                                     .id(row.id)
                                     .onTapGesture { state.textView?.acceptCompletion(index) }
                             }
@@ -534,7 +528,7 @@ struct AssistantCompletionPanel: View {
                         .padding(4)
                     }
                     .scrollIndicators(.automatic)
-                    .frame(width: width, height: min(CGFloat(state.completion.count), 8) * 28 + 8)
+                    .frame(width: 300, height: min(CGFloat(state.completion.count), 8) * 28 + 8)
                     .onChange(of: state.highlighted) { _, index in
                         if state.completion.indices.contains(index) { scroller.scrollTo(state.completion[index].id) }
                     }
@@ -549,23 +543,12 @@ struct AssistantCompletionPanel: View {
         }
     }
 
-    /// The tag column fits the widest tag, so a long command name is never cut while the panel has room.
-    static func tagWidth(_ rows: [AssistantCompletionRow]) -> CGFloat {
-        let font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        let widest = rows.map { ($0.tag as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-        return max(rows.contains { $0.tag.hasPrefix("/") } ? 120 : 96, ceil(widest))
-    }
-
-    private func completionRow(_ row: AssistantCompletionRow, tagWidth: CGFloat, highlighted: Bool) -> some View {
+    private func completionRow(_ row: AssistantCompletionRow, highlighted: Bool) -> some View {
         HStack(spacing: 10) {
             completionIcon(row.icon).frame(width: 16, height: 16)
-            Text(verbatim: row.tag).font(.system(size: 13, weight: .medium)).lineLimit(1)
-                .frame(width: tagWidth, alignment: .leading)
+            Text(verbatim: row.tag).font(.system(size: 13, weight: .medium)).lineLimit(1).frame(width: 96, alignment: .leading)
             Text(verbatim: row.name).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if row.icon == .command(panel: true) {
-                Text(verbatim: "opens in panel").font(.system(size: 11)).foregroundStyle(.tertiary).fixedSize()
-            }
         }
         .padding(.horizontal, 10)
         .frame(height: 28)
@@ -585,8 +568,6 @@ struct AssistantCompletionPanel: View {
             if let image = (agent ?? .terminal).image(pointSize: 15) {
                 Image(nsImage: image).resizable().scaledToFit().opacity(dark ? 0.75 : 0.62)
             }
-        case .command:
-            Image(systemName: "slash.circle").font(.system(size: 13)).foregroundStyle(.secondary)
         }
     }
 }

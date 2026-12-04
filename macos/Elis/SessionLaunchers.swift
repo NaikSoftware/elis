@@ -6,10 +6,6 @@ import ElisCore
 protocol SessionTyping: AnyObject {
     func typeLine(_ line: String, into sessionID: UUID, store: AppStore) async -> Bool
     func typeAgentRename(_ input: AgentRenameInput, into sessionID: UUID, store: AppStore)
-    /// One prompt write into `pane`: a text run, a single key, or a bracketed paste. False when it did not go out.
-    func write(_ write: PromptWrite, into sessionID: UUID, pane: StatusPane, store: AppStore) async -> Bool
-    /// Why `pane` takes no input from this Mac now; nil when it does.
-    func inputRefusal(for sessionID: UUID, pane: StatusPane, store: AppStore) -> String?
 }
 
 /// The launchers the workspace row's "+" menu and the phone's New session offer: Terminal plus the agents found on the
@@ -115,10 +111,7 @@ final class SessionAgentMonitor {
             for session in store.workspaces.flatMap(\.sessions) where session.remoteHost == nil {
                 let panes: [(StatusPane, (any TerminalSurface)?)] = [(.left, session.surface), (.right, session.splitSurface)]
                 let samples = panes.compactMap { pane, surface in (surface as? GhosttySurfaceView).map { sample(pane, $0) } }
-                let canvas = session.canvas
                 store.applyAgentSamples(samples, focused: session.focusedPane == .right ? .right : .left, forSession: session.id)
-                // an agent start or end moves the keyboard with the view, as the menu toggle does
-                if session.canvas != canvas { CanvasRegistry.shared.viewChanged(session) }
             }
         }
     }

@@ -78,8 +78,7 @@ final class PaneObserver {
                 }
             }
             if !samples.isEmpty {
-                store.applyAgentSamples(samples, focused: session.focusedPane == .right ? .right : .left, forSession: session.id,
-                                        opensCanvas: false)
+                store.applyAgentSamples(samples, focused: session.focusedPane == .right ? .right : .left, forSession: session.id)
             }
             if !gone.isEmpty { missing.append((session, gone)) }
         }

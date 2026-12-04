@@ -96,14 +96,14 @@ struct AppStoreAgentTests {
 
         #expect(session.agentSessionID == "a1")
         #expect(session.transcriptSource(token: nil, pane: nil, claudeDirectory: "/c", antigravityDirectory: "/g")
-            == .success(ControlTranscriptSource(claudeSessionID: "a1", pane: .right, claudeDirectory: "/g", agent: .antigravity, cwd: "/repo")))
+            == .success(ControlTranscriptSource(claudeSessionID: "a1", pane: .right, claudeDirectory: "/g", agent: .antigravity)))
 
         store.applyAgentSamples([AgentPaneSample(pane: .right, agent: .antigravity, claudeSessionJSON: nil)],
                                 focused: .right, forSession: session.id)
         #expect(session.agentSessionID == nil)
         // agy before its first prompt: read as a conversation not written yet
         #expect(session.transcriptSource(token: nil, pane: nil, claudeDirectory: "/c", antigravityDirectory: "/g")
-            == .success(ControlTranscriptSource(claudeSessionID: "", pane: .right, claudeDirectory: "/g", agent: .antigravity, cwd: "/repo")))
+            == .success(ControlTranscriptSource(claudeSessionID: "", pane: .right, claudeDirectory: "/g", agent: .antigravity)))
     }
 
     @Test func antigravityConversationIsThePresenceLockTheProcessHolds() throws {
@@ -183,19 +183,8 @@ struct AppStoreAgentTests {
 
         #expect(session.transcriptSource(token: nil, pane: .right, claudeDirectory: "/c") == .failure(ControlTranscriptRefusal(message: "no adapter")))
         #expect(session.transcriptSource(token: nil, pane: nil, claudeDirectory: "/c")
-            == .success(ControlTranscriptSource(claudeSessionID: "c1", pane: .left, claudeDirectory: "/c", cwd: "/repo")))
+            == .success(ControlTranscriptSource(claudeSessionID: "c1", pane: .left, claudeDirectory: "/c")))
         #expect(session.transcriptSource(token: "nope", pane: nil, claudeDirectory: "/c")
             == .failure(ControlTranscriptRefusal(message: "unknown pane id: nope")))
-    }
-
-    @Test func transcriptSourceCarriesTheAgentCwd() throws {
-        let (store, session) = try session()
-        session.agentSessionID = "c1"
-        store.setRunningAgent(.claude, pane: .left, forSession: session.id)
-        #expect(try session.transcriptSource(token: nil, pane: nil, claudeDirectory: "/c").get().cwd == session.effectiveCwd)
-
-        session.paneAgentCwd[.left] = "/w/tree"
-
-        #expect(try session.transcriptSource(token: nil, pane: nil, claudeDirectory: "/c").get().cwd == "/w/tree")
     }
 }

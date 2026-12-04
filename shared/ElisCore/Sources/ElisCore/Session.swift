@@ -56,13 +56,6 @@ public final class Session: Identifiable {
     public var runningAgent: SessionLauncher?
     /// The pane `runningAgent` runs in; nil with no agent.
     @ObservationIgnored public var agentPane: StatusPane?
-    /// The agent canvas shown in place of one pane's terminal; nil shows the terminals. See `Session+View.swift`.
-    public var canvas: SessionCanvas?
-    /// Panes whose next agent sample can be a start. A launch restore or a link coming up empties it, so a pane's first
-    /// sample there is a baseline; a row created later starts full. Never saved.
-    @ObservationIgnored var agentObservedPanes: Set<StatusPane> = [.left, .right]
-    /// The agent each sampled pane runs, `left`/`right` only, which a viewer's canvas reads; never persisted.
-    @ObservationIgnored var paneAgents: [StatusPane: SessionLauncher] = [:]
     /// The line resuming the last Claude Code conversation seen in the agent's pane. Kept after claude exits so a
     /// later close still records it; never persisted.
     @ObservationIgnored public var resumeLine: String?
@@ -926,6 +919,38 @@ public final class Session: Identifiable {
         guard let token, !token.isEmpty else { return .pane(pane) }
         guard let resolved = paneRole(forToken: token) ?? pane else { return .unknownToken(token) }
         return .pane(resolved)
+    }
+
+    /// The surface on top and owning keyboard focus: an active PROGRAM overlay (full OR floating), else the
+    /// scratch, else the focused pane's own overlay, else the active pane. The overlay renders above the
+    /// scratch, and a full overlay or the scratch covers the panes (INCLUDING their pane overlays), so
+    /// session-focus helpers route through this to keep first responder off a covered surface — except
+    /// `TerminalSurfaceHost.focusIfNeeded`, which targets its own deck slot, already gated by `isActive`. nil while a
+    /// pane overlay's slot is open but its surface has not realized yet; the bounded focus retries re-resolve
+    /// a beat later.
+    ///
+    /// A HUD in the slot is SKIPPED, which is what keeps it passive: roughly eight app focus-routing sites
+    /// read this (sidebar click, session selection, overlay-close refocus), and handing any of them the HUD
+    /// helper would take first responder off the session the message is about — the deck's exemptions one
+    /// layer down.
+    public var topmostSurface: (any TerminalSurface)? {
+        if htmlOverlayVisible { return nil }
+        if programOverlayVisible { return overlaySurface }
+        if scratchActive { return scratchSurface }
+        if let pane = focusedOverlayPane { return paneOverlaySurface(pane) }
+        return activeSurface
+    }
+
+    /// Where pane-focus moves first responder when asked for `wantSplit`: under a session-wide cover the
+    /// requested pane is hidden, so stay on `topmostSurface`; else the pane's OWN overlay when one covers it,
+    /// so `session.focus right` cannot make a covered pane first responder; else the pane itself. Returns nil
+    /// for a covering pane overlay whose surface has not realized yet, leaving the retry to re-resolve.
+    /// A HUD is no cover, so the requested pane stays reachable while one is up.
+    public func focusTarget(wantSplit: Bool) -> (any TerminalSurface)? {
+        if coverOverlayVisible || scratchActive { return topmostSurface }
+        let pane: OverlayPane = wantSplit ? .right : .left
+        if paneOverlayVisible(pane) { return paneOverlaySurface(pane) }
+        return wantSplit ? splitSurface : surface
     }
 
     /// The pane-or-scratch surface actually ON SCREEN: the scratch when it covers the panes with no program

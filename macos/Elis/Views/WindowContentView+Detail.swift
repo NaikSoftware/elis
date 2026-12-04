@@ -68,17 +68,16 @@ extension WindowContentView {
             }
             ForEach(sessions, id: \.id) { session in
                 let isActive = session.id == store.selectedSessionID
-                // the chat over the deck is clear, so the deck hides under it and the window backing shows through
-                let shown = isActive && !store.assistantShown
                 sessionDetail(session, isActive: isActive)
-                    .opacity(shown ? 1 : 0)
-                    .allowsHitTesting(shown)
+                    .opacity(isActive ? 1 : 0)
+                    .allowsHitTesting(isActive)
             }
         }
         // over the deck, never inside a session's detail: the terminals stay mounted and take no keys or clicks
         .overlay {
             if store.assistantShown {
-                AssistantView(model: actions.assistant, store: store, dark: GhosttyApp.shared.terminalThemeIsDark)
+                AssistantView(model: actions.assistant, store: store, background: terminalColor,
+                              dark: GhosttyApp.shared.terminalThemeIsDark)
             }
         }
     }
@@ -190,11 +189,6 @@ extension WindowContentView {
             guard deckInteractive, isActive, !quickTerminal.holdsKey else { return }
             HtmlOverlayRegistry.shared.refocus(session)
         }
-        // a pane overlay or the scratch closing over the canvas hands the keyboard to the canvas
-        .onChange(of: session.canvasOwnsKeys) { _, _ in
-            guard deckInteractive, isActive, !quickTerminal.holdsKey else { return }
-            HtmlOverlayRegistry.shared.refocus(session)
-        }
         // the scratch needs the same retry on SHOW too: its surface is kept alive across hides, so a re-show
         // remounts it and `autoFocus`'s one-shot latch won't re-fire.
         .onChange(of: session.scratchActive) { _, _ in
@@ -256,7 +250,6 @@ extension WindowContentView {
         // a pane hidden under its OWN overlay is not on screen: it registers no drag types and sets no mouse
         // cursor (the `deckVisible` note in libghostty.md, issue #225 class), and never takes first responder.
         let covered = session.paneOverlayVisible(pane)
-        let canvased = session.paneCanvasVisible(pane)
         let slot: ReferenceWritableKeyPath<Session, (any TerminalSurface)?> =
             pane == .left ? \.surface : \.splitSurface
         // the primary carries `primarySurfaceHostRevision`, which a swap bumps and lazy creation deliberately
@@ -270,21 +263,18 @@ extension WindowContentView {
                 if session.content == .terminal, deckHostsSurface(session: session, surface: pane.paneZoomSurface) {
                     TerminalView(session: session, surfaceKeyPath: slot,
                                  makeSurface: pane == .left ? makeSurface : makeSplitSurface,
-                                 isActive: gates.focusable && focused && !gates.overlaid && !covered && !session.canvasTakesKeys(pane),
-                                 deckVisible: gates.visible && !covered && !canvased,
-                                 onScreen: gates.onScreen && !covered && !canvased)
+                                 isActive: gates.focusable && focused && !gates.overlaid && !covered,
+                                 deckVisible: gates.visible && !covered,
+                                 onScreen: gates.onScreen && !covered)
                         .overlay { paneDim(!focused, session: session,
                                            color: washColor(hex: session.washColorHex(for: pane == .left ? .left : .right))) }
-                        .modifier(PaneOverlayCover(covered: covered || canvased))
+                        .modifier(PaneOverlayCover(covered: covered))
                         .id(pane == .left ? hostPrefix
                             : "\(hostPrefix)-\(PaneHostIdentity.token(for: pane.paneZoomSurface, in: session))")
                 } else {
                     Color.clear
                         .id("\(session.id.uuidString)-\(pane == .left ? "primary" : "split")-placeholder")
                 }
-                PaneCanvasHost(session: session, pane: pane,
-                               hosted: deckHostsSurface(session: session, surface: pane.paneZoomSurface),
-                               shown: canvased && !covered, visible: gates.visible, store: store, foreground: chromeText)
                 PaneLeadCover(session: session, pane: pane == .left ? .left : .right, background: terminalColor,
                               foreground: chromeText, hidden: covered, phoneLeads: store.phoneLeads)
                 paneOverlayPanel(session: session, pane: pane, focused: focused, gates: gates)
@@ -681,7 +671,7 @@ private extension HudPaneFrame {
 /// translucency the pane below would show through it, and a hit-testable pane under it would steal the
 /// overlay's first responder. Scoped to the covered pane alone — the sibling stays visible and interactive.
 /// Applied INSIDE the arranged subview like `paneDim`, never on a wrapper.
-struct PaneOverlayCover: ViewModifier {
+private struct PaneOverlayCover: ViewModifier {
     let covered: Bool
 
     func body(content: Content) -> some View {

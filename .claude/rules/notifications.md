@@ -30,9 +30,6 @@ paths:
 - Suppress only when `TerminalNotification.shouldDeliver` sees both an active app and the firing surface
   as the key window's first responder. Do not use `AppActions.focusedSurface()`: its active-session
   fallback mistakes sidebar focus for viewing the pane.
-  The agent canvas stands in for its pane's terminal: its composer or key sink as first responder
-  (`CanvasRegistry.keysFocused`) counts as that pane focused, and its keys, sends and answers run the pane's
-  keystroke clears through `elisApp.paneInput`; a refocused key window clears its badge from the canvas key sink.
 - `TerminalNotification.identity` encodes `"<windowID>:<sessionID>:<paneRole>"`, coalescing repeats and
   carrying the click target without `userInfo`; `parseIdentity` decodes the control slot's `notify` suffix
   to `.main`. `didReceive` activates the app and calls `AppActions.reveal`: select

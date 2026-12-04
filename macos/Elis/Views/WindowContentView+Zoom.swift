@@ -142,21 +142,15 @@ extension WindowContentView {
         let hostToken = PaneHostIdentity.token(for: surface, in: session)
         switch surface {
         case .primary:
-            let canvased = session.paneCanvasVisible(.left)
             TerminalView(session: session, surfaceKeyPath: \.surface, makeSurface: makeSurface,
-                         isActive: !session.canvasTakesKeys(.left), deckVisible: !canvased, reportsFocusChange: false)
+                         isActive: true, deckVisible: true, reportsFocusChange: false)
                 .id("\(primarySurfaceID(session))-zoom-\(hostToken)")
-                .modifier(PaneOverlayCover(covered: canvased))
-                .overlay { zoomedCanvas(session, pane: .left) }
                 .overlay { PaneLeadCover(session: session, pane: .left, background: terminalColor, foreground: chromeText,
                                                 phoneLeads: store.phoneLeads) }
         case .split:
-            let canvased = session.paneCanvasVisible(.right)
             TerminalView(session: session, surfaceKeyPath: \.splitSurface, makeSurface: makeSplitSurface,
-                         isActive: !session.canvasTakesKeys(.right), deckVisible: !canvased, reportsFocusChange: false)
+                         isActive: true, deckVisible: true, reportsFocusChange: false)
                 .id("\(session.id.uuidString)-zoom-split-\(hostToken)")
-                .modifier(PaneOverlayCover(covered: canvased))
-                .overlay { zoomedCanvas(session, pane: .right) }
                 .overlay { PaneLeadCover(session: session, pane: .right, background: terminalColor, foreground: chromeText,
                                                 phoneLeads: store.phoneLeads) }
         case .scratch:
@@ -190,10 +184,6 @@ extension WindowContentView {
         guard !pick.modalPending else { return }
         let expectedTarget = TerminalZoomTarget.session(session.id, surface)
         guard terminalZoom.target == expectedTarget else { return }
-        if let pane = surface.canvasPane, session.canvasTakesKeys(pane) {
-            CanvasRegistry.shared.focus(session)
-            return
-        }
         if let view = surface.surface(in: session) as? GhosttySurfaceView {
             // suppress the focus report BEFORE the first grab: this runs from the target onChange, which can
             // land before the zoom layer's TerminalView has mounted and flipped the flag, and an unsuppressed
@@ -206,23 +196,6 @@ extension WindowContentView {
         guard attempt < 12 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
             focusZoomedSessionSurface(session: session, surface: surface, attempt: attempt + 1)
-        }
-    }
-
-    /// The zoomed pane's agent canvas, over the same model the deck uses; it builds only while the canvas shows.
-    func zoomedCanvas(_ session: Session, pane: OverlayPane) -> some View {
-        PaneCanvasHost(session: session, pane: pane, shown: true, visible: true, store: store,
-                       foreground: chromeText, focusesPane: false)
-    }
-}
-
-private extension TerminalZoomSurface {
-    /// canvasPane is the pane a zoomed terminal is, nil for the scratch and the overlays.
-    var canvasPane: OverlayPane? {
-        switch self {
-        case .primary: .left
-        case .split: .right
-        default: nil
         }
     }
 }

@@ -140,7 +140,6 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
     case scratch
     case split
     case overlayToggle
-    case canvasToggle
     case dashboard
     case quickTerminal
     case customCommands
@@ -183,7 +182,6 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
         case .scratch: return "Scratch terminal"
         case .split: return "Split view"
         case .overlayToggle: return "Hide overlays"
-        case .canvasToggle: return "Agent canvas"
         case .dashboard: return "Dashboard"
         case .quickTerminal: return "Quick terminal"
         case .customCommands: return "Custom commands"
@@ -215,7 +213,6 @@ public enum InterfaceElement: String, Codable, Sendable, CaseIterable {
         case .scratch: return "rectangle"
         case .split: return "rectangle.split.2x1"
         case .overlayToggle: return "rectangle.on.rectangle"
-        case .canvasToggle: return "bubble.left"
         case .dashboard: return "rectangle.split.2x2"
         case .quickTerminal: return "terminal"
         case .customCommands: return "ellipsis.circle"

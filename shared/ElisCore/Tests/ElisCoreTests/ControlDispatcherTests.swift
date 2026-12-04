@@ -703,42 +703,6 @@ struct ControlDispatcherTests {
                                   .sessionLead(target: "active", window: nil, pane: nil)])
     }
 
-    @Test func sessionViewDefaultsToToggle() async {
-        let actions = MockControlActions()
-
-        _ = await ControlDispatcher(actions: actions).dispatch(ControlRequest(cmd: .sessionView, target: "s", args: ControlArgs(window: "w")))
-
-        #expect(actions.calls == [.sessionView(target: "s", window: "w", SessionViewOptions(mode: .toggle))])
-    }
-
-    @Test func sessionViewPassesModeAndPane() async {
-        let actions = MockControlActions()
-
-        _ = await ControlDispatcher(actions: actions).dispatch(ControlRequest(cmd: .sessionView, target: "s",
-                                                                              args: ControlArgs(mode: "canvas", pane: "split", paneID: "tok")))
-
-        #expect(actions.calls == [.sessionView(target: "s", window: nil, SessionViewOptions(mode: .canvas, pane: .right, paneID: "tok"))])
-    }
-
-    @Test(arguments: [
-        (ControlArgs(mode: "split"), "invalid view mode"),
-        (ControlArgs(pane: "middle"), "invalid pane: middle"),
-        (ControlArgs(pane: "scratch"), "session.view takes --pane left or right"),
-    ])
-    func sessionViewRefusesItsArgumentsInOrder(_ args: ControlArgs, _ error: String) async {
-        let actions = MockControlActions()
-
-        let response = await ControlDispatcher(actions: actions).dispatch(ControlRequest(cmd: .sessionView, target: "s", args: args))
-
-        #expect(response == ControlResponse(ok: false, error: error))
-        #expect(actions.calls.isEmpty)
-    }
-
-    @Test func sessionViewIsRefusedOnAPageSession() {
-        let refusal = PageSessionRefusal.refusal(ControlRequest(cmd: .sessionView, target: "s")) { _, _ in true }
-        #expect(refusal == ControlResponse(ok: false, error: "session.view: not available on a page session"))
-    }
-
     @Test func sessionLeadRejectsAnUnknownPaneBeforeDispatch() async {
         let actions = MockControlActions()
 

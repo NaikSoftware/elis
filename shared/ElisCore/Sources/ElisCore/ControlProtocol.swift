@@ -52,7 +52,6 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sessionSplitClose = "session.split.close"
     case sessionSwap = "session.swap"
     case sessionLead = "session.lead"
-    case sessionView = "session.view"
     case sessionScratch = "session.scratch"
     case sessionFocus = "session.focus"
     case sessionResize = "session.resize"
@@ -65,7 +64,6 @@ public enum Command: String, Codable, Sendable, CaseIterable {
     case sessionText = "session.text"
     case sessionTranscript = "session.transcript"
     case sessionUpload = "session.upload"
-    case sessionFile = "session.file"
     case sessionGrid = "session.grid"
     case sessionScroll = "session.scroll"
     case sessionAttach = "session.attach"
@@ -275,7 +273,7 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     /// `sidebar.flagged-layout` (`flat|plain|tree|toggle`), `sidebar.density` (`default|compact|toggle`),
     /// `workspace.focus` (`on|off|toggle|add`), `workspace.filter`/`workspace.flag`/`window.minimize` (`on|off|toggle`),
     /// `session.background` (`image|text|color|clear`), `session.restore` (`set|none|clear` — pin
-    /// `command`, pin nothing, or drop the pin), `session.context` (`set|clear`), and `session.view` (`terminal|canvas|toggle`).
+    /// `command`, pin nothing, or drop the pin), and `session.context` (`set|clear`).
     public var mode: String?
     /// Optional divider direction for `session.split`: `vertical` (left/right) or `horizontal` (top/bottom).
     /// Omitted preserves the original axis-agnostic show/hide behavior.
@@ -564,9 +562,6 @@ public struct ControlArgs: Codable, Sendable, Equatable {
     public var transcript: String?
     /// maxBytes is `session.transcript`'s page budget, clamped to `ClaudeTranscript.pageBudget`.
     public var maxBytes: Int?
-    /// agent is the subagent id whose file `session.transcript` pages; detailed adds its turn items.
-    public var agent: String?
-    public var detailed: Bool?
     /// size is the byte count `session.upload` will write.
     public var size: Int?
     /// last is how many of the newest entries `assistant.read` returns; nil returns all.
@@ -881,7 +876,6 @@ public struct ControlResult: Codable, Sendable, Equatable {
     public var skipped: Int?
     public var assistant: ControlAssistantResult?
     public var upload: ControlUpload?
-    public var file: ControlFileRead?
 
     public init(id: String? = nil, tree: ControlTree? = nil, text: String? = nil,
                 windows: [ControlWindowNode]? = nil, exitCode: Int? = nil, count: Int? = nil,

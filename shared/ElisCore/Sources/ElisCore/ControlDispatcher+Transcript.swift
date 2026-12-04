@@ -9,8 +9,6 @@ public struct ClaudeTranscriptArguments: Sendable, Equatable {
     public var before: Int?
     public var held: String?
     public var maxBytes: Int
-    public var agent: String?
-    public var detail = false
 }
 
 extension ControlResponse: Error {}
@@ -29,7 +27,6 @@ extension ControlDispatcher {
         guard let after = offset(args?.after) else { return refuse("after must be a byte offset") }
         guard let before = offset(args?.before) else { return refuse("before must be a byte offset") }
         if let maxBytes = args?.maxBytes, maxBytes <= 0 { return refuse("max-bytes must be greater than 0") }
-        if let agent = args?.agent, SessionLauncher.plainSessionID(agent) == nil { return refuse("agent must be a subagent id") }
         let pane: StatusPane?
         switch parseSurfacePane(args?.pane) {
         case .rejected(let rejection): return .failure(rejection)
@@ -37,8 +34,7 @@ extension ControlDispatcher {
         }
         if pane == .scratch { return refuse("session.transcript reads --pane left or right") }
         return .success(ClaudeTranscriptArguments(pane: pane, paneID: args?.paneID, after: after, before: before, held: args?.transcript,
-                                                  maxBytes: min(args?.maxBytes ?? ClaudeTranscript.pageBudget, ClaudeTranscript.pageBudget),
-                                                  agent: args?.agent, detail: args?.detailed == true))
+                                                  maxBytes: min(args?.maxBytes ?? ClaudeTranscript.pageBudget, ClaudeTranscript.pageBudget)))
     }
 
     func dispatchSessionTranscript(_ request: ControlRequest) async -> ControlResponse {
@@ -62,9 +58,8 @@ extension ControlDispatcher {
 
     /// The blocking read behind `session.transcript`, public for the Linux Qt app's bridge (`linux/bridge`).
     nonisolated public static func transcriptResponse(_ source: ControlTranscriptSource, _ arguments: ClaudeTranscriptArguments) -> ControlResponse {
-        if source.agent == .antigravity, arguments.agent != nil { return ControlResponse(ok: false, error: "antigravity has no subagent transcripts") }
         let request = ClaudeTranscriptRequest(sessionID: source.claudeSessionID, after: arguments.after, before: arguments.before,
-                                              held: arguments.held, maxBytes: arguments.maxBytes, agent: arguments.agent, detail: arguments.detail)
+                                              held: arguments.held, maxBytes: arguments.maxBytes)
         let read = source.agent == .antigravity
             ? AntigravityTranscript.instance(directory: source.claudeDirectory).page(request)
             : ClaudeTranscript.instance(directory: source.claudeDirectory).page(request)

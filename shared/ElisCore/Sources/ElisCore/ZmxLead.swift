@@ -115,7 +115,7 @@ public struct ZmxLeadState: Equatable, Sendable {
     }
 }
 
-/// The reply of `zmx screen`: a line of six numbers, or seven with a trailing `1` for `--vt`, then the text of the daemon's own terminal.
+/// The reply of `zmx screen`: a line of six numbers, then the text of the daemon's own terminal.
 public struct ZmxScreen: Equatable, Sendable {
     public let revision: UInt64
     public let columns: Int
@@ -125,20 +125,13 @@ public struct ZmxScreen: Equatable, Sendable {
     public let cursorRow: Int
     public let alternate: Bool
     public let text: String
-    public let styled: Bool
 
-    public init?(output: String) { self.init(output, styled: false) }
-
-    public init?(styledOutput: String) { self.init(styledOutput, styled: true) }
-
-    private init?(_ output: String, styled: Bool) {
+    public init?(output: String) {
         let parts = output.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
         guard let header = parts.first else { return nil }
         let fields = header.split(separator: " ").map { UInt64($0) }
-        guard fields.count == (styled ? 7 : 6), !fields.contains(nil) else { return nil }
+        guard fields.count == 6, !fields.contains(nil) else { return nil }
         let numbers = fields.compactMap { $0 }
-        guard !styled || numbers[6] == 1 else { return nil }
-        self.styled = styled
         revision = numbers[0]
         columns = Int(numbers[1])
         rows = Int(numbers[2])
@@ -146,11 +139,6 @@ public struct ZmxScreen: Equatable, Sendable {
         cursorRow = Int(numbers[4])
         alternate = numbers[5] != 0
         text = parts.count > 1 ? String(parts[1]) : ""
-    }
-
-    public var grid: ScreenGrid {
-        guard styled else { return ScreenGrid(text: text) }
-        return ScreenGrid(vt: text, columns: columns, rows: rows) ?? ScreenGrid(vt: text, columns: .max, rows: .max)!
     }
 
     /// The last `count` content lines, trailing blank rows dropped first, matching what a pane's own

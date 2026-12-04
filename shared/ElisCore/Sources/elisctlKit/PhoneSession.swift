@@ -195,9 +195,9 @@ public final class PhoneSession: @unchecked Sendable {
         let body = (try? JSONSerialization.data(withJSONObject: request, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data("{}".utf8)
         let socketPath = settings.socketPath
         let grid = Self.gridClaim(request)
-        // a paired phone must not switch the relay off, revoke its pairing or read the link, nor get an argv to run or a file
+        // a paired phone must not switch the relay off, revoke its pairing or read the link, nor get an argv to run
         let cmd = request["cmd"] as? String ?? ""
-        let refusal = cmd.hasPrefix("phone.") ? "phone.*" : [Command.sessionAttach.rawValue, Command.sessionFile.rawValue].contains(cmd) ? cmd : nil
+        let refusal = cmd.hasPrefix("phone.") ? "phone.*" : cmd == Command.sessionAttach.rawValue ? cmd : nil
         #if os(Linux)
         nonisolated(unsafe) let reply = reply // called on `queue` only; Linux's Dispatch takes @Sendable blocks
         #endif

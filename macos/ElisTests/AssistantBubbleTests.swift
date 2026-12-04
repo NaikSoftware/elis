@@ -80,7 +80,7 @@ final class AssistantBubbleTests: XCTestCase {
     private func mount() throws -> [AssistantTagLabel] {
         let library = WindowLibrary(directory: stateDir)
         let store = try XCTUnwrap(library.activeStore)
-        let host = NSHostingView(rootView: AssistantView(model: model, store: store, dark: false)
+        let host = NSHostingView(rootView: AssistantView(model: model, store: store, background: .white, dark: false)
             .frame(width: 900, height: 600))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

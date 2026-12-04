@@ -85,7 +85,7 @@ struct PhoneLinkSessionTests {
         defer { fixture.stop() }
         let before = fixture.server.requests().count
         let reader = MuxReader()
-        for (id, cmd) in ["phone.revoke", "session.attach", "session.file", "tree"].enumerated() {
+        for (id, cmd) in ["phone.revoke", "session.attach", "tree"].enumerated() {
             let line = #"{"cmd":"\#(cmd)","target":"S1","id":\#(id + 2)}"# + "\n"
             phone.deliver(mux ? Self.control(line) : Data(line.utf8))
             let answer = try #require(mux ? reader.json(from: phone) : phone.readJSON())

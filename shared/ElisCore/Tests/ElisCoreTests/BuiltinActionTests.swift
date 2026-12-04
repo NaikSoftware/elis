@@ -46,12 +46,7 @@ struct BuiltinActionTests {
         #expect(BuiltinAction.editFocusedWorkspaces.rawValue == "edit_focused_workspaces")
         #expect(BuiltinAction.toggleFilePanel.rawValue == "toggle_file_panel")
         #expect(BuiltinAction(rawValue: "show_assistant") == .showAssistant)
-        #expect(BuiltinAction.allCases.count == 60)
-    }
-
-    @Test func theCanvasActionsParseFromTheirKeymapNames() {
-        #expect(BuiltinAction(rawValue: "toggle_canvas") == .toggleCanvas)
-        #expect(BuiltinAction(rawValue: "canvas_level_up") == nil)
+        #expect(BuiltinAction.allCases.count == 59)
     }
 
     @Test func rejectsUnknownName() {
@@ -154,7 +149,6 @@ struct BuiltinActionTests {
             .detachedSessions: nil,
             .editFlaggedSessions: nil,
             .editFocusedWorkspaces: nil,
-            .toggleCanvas: Chord(mods: [.command, .control], key: "c"),
         ]
         #expect(expected.count == BuiltinAction.allCases.count)
         for action in BuiltinAction.allCases {

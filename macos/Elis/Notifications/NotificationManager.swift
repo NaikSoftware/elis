@@ -62,10 +62,8 @@ final class NotificationManager: NSObject, @preconcurrency UNUserNotificationCen
             return
         }
 
-        // strict first-responder check: suppress only when you are actually typing in this pane, or in its canvas.
-        let canvasRole: PaneRole? = session.canvasPane.map { $0 == .left ? .main : .split }
+        // strict first-responder check: suppress only when you are actually typing in this pane.
         let firingIsFocused = surface === (NSApp.keyWindow?.firstResponder as? GhosttySurfaceView)
-            || (pane == canvasRole && CanvasRegistry.shared.keysFocused(session))
         guard TerminalNotification.shouldDeliver(firingIsFocused: firingIsFocused, appActive: NSApp.isActive) else {
             logger.notice("notify: session \(session.id, privacy: .public) is the focused pane; suppressed")
             return

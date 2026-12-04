@@ -191,8 +191,6 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
     /// `AppStore.splitRatioMin...splitRatioMax` (~0.05...0.95) — capture skips degenerate extremes, restore
     /// clamps; nil restores the even default.
     public var splitRatio: Double?
-    /// The agent canvas shown on one pane; nil = the terminal.
-    public var canvas: CanvasSnapshot?
     /// Whether the session is in the flagged working-set; nil = not flagged.
     public var flagged: Bool?
     /// What the session is FOR (`session.context`), shown in the title bar; nil = none set. Survives a
@@ -252,9 +250,8 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
                 restoreCommand: String? = nil, splitRestoreCommand: String? = nil,
                 context: String? = nil, lastSelectedAt: Double? = nil, tint: SidebarTint? = nil,
                 parentID: UUID? = nil, collapsed: Bool? = nil, page: PageSnapshot? = nil, ended: Bool? = nil,
-                scratchPaneIdentity: UUID? = nil, canvas: CanvasSnapshot? = nil) {
+                scratchPaneIdentity: UUID? = nil) {
         self.id = id
-        self.canvas = canvas
         self.scratchPaneIdentity = scratchPaneIdentity
         self.page = page
         self.ended = ended
@@ -292,7 +289,7 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
         case foregroundCommand, splitForegroundCommand, initialCommand, commandWait
         case splitInitialCommand, splitCommandWait, backgroundWatermark, paneBackgrounds
         case restoreCommand, splitRestoreCommand, context, lastSelectedAt, tint, parentID, collapsed, page, ended
-        case scratchPaneIdentity, canvas
+        case scratchPaneIdentity
     }
 
     /// Custom decode so every optional is LOSSY, matching `Snapshot.init(from:)`: an unknown
@@ -315,7 +312,6 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
         fontSize = (try? c.decodeIfPresent(Double.self, forKey: .fontSize)) ?? nil
         splitCwd = (try? c.decodeIfPresent(String.self, forKey: .splitCwd)) ?? nil
         splitRatio = (try? c.decodeIfPresent(Double.self, forKey: .splitRatio)) ?? nil
-        canvas = (try? c.decodeIfPresent(CanvasSnapshot.self, forKey: .canvas)) ?? nil
         flagged = (try? c.decodeIfPresent(Bool.self, forKey: .flagged)) ?? nil
         foregroundCommand = (try? c.decodeIfPresent([String].self, forKey: .foregroundCommand)) ?? nil
         splitForegroundCommand = (try? c.decodeIfPresent([String].self, forKey: .splitForegroundCommand)) ?? nil

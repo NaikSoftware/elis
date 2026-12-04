@@ -36,7 +36,6 @@ struct PaletteCatalogTests {
             "Toggle Scratch",
             "Toggle Overlays",
             "Toggle Terminal Zoom",
-            "Toggle Agent Canvas",
             "Toggle Sidebar",
             "Toggle File Panel",
             "Flag Session",
@@ -76,7 +75,7 @@ struct PaletteCatalogTests {
     }
 
     @Test func catalogHasTheExpectedStaticCommandCount() {
-        #expect(PaletteCommand.allCases.count == 68)
+        #expect(PaletteCommand.allCases.count == 67)
     }
 
     @Test func idsRoundTripThroughRawValue() {
@@ -220,8 +219,7 @@ struct PaletteCatalogTests {
                                              canStepWindows: true,
                                              activeSessionHasSplit: true, activeSessionHasForcedGrid: true, hasPendingClose: true,
                                              hasRecentClosed: true, hasActiveSession: true, hasSessions: true,
-                                             hasCurrentWorkspace: true, hasRemotes: true, activeSessionHasOverlay: true,
-                                             canvasAvailable: true, canvasShown: true)
+                                             hasCurrentWorkspace: true, hasRemotes: true, activeSessionHasOverlay: true)
 
     /// The commands whose menu item carries no `modalActive` term at all.
     private static let coverProof: Set<PaletteCommand> = [
@@ -245,7 +243,7 @@ struct PaletteCatalogTests {
         .toggleSplit, .toggleHorizontalSplit,
         .swapPanes, .toggleScratch, .toggleOverlay, .find,
         .previousSession, .nextSession, .previousAttentionSession, .nextAttentionSession,
-        .firstSession, .lastSession, .toggleCanvas,
+        .firstSession, .lastSession,
     ]
 
     /// needRemoteWindow act on a remote window's detached rows, which no local context has.
@@ -272,8 +270,7 @@ struct PaletteCatalogTests {
                                      canStepWindows: true,
                                      activeSessionHasSplit: true, activeSessionHasForcedGrid: true, hasPendingClose: true,
                                      hasRecentClosed: true, hasActiveSession: false, hasSessions: true,
-                                     hasCurrentWorkspace: true, hasRemotes: true, activeSessionHasOverlay: true,
-                                     canvasAvailable: true, canvasShown: true)
+                                     hasCurrentWorkspace: true, hasRemotes: true, activeSessionHasOverlay: true)
         for command in PaletteCommand.allCases {
             #expect(command.isEnabled(in: context) == !(Self.needSession.contains(command) || Self.needRemoteWindow.contains(command)), "\(command)")
         }
@@ -409,8 +406,7 @@ struct PaletteCatalogTests {
                                      canStepWindows: true,
                                      activeSessionHasSplit: true, activeSessionHasForcedGrid: true, hasPendingClose: true,
                                      hasRecentClosed: true, hasActiveSession: true, hasSessions: true,
-                                     hasCurrentWorkspace: false, hasRemotes: true, activeSessionHasOverlay: true,
-                                     canvasAvailable: true, canvasShown: true)
+                                     hasCurrentWorkspace: false, hasRemotes: true, activeSessionHasOverlay: true)
         let needWorkspace: Set<PaletteCommand> = [.renameWorkspace, .focusWorkspace, .addWorkspaceToFocus,
                                                   .previousWorkspace, .nextWorkspace, .toggleWorkspaceCollapse,
                                                   .attachRemote, .editFocusedWorkspaces]
@@ -524,22 +520,6 @@ struct PaletteCatalogTests {
         #expect(!PaletteCommand.toggleOverlay.isEnabled(
             in: PaletteContext(hasActiveSession: true, hasCurrentWorkspace: true, pickerActive: true, activeSessionHasOverlay: true)))
         #expect(PaletteCommand.toggleOverlay.builtinAction == .toggleOverlay)
-    }
-
-    @Test func theCanvasPaletteRowMapsToItsAction() {
-        #expect(PaletteCommand.toggleCanvas.builtinAction == .toggleCanvas)
-    }
-
-    @Test func theCanvasRowIsDisabledWithoutAClaudeAgent() {
-        let plain = PaletteContext(hasActiveSession: true, hasCurrentWorkspace: true)
-        #expect(PaletteCommand.toggleCanvas.isVisible(in: plain), "stays listed, inert")
-        #expect(!PaletteCommand.toggleCanvas.isEnabled(in: plain))
-        let agent = PaletteContext(hasActiveSession: true, hasCurrentWorkspace: true, canvasAvailable: true)
-        #expect(PaletteCommand.toggleCanvas.isEnabled(in: agent))
-        let shown = PaletteContext(hasActiveSession: true, hasCurrentWorkspace: true, canvasShown: true)
-        #expect(PaletteCommand.toggleCanvas.isEnabled(in: shown), "a restored canvas awaiting its agent can still be closed")
-        #expect(!PaletteCommand.toggleCanvas.isEnabled(
-            in: PaletteContext(hasActiveSession: true, hasCurrentWorkspace: true, pickerActive: true, canvasAvailable: true)))
     }
 
     private func remoteContext(window: Bool, connected: Bool) -> PaletteContext {

@@ -153,7 +153,6 @@ extension AppStore {
         if fields.lifecycle == .ended {
             if !session.ended {
                 session.ended = true
-                setCanvas(nil, of: session)
                 // a pane that never started has no last screen to keep, and its daemon is gone
                 if session.surface == nil { session.initialCommand = RemoteSession.endedCommand(host: host) }
                 if session.hasSplit, session.splitSurface == nil {

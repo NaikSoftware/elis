@@ -316,10 +316,6 @@ public extension ControlActions {
         ControlResponse(ok: false, error: "session.lead is not supported by this host")
     }
 
-    func setSessionView(_: String?, window _: String?, options _: SessionViewOptions) -> ControlResponse {
-        ControlResponse(ok: false, error: "session.view is not supported by this host")
-    }
-
     func setSessionGrid(_: String?, window _: String?, pane _: StatusPane, grid _: ControlGrid?) -> ControlResponse {
         ControlResponse(ok: false, error: "session.grid is not supported by this host")
     }

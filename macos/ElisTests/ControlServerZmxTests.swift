@@ -771,20 +771,6 @@ final class ControlServerZmxTests: XCTestCase {
         XCTAssertEqual(invocations, [["screen", "elis-a"], ["screen", "elis-a", "--all"]])
     }
 
-    func testStyledScreenAsksForVTAndRefusesAnUnmarkedReply() throws {
-        var invocations: [[String]] = []
-        var reply = "3 80 24 0 2 0 1\n\u{1B}[2mdim\u{1B}[0m"
-        let client = ZmxClient(executablePath: "/tmp/zmx", socketDirectory: "/tmp/zmx-dir", runner: {
-            invocations.append($0.arguments)
-            return reply
-        })
-
-        XCTAssertEqual(try XCTUnwrap(client.styledScreen(name: "elis-a")).grid.colours, true)
-        XCTAssertEqual(invocations, [["screen", "elis-a", "--vt"]])
-        reply = "3 80 24 0 2 0\none"
-        XCTAssertNil(client.styledScreen(name: "elis-a"))
-    }
-
     func testScreenOfADaemonZmxCannotReadIsAnError() {
         let server = makeServer(runner: { _ in throw ZmxClient.CommandError.failed(1, "error: no such session") })
 

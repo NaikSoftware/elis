@@ -38,8 +38,7 @@ struct HtmlBridgeTests {
     }
 
     @Test func anUntargetedSessionCommandActsOnThePagesOwnSession() throws {
-        for json in [#"{"cmd":"session.rename","args":{"name":"build"}}"#, #"{"cmd":"session.status","args":{"status":"completed"}}"#,
-                     #"{"cmd":"session.view","args":{"mode":"canvas"}}"#] {
+        for json in [#"{"cmd":"session.rename","args":{"name":"build"}}"#, #"{"cmd":"session.status","args":{"status":"completed"}}"#] {
             let built = try request(json)
             #expect(built.target == session.uuidString)
             #expect(built.args?.window == nil)
@@ -187,7 +186,7 @@ struct HtmlBridgeTests {
     }
 
     @Test(arguments: ["zmx.present", "catalog.subscribe", "session.overlay.job.run", "session.overlay.page.serve", "zmx.reset",
-                      "phone.status", "phone.enable", "phone.port", "phone.host", "phone.revoke", "session.upload", "session.file"])
+                      "phone.status", "phone.enable", "phone.port", "phone.host", "phone.revoke", "session.upload"])
     func streamAndAfterReplyCommandsAreRefused(_ cmd: String) {
         guard case .failure(let error) = build(#"{"cmd":"\#(cmd)"}"#) else { Issue.record("\(cmd) must be refused"); return }
         #expect(error.message == HtmlBridgeError.unsupported(cmd).message)

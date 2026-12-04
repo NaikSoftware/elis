@@ -198,10 +198,6 @@ paths:
   `paneDim` — in `WindowContentView+Detail.swift` so `WindowContentView.swift` remains below the
   1000-line limit. `sessionDetail` owns the constant-shape statement; every other site cross-references it.
   One `deckPane` renders each pane, so the split's two arranged subviews are the same view type.
-- The agent canvas is an always-present `PaneCanvasHost` child of `deckPane`, between the terminal and
-  `PaneLeadCover`, that builds its view only while `paneCanvasVisible`; the zoom host mounts its own. A canvased
-  pane's terminal takes `isActive`/`deckVisible`/`onScreen` false and `PaneOverlayCover`, as under a pane overlay, so
-  it never holds first responder or registers drag types ([[control-api]] Agent canvas).
 - Palettes, switcher, and dashboard live in `windowOverlayLayer`, inset by
   `titlebarHeight` below `customTitlebar`. The quick terminal is NOT among them: it is a detached
   `QuickTerminalPanel` above every window, so it needs no inset and paints its own frame ([[windows]]).

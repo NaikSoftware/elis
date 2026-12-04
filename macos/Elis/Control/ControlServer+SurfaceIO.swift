@@ -76,8 +76,8 @@ extension ControlServer {
                 chosen = scratch
             }
             // after the pane checks, so a missing pane keeps its error, and before the realized one, since a
-            // page zooms without its terminal; the agent canvas scales by the same factor
-            if session.htmlHidesTerminal(pane) || (pane != .scratch && session.paneCanvasVisible(pane == .right ? .right : .left)) {
+            // page zooms without its terminal
+            if session.htmlHidesTerminal(pane) {
                 self.settingsModel.stepHtmlOverlayZoom(action)
                 return ControlResponse(ok: true, result: ControlResult(id: id.uuidString))
             }
@@ -532,7 +532,6 @@ extension ControlServer {
                 return ControlResponse(ok: false, error: "terminal zoom active")
             }
         }
-        if session.canvasOwnsKeys { return ControlResponse(ok: false, error: "the agent canvas covers this pane") }
 
         // the PINNED owner when a search is open, else the pane an open would land on: split focus can move
         // while a search stays bound to its pane. Close, above, stays available as cleanup.

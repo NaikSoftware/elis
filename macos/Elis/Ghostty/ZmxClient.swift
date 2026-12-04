@@ -248,15 +248,6 @@ final class ZmxClient {
         }
     }
 
-    func styledScreen(name: String) -> ZmxScreen? {
-        do {
-            return ZmxScreen(styledOutput: try invoke(["screen", name, "--vt"]))
-        } catch {
-            Self.logger.error("zmx styled screen failed for \(name, privacy: .public): \(String(describing: error), privacy: .public)")
-            return nil
-        }
-    }
-
     /// Queues `bytes` as input to `name` without taking the lead. True means the daemon queued them, not
     /// that the program read them. Never retried: a second attempt after an unclear failure types twice.
     func type(name: String, bytes: [UInt8]) -> Bool {

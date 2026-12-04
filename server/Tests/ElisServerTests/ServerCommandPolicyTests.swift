@@ -21,8 +21,6 @@ struct ServerCommandPolicyTests {
         #expect(ServerCommandPolicy.refusal(.sessionTranscript) == nil)
     }
 
-    @Test func fileIsServed() { #expect(ServerCommandPolicy.refusal(.sessionFile) == nil) }
-
     @Test func uploadIsServed() {
         #expect(ServerCommandPolicy.refusal(.sessionUpload) == nil)
     }
@@ -35,7 +33,7 @@ struct ServerCommandPolicyTests {
         "Mac view state of a server window": [
             .sessionBackground, .sessionCollapse, .sessionExpand, .workspaceFocus, .workspaceFilter,
             .sessionDetach, .sessionReattach, .workspaceDetach, .workspaceReattach, .workspaceCollapse, .workspaceExpand,
-            .windowRemoteDismiss, .filePanel, .filePanelWidth, .sessionView,
+            .windowRemoteDismiss, .filePanel, .filePanelWidth,
         ],
         "Mac selection and clipboard": [.sessionCopy, .sessionPaste, .sessionSelectAll, .sessionSearch, .sessionOverlayCopy, .sessionOverlayText],
         "moves what a Mac shows": [.sessionFocus, .sessionSelect, .sessionGo, .sessionLead, .sessionResize, .workspaceSelect, .workspaceGo],

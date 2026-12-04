@@ -52,26 +52,6 @@ public enum BoundedFile {
         }
     }
 
-    /// HeadRead is the start of a file: its first bytes and the whole file's size.
-    public struct HeadRead: Sendable, Equatable {
-        public let data: Data
-        public let size: Int
-
-        public init(data: Data, size: Int) {
-            self.data = data
-            self.size = size
-        }
-    }
-
-    /// readHead returns the first `maxBytes` of the regular file at `path`, of any size, through the one descriptor it checked.
-    public static func readHead(path: String, maxBytes: Int) -> Result<HeadRead, Failure> {
-        withDescriptor(path: path, maxBytes: nil) { fd, info in
-            let size = Int(info.st_size)
-            guard let data = readFully(fd, offset: 0, count: min(size, max(0, maxBytes))) else { return .failure(.unreadable) }
-            return .success(HeadRead(data: data, size: size))
-        }
-    }
-
     /// readTail returns the last `maxBytes` of the regular file at `path` plus the byte before them, which tells
     /// `LogTail` whether the window opens on a line boundary. Any size is accepted. nil when the file still has
     /// `unchangedFrom`'s stamp: nothing is read then.

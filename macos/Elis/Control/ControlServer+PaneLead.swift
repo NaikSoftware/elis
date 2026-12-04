@@ -117,7 +117,7 @@ extension ControlServer {
     }
 
     /// One read per argv at a time: a request arriving while it runs waits for the same answer.
-    func readRemoteScreen(_ argv: [String]) async -> String? {
+    private func readRemoteScreen(_ argv: [String]) async -> String? {
         if let running = remoteScreenReads[argv] { return await running.value }
         let run = remoteScreenRead
         let read = Task { await Self.offMain(run, argv) }

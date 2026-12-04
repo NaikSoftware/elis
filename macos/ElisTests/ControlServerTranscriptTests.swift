@@ -31,7 +31,7 @@ final class ControlServerTranscriptTests: XCTestCase {
                 let data = (try? JSONEncoder().encode(ControlResponse(ok: true, result: result))) ?? Data()
                 return RemoteCommandResult(status: 0, stdout: String(decoding: data, as: UTF8.self), stderr: "")
             }
-            guard line.contains("session transcript") || line.contains("session file") else { return RemoteCommandResult(status: 0, stdout: "", stderr: "") }
+            guard line.contains("session transcript") else { return RemoteCommandResult(status: 0, stdout: "", stderr: "") }
             return lock.withLock {
                 recorded.append(argv)
                 return RemoteCommandResult(status: status, stdout: reply, stderr: stderr)
@@ -200,88 +200,6 @@ final class ControlServerTranscriptTests: XCTestCase {
         XCTAssertEqual(server.cachedWindows().count, cached)
         server.refreshWindowCache()
         XCTAssertEqual(server.cachedWindows().count, cached + 1)
-    }
-
-    func testAttachedRowForwardsFileWithPathAfterDoubleDash() async throws {
-        runner.reply = #"{"ok":true,"result":{"file":{"path":"/w/a.txt","size":2,"mimeType":"text/plain","text":"hi"}}}"#
-        let row = try attachedRow()
-        var args = ControlArgs(paneID: row.paneIdentity.uuidString)
-        args.path = "/w/a.txt"
-
-        let reply = await server.dispatch(ControlRequest(cmd: .sessionFile, target: row.id.uuidString, args: args))
-
-        XCTAssertEqual(reply.result?.file?.text, "hi")
-        let line = Runner.line(try XCTUnwrap(runner.reads.first))
-        XCTAssertTrue(line.hasSuffix("session file --target origin-1 --pane-id=\(originLeft.uuidString) --json -- /w/a.txt"), line)
-    }
-
-    func testServerRowForwardsFile() async throws {
-        runner.reply = #"{"ok":true,"result":{"file":{"path":"/srv/b.txt","size":2,"mimeType":"text/plain","text":"ok"}}}"#
-        let rowID = try await serverRow()
-        var args = ControlArgs()
-        args.path = "/srv/b.txt"
-
-        let reply = await server.dispatch(ControlRequest(cmd: .sessionFile, target: rowID.uuidString, args: args))
-
-        XCTAssertEqual(reply.result?.file?.text, "ok", reply.error ?? "")
-        let argv = try XCTUnwrap(runner.reads.first)
-        XCTAssertTrue(argv.contains { $0.hasPrefix("ControlPath=") })
-        XCTAssertTrue(Runner.line(argv).hasSuffix("session file --target \(rowID.uuidString) --json -- /srv/b.txt"), Runner.line(argv))
-    }
-
-    func testFilePathStartingWithDashFollowsDoubleDash() async throws {
-        runner.reply = #"{"ok":true,"result":{"file":{"path":"-odd.txt","size":0,"mimeType":"text/plain","text":""}}}"#
-        var args = ControlArgs()
-        args.path = "-odd.txt"
-
-        _ = await server.dispatch(ControlRequest(cmd: .sessionFile, target: try attachedRow().id.uuidString, args: args))
-
-        let line = Runner.line(try XCTUnwrap(runner.reads.first))
-        XCTAssertTrue(line.hasSuffix("session file --target origin-1 --json -- -odd.txt"), line)
-    }
-
-    func testOriginTooOldForFileIsNamed() async throws {
-        runner.reply = #"{"ok":false,"error":"invalid request: Cannot initialize Command from invalid String value session.file"}"#
-        var args = ControlArgs()
-        args.path = "/w/a.txt"
-
-        let reply = await server.dispatch(ControlRequest(cmd: .sessionFile, target: try attachedRow().id.uuidString, args: args))
-
-        XCTAssertEqual(reply.error, "the Elis on buildbox is too old for session.file")
-    }
-
-    func testOriginRefusingAgentFlagIsTooOld() async throws {
-        runner.status = 64
-        runner.stderr = "Error: Unknown option '--agent'"
-        var args = ControlArgs()
-        args.agent = "x1"
-
-        let reply = await server.dispatch(ControlRequest(cmd: .sessionTranscript, target: try attachedRow().id.uuidString, args: args))
-
-        XCTAssertEqual(reply.error, "the Elis on buildbox is too old for session.transcript")
-    }
-
-    func testAttachedTranscriptForwardsAgentAndDetail() async throws {
-        runner.reply = #"{"ok":true,"result":{"transcript":"c9","size":0,"start":0,"next":0,"items":[]}}"#
-        var args = ControlArgs()
-        args.agent = "x1"
-        args.detailed = true
-
-        _ = await server.dispatch(ControlRequest(cmd: .sessionTranscript, target: try attachedRow().id.uuidString, args: args))
-
-        let line = Runner.line(try XCTUnwrap(runner.reads.first))
-        XCTAssertTrue(line.hasSuffix("session transcript --target origin-1 --max-bytes=\(ClaudeTranscript.pageBudget) --agent=x1 --detail --json"),
-                      line)
-    }
-
-    func testLocalRowFileAnswersNoAdapterWithoutClaude() async throws {
-        var args = ControlArgs()
-        args.path = "/w/a.txt"
-
-        let reply = await server.dispatch(ControlRequest(cmd: .sessionFile, target: try localRow().id.uuidString, args: args))
-
-        XCTAssertEqual(reply.error, "no adapter")
-        XCTAssertTrue(runner.reads.isEmpty)
     }
 
     private func localRow() throws -> Session {

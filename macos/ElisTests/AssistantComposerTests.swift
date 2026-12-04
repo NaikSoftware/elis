@@ -26,8 +26,7 @@ final class AssistantComposerTests: XCTestCase {
         server.installAssistant()
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        composer = AssistantComposerTextView(driver: .assistant(model: actions.assistant, store: try store()), store: try store(),
-                                             state: AssistantComposerState())
+        composer = AssistantComposerTextView(model: actions.assistant, store: try store(), state: AssistantComposerState())
         composer.frame = NSRect(x: 0, y: 0, width: 600, height: 22)
         window.contentView?.addSubview(composer)
     }
@@ -111,14 +110,6 @@ final class AssistantComposerTests: XCTestCase {
         return SidebarFakeDrag(pasteboard, over: composer)
     }
 
-    func testALongCommandNameWidensTheTagColumnToFit() {
-        let short = [AssistantCompletionRow(tag: "/clear", name: "", icon: .command(panel: false))]
-        let long = [AssistantCompletionRow(tag: "/superpowers:subagent-driven-development", name: "", icon: .command(panel: false))]
-        XCTAssertEqual(AssistantCompletionPanel.tagWidth(short), 120)
-        let font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        XCTAssertGreaterThanOrEqual(AssistantCompletionPanel.tagWidth(long), (long[0].tag as NSString).size(withAttributes: [.font: font]).width)
-    }
-
     func testReturnSendsAndShiftReturnInsertsANewline() async throws {
         var sent: [ControlRequest] = []
         actions.assistant.perform = { request in
@@ -183,14 +174,6 @@ final class AssistantComposerTests: XCTestCase {
         XCTAssertEqual(link?.absoluteString, "https://example.com/\(id)")
         XCTAssertFalse(String(paragraph.content.characters).contains("\u{E000}"))
         XCTAssertEqual(mentions(blocks), ["@side-filter"], "only the plain-text id becomes a tag")
-    }
-
-    func testATableIsOneBlockOfRowsWithItsColumnAlignment() throws {
-        let blocks = AssistantMarkdown.blocks("Before\n\n| Name | Count |\n|:--|--:|\n| a |  |\n| **b** | 22 |\n\nAfter")
-        XCTAssertEqual(blocks.map { String($0.content.characters) }, ["Before", "", "After"])
-        guard case .table(let table) = blocks[1].kind else { return XCTFail("\(blocks[1].kind)") }
-        XCTAssertEqual(table.rows.map { $0.map { String($0.characters) } }, [["Name", "Count"], ["a"], ["b", "22"]])
-        XCTAssertEqual(table.alignments, [.left, .right])
     }
 
     func testAnAnswerLinkOpensOnlyAWebOrMailScheme() throws {
@@ -267,15 +250,6 @@ final class AssistantComposerTests: XCTestCase {
         type("@")
         try press(key: "\t", code: 48)
         XCTAssertEqual(composer.string, "\(rows[1]) \(rows[0]) ")
-    }
-
-    func testReturnOnAFullTagInsertsIt() throws {
-        _ = try session()
-        window.makeFirstResponder(composer)
-        type("@all")
-        XCTAssertEqual(composer.state.completion.first?.tag, "@all")
-        try press()
-        XCTAssertEqual(composer.string, "@all ")
     }
 
     func testEscapeClosesTheCompletionAndKeepsTheText() throws {

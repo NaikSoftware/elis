@@ -277,7 +277,6 @@ extension AppStore {
         // the exited daemons are gone; a headless origin re-adds the respawned one once it runs
         session.daemonBackedPanes.removeAll()
         session.splitPaneIdentity = nil
-        dropCanvasIfPaneGone(session)
         session.isSplit = false
         session.hasSplit = false
         session.splitFocused = false
@@ -292,7 +291,6 @@ extension AppStore {
         session.paneActivity[.left] = nil
         session.paneActivity[.right] = nil
         session.paneAgentCwd.removeAll()
-        session.paneAgents.removeAll()
         if session.agentIndicator.status != .idle, session.agentIndicator.statusPane != .scratch {
             showRemainingActivity(of: session)
         }

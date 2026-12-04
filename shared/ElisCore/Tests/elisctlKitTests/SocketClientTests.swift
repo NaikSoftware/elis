@@ -321,7 +321,6 @@ struct SocketClientTests {
             toggle_terminal_zoom        cmd+shift+return
             toggle_overlay              cmd+shift+j
             toggle_search               cmd+f
-            toggle_canvas               ctrl+cmd+c
           * toggle_sidebar              t
             toggle_file_panel           ctrl+cmd+e
             select_theme                -

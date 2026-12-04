@@ -57,10 +57,6 @@ public struct PaletteContext: Sendable, Equatable {
     public let activeSessionIsCompanion: Bool
     /// activeSessionIsRemote says the active session is attached from another Mac.
     public let activeSessionIsRemote: Bool
-    /// canvasAvailable says the active session's agent has an agent canvas.
-    public let canvasAvailable: Bool
-    /// canvasShown says the active session shows its agent canvas.
-    public let canvasShown: Bool
 
     /// remoteWindow is whether the frontmost window mirrors a server, whose rows change only on that server.
     public let remoteWindow: Bool
@@ -104,11 +100,7 @@ public struct PaletteContext: Sendable, Equatable {
                 remoteWindow: Bool = false,
                 remoteConnected: Bool = false,
                 remoteHasDetached: Bool = false,
-                marksBlocked: Bool = false,
-                canvasAvailable: Bool = false,
-                canvasShown: Bool = false) {
-        self.canvasAvailable = canvasAvailable
-        self.canvasShown = canvasShown
+                marksBlocked: Bool = false) {
         self.activeSessionIsPage = activeSessionIsPage
         self.activeSessionIsCompanion = activeSessionIsCompanion
         self.activeSessionIsRemote = activeSessionIsRemote
@@ -153,7 +145,6 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
     case previousWindow, nextWindow
     case firstSession, lastSession, showAttention
     case toggleSplit, toggleHorizontalSplit, closeSplit, swapPanes, toggleScratch, toggleOverlay, toggleTerminalZoom
-    case toggleCanvas
     case toggleSidebar, toggleFilePanel, toggleFlag, focusWorkspace
     case find, quickTerminal, dashboard, showAssistant, toggleFullscreen
     case increaseFontSize, decreaseFontSize, resetFontSize, selectTheme
@@ -191,8 +182,6 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
             return context.hasActiveSession && context.activeSessionHasSplit
         case .toggleOverlay:
             return context.hasActiveSession && context.activeSessionHasOverlay
-        case .toggleCanvas:
-            return context.hasActiveSession && (context.canvasAvailable || context.canvasShown)
         case .renameWorkspace, .focusWorkspace, .addWorkspaceToFocus, .toggleWorkspaceCollapse, .editFocusedWorkspaces:
             return context.hasCurrentWorkspace
         case .editFlaggedSessions:
@@ -326,7 +315,6 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .toggleScratch: return "Toggle Scratch"
         case .toggleOverlay: return "Toggle Overlays"
         case .toggleTerminalZoom: return "Toggle Terminal Zoom"
-        case .toggleCanvas: return "Toggle Agent Canvas"
         case .toggleSidebar: return "Toggle Sidebar"
         case .toggleFilePanel: return "Toggle File Panel"
         case .toggleFlag: return context.activeSessionFlagged ? "Unflag Session" : "Flag Session"
@@ -397,7 +385,6 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
         case .toggleScratch: return .toggleScratch
         case .toggleOverlay: return .toggleOverlay
         case .toggleTerminalZoom: return .toggleTerminalZoom
-        case .toggleCanvas: return .toggleCanvas
         case .toggleSidebar: return .toggleSidebar
         case .toggleFilePanel: return .toggleFilePanel
         case .toggleFlag: return .toggleFlag

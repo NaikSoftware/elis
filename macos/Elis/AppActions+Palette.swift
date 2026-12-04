@@ -55,9 +55,7 @@ extension AppActions {
             remoteWindow: activeStore?.catalogState != nil,
             remoteConnected: activeStore?.catalogState == .connected,
             remoteHasDetached: activeStore?.remoteActions?.mirror.detachedItems.isEmpty == false,
-            marksBlocked: activeStore?.marksBlocked == true,
-            canvasAvailable: activeStore?.activeSession?.canvasAvailable == true,
-            canvasShown: activeStore?.activeSession?.canvas != nil
+            marksBlocked: activeStore?.marksBlocked == true
         )
     }
 
@@ -115,7 +113,6 @@ extension AppActions {
         case .toggleScratch: toggleScratch()
         case .toggleOverlay: toggleOverlays()
         case .toggleTerminalZoom: toggleTerminalZoom()
-        case .toggleCanvas: toggleCanvas()
         case .toggleSidebar: toggleSidebar()
         case .toggleFilePanel: toggleFilePanel()
         case .toggleFlag: toggleFlagActiveSession()

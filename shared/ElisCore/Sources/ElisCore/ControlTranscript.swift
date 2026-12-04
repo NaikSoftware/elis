@@ -37,17 +37,6 @@ public struct ControlTranscriptItem: Codable, Sendable, Equatable {
     public var from: String?
     public var summary: String?
     public var status: String?
-    public var doneTime: String?
-    public var command: String?
-    public var background: Bool?
-    public var taskId: String?
-    public var denial: String?
-    public var decisionSource: String?
-    /// The permission decision `decisionSource` made: `allow` or `deny`.
-    public var decision: String?
-    public var messageCount: Int?
-    public var agentId: String?
-    public var runId: String?
 
     public init(kind: String, uuid: String, at: Int, time: String? = nil) {
         self.kind = kind
@@ -136,19 +125,6 @@ public struct ControlTranscriptMeta: Codable, Sendable, Equatable {
     public var skillsAt: Int?
     public var agents: [ControlTranscriptAgent]?
     public var workflows: [ControlTranscriptWorkflow]?
-    public var cost: ControlTranscriptCost?
-
-    public init() {}
-}
-
-/// Claude Code's last `cost-state` record; durations are milliseconds as written.
-public struct ControlTranscriptCost: Codable, Sendable, Equatable {
-    public var totalCostUSD: Double?
-    public var totalDuration: Int?
-    public var totalAPIDuration: Int?
-    public var totalToolDuration: Int?
-    public var totalLinesAdded: Int?
-    public var totalLinesRemoved: Int?
 
     public init() {}
 }
@@ -162,7 +138,6 @@ public struct ControlTranscriptAgent: Codable, Sendable, Equatable {
     public var description: String?
     public var startedAt: String?
     public var state: String
-    public var agentId: String?
 
     public init(id: String, state: String) {
         self.id = id
@@ -294,15 +269,12 @@ public struct ControlTranscriptSource: Sendable, Equatable {
     public var pane: StatusPane
     public var claudeDirectory: String
     public var agent: SessionLauncher
-    /// The agent's working directory, which a relative `session.file` path is joined to.
-    public var cwd: String?
 
-    public init(claudeSessionID: String, pane: StatusPane, claudeDirectory: String, agent: SessionLauncher = .claude, cwd: String? = nil) {
+    public init(claudeSessionID: String, pane: StatusPane, claudeDirectory: String, agent: SessionLauncher = .claude) {
         self.claudeSessionID = claudeSessionID
         self.pane = pane
         self.claudeDirectory = claudeDirectory
         self.agent = agent
-        self.cwd = cwd
     }
 }
 
@@ -327,22 +299,9 @@ public struct ControlTranscriptRefusal: Error, Equatable {
 public enum TranscriptForward {
     /// words join each free value to its flag, so a value starting with `-` is never read as an option.
     public static func words(session: String, paneID: String?, pane: StatusPane?, arguments: ClaudeTranscriptArguments) -> [String] {
-        ["session", "transcript", "--target", session] + paneWords(paneID: paneID, pane: pane)
+        ["session", "transcript", "--target", session]
+            + (paneID.map { ["--pane-id=" + $0] } ?? pane.map { ["--pane", $0.rawValue] } ?? [])
             + (arguments.after.map { ["--after=\($0)"] } ?? []) + (arguments.before.map { ["--before=\($0)"] } ?? [])
             + (arguments.held.map { ["--transcript=" + $0] } ?? []) + ["--max-bytes=\(arguments.maxBytes)"]
-            + (arguments.agent.map { ["--agent=" + $0] } ?? []) + (arguments.detail ? ["--detail"] : [])
-    }
-
-    static func paneWords(paneID: String?, pane: StatusPane?) -> [String] {
-        paneID.map { ["--pane-id=" + $0] } ?? pane.map { ["--pane", $0.rawValue] } ?? []
-    }
-}
-
-/// FileForward is a `session.file` read as the remote host's own `elisctl` arguments; the path is not among them, it
-/// goes as `RemoteSession.controlCommand`'s operand, after `--json` and `--`.
-public enum FileForward {
-    public static func words(session: String, paneID: String?, pane: StatusPane?, arguments: SessionFileArguments) -> [String] {
-        ["session", "file", "--target", session] + TranscriptForward.paneWords(paneID: paneID, pane: pane)
-            + (arguments.maxBytes.map { ["--max-bytes=\($0)"] } ?? [])
     }
 }

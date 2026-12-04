@@ -639,11 +639,11 @@ final class ControlServer {
     nonisolated private static func waitsOnNetwork(_ cmd: Command) -> Bool {
         // companion creation may ssh to a remote parent's origin, which can be this Mac's own socket; every session.text leaves the accept thread, as a covered remote pane's is read over ssh
         [.zmxTree, .zmxAttach, .zmxAttachGroup, .sessionRestart, .sessionCompanionNew, .sessionCompanionDuplicate,
-         .sessionCompanionPage, .sessionText, .sessionTranscript, .sessionFile, .windowRemoteOpen, .phoneEnable, .phonePort, .phoneRevoke].contains(cmd)
+         .sessionCompanionPage, .sessionText, .sessionTranscript, .windowRemoteOpen, .phoneEnable, .phonePort, .phoneRevoke].contains(cmd)
     }
 
     // these polling reads cannot change window nodes; skip the AppKit rebuild
-    nonisolated private static func leavesWindowsUnchanged(_ cmd: Command) -> Bool { [.eventsRead, .msgRead, .sessionTranscript, .sessionFile, .sessionUpload].contains(cmd) }
+    nonisolated private static func leavesWindowsUnchanged(_ cmd: Command) -> Bool { [.eventsRead, .msgRead, .sessionTranscript, .sessionUpload].contains(cmd) }
 
     /// Read bytes from `conn` up to (and excluding) the first newline. Returns nil on EOF-before-newline, a
     /// read error, the `maxLineBytes` cap, or the `readDeadlineSeconds` overall cap.
@@ -675,7 +675,7 @@ final class ControlServer {
             let deadline = DispatchTime.now() + .seconds(writeDeadlineSeconds)
             while offset < data.count {
                 if DispatchTime.now() > deadline { return false }
-                let n = Darwin.write(conn, base + offset, data.count - offset)
+                let n = write(conn, base + offset, data.count - offset)
                 if n < 0 {
                     if errno == EINTR { continue } // retry an interrupted write
                     return false
@@ -728,7 +728,7 @@ final class ControlServer {
                 .sessionCollapse, .sessionExpand, .sessionCompanionNew, .sessionCompanionPage, .sessionPage, .sessionCompanionDuplicate,
                 .sessionCompanionConvert, .sessionCompanionMove, .sessionCompanionPageAttach,
                 .sessionSplit, .sessionSplitClose, .sessionSwap, .sessionLead, .sessionRestart, .sessionScratch, .sessionFocus,
-                .sessionResize, .surfaceZoom, .sessionView,
+                .sessionResize, .surfaceZoom,
                 .surfaceCursor,
                 .sessionStatus, .sessionProgress, .sessionFlag, .sessionContext, .sessionTint, .workspaceTint, .workspaceFolder, .sessionSeen, .sessionRestore, .notify,
                 .fontInc, .fontDec, .fontReset, .keymapReload, .keymapList, .keymapRun, .hooksReload, .hooksList, .browserClear,
@@ -743,7 +743,7 @@ final class ControlServer {
                 .sessionOverlayResult, .sessionOverlaySubmit, .sessionOverlayCopy, .sessionOverlayText,
                 .sessionOverlayHide, .sessionOverlayShow, .sessionOverlayToggle, .sessionOverlayFollow, .sessionOverlaySearch,
                 .sessionOverlayChanges, .sessionOverlayFiles, .sessionOverlayWrap,
-                .sessionBackground, .sessionText, .sessionTranscript, .sessionFile, .sessionUpload, .sessionGrid, .sessionScroll, .sessionAttach, .quick, .quickType, .quickText,
+                .sessionBackground, .sessionText, .sessionTranscript, .sessionUpload, .sessionGrid, .sessionScroll, .sessionAttach, .quick, .quickType, .quickText,
                 .windowNew, .windowList, .windowSelect, .windowGo,
                 .windowClose, .windowRename, .windowDelete, .windowResize, .windowMove, .windowZoom,
                 .windowFullscreen, .windowMinimize, .windowRemoteOpen, .windowRemoteDismiss,

@@ -72,8 +72,7 @@ extension AppStore {
                         lastSelectedAt: session.lastSelectedAt?.timeIntervalSince1970,
                         tint: session.tint, parentID: session.parentID,
                         collapsed: session.isExpanded ? nil : true, ended: session.ended ? true : nil,
-                        scratchPaneIdentity: headless ? nil : session.localScratchIdentity,
-                        canvas: session.canvas.map(CanvasSnapshot.init))
+                        scratchPaneIdentity: headless ? nil : session.localScratchIdentity)
     }
 
     /// The single workspace-to-disk producer, used by the launch snapshot and by a closed workspace's
@@ -110,8 +109,6 @@ extension AppStore {
         session.fontSize = snapshot.fontSize
         session.initialSplitCwd = snapshot.splitCwd
         session.splitRatio = snapshot.splitRatio.map { min(AppStore.splitRatioMax, max(AppStore.splitRatioMin, $0)) }
-        session.restoreCanvas(snapshot.canvas)
-        if launchRestore { session.agentObservedPanes = [] }
         session.flagged = snapshot.flagged ?? false
         session.context = snapshot.context
         session.tint = snapshot.tint
