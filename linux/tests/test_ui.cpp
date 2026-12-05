@@ -452,6 +452,43 @@ private Q_SLOTS:
         QVERIFY(!part);
     }
 
+    void aRemovedLiveSessionClosesBeforeItsPage()
+    {
+        if (qEnvironmentVariableIsEmpty("ELIS_STATE_DIR"))
+            QSKIP("runs zmx daemons in <state>: run it through ctest, which sets a throwaway ELIS_STATE_DIR");
+        const QByteArray shell = qgetenv("SHELL");
+        qputenv("SHELL", "/bin/sh");
+        auto restoreShell = qScopeGuard([shell] { qputenv("SHELL", shell); });
+        Store store;
+        store.restoreModeAtLaunch = QStringLiteral("live");
+        MainWindow w(store, dir.filePath("removelive.json"));
+        w.restore({});
+        const QString a = store.addSession(store.addWorkspace("w"), {}, {}, QStringLiteral("exec sleep 60"));
+        store.select(a);
+        w.show();
+        const QString pane = store.session(a)->paneId;
+        auto killDaemon = qScopeGuard([pane] { Zmx::kill(stateDir(), {pane}); });
+        QTRY_COMPARE_WITH_TIMEOUT(Zmx::lead(pane).role, QStringLiteral("leader"), 5000);
+        const auto parts = w.findChildren<KParts::ReadOnlyPart *>(Qt::FindDirectChildrenOnly);
+        QCOMPARE(parts.size(), 1);
+        QPointer<KParts::ReadOnlyPart> part = parts.first();
+        // Konsole parses what the client writes as it detaches (OSC 110/111/112) against the view: the session ends it
+        QPointer<QWidget> display = terminalDisplay(part);
+        bool viewDiedWithContainer = false;
+        QObject watch;
+        for (QWidget *up = display->parentWidget(); up && up != &w; up = up->parentWidget())
+            connect(up, &QObject::destroyed, &watch, [&, up] {
+                for (QWidget *at = display ? display->parentWidget() : nullptr; at && !viewDiedWithContainer; at = at == up ? nullptr : at->parentWidget())
+                    viewDiedWithContainer = at == up;
+            });
+        QEventLoop loop; // the app's own: QTRY's explicit DeferredDelete reorders the teardown
+        QTimer::singleShot(0, &loop, [&] { store.removeSession(a); });
+        QTimer::singleShot(1500, &loop, &QEventLoop::quit);
+        loop.exec();
+        QVERIFY(!part);
+        QVERIFY(!viewDiedWithContainer);
+    }
+
     void paneLeadCoverNamesPhoneWhenPhoneLeads()
     {
         auto reset = qScopeGuard([] { elis_free(elis_phone_viewers_reset()); });

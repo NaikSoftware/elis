@@ -73,6 +73,7 @@
 #include <QVBoxLayout>
 
 #include <csignal>
+#include <memory>
 
 // A very light wash of the shown session's background tint over the terminal, so panels tell apart by colour.
 // Not in the stack's layout: it covers the whole stack and lets every mouse event through to the terminal.
@@ -272,6 +273,8 @@ static QObject *sessionOf(KParts::ReadOnlyPart *part)
 // view's font. Closed first, the session ends with its view and the part deletes itself.
 void retirePart(KParts::ReadOnlyPart *part)
 {
+    if (!part)
+        return;
     QObject *session = sessionOf(part);
     if (!session || !QMetaObject::invokeMethod(session, "close"))
         part->deleteLater();
@@ -523,7 +526,19 @@ MainWindow::MainWindow(Store &store, const QString &statePath)
             // only once the view is gone: a client that ends first has Konsole queue its display's deletion, and the
             // page's teardown then destroys that display under its half-deleted container (SIGSEGV in toggleActionsBasedOnState)
             connect(p.view, &QObject::destroyed, [dir = stateDir(), daemons] { Zmx::kill(dir, daemons); });
-            p.view->deleteLater(); // closes the ptys, which hangs up the shells
+            // nor before its parts: a session torn down with the page outlives its view and parses what its client
+            // writes on the way out (OSC 112); closed first, with its daemon still up, the client leaves silently
+            auto left = std::make_shared<int>(0);
+            for (KParts::ReadOnlyPart *part : {p.main, p.right})
+                if (part && ++*left)
+                    connect(part, &QObject::destroyed, p.view, [view = p.view, left] {
+                        if (--*left == 0)
+                            view->deleteLater();
+                    });
+            retirePart(p.main);
+            retirePart(p.right);
+            if (*left == 0)
+                p.view->deleteLater();
         }
     });
     connect(&m_store, &Store::selectionChanged, this, &MainWindow::showSelected);
@@ -2237,6 +2252,8 @@ MainWindow::~MainWindow()
 {
     // ~QWidget would delete the parts after our members are gone, while their destroyed handlers still run
     m_quitting = true;
+    // a removed session's page waits for Konsole to delete its closed parts (sessionRemoved): let it before the page goes
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     for (const Panes &p : std::as_const(m_panes))
         delete p.view; // its parts go with their widgets
     // a still-running PATH probe would emit finished() into our destroyed members when ~QObject kills it

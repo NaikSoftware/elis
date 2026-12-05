@@ -30,7 +30,7 @@ class PartBridge;
 namespace KParts { class ReadOnlyPart; }
 
 QWidget *terminalDisplay(KParts::ReadOnlyPart *part); // the part's Konsole::TerminalDisplay
-void retirePart(KParts::ReadOnlyPart *part); // drops a part whose pane lives on in another one
+void retirePart(KParts::ReadOnlyPart *part); // closes a live part's session first, so the part deletes itself with its view
 void zoomFontTo(QWidget *display, double points);
 QString konsoleFileLink(QString text); // a Konsole file hotspot's text as a path with an optional :line[:column]
 
