@@ -1,52 +1,34 @@
-Elis Mobile is the control center for your AI coding agents. See and steer every coding agent running on your computers from your phone: which one is working, which one needs you, and which one is done.
+Elis Mobile is the phone companion to Elis, the terminal workspace for AI coding agents. See every agent running on your computers, which one is working, which one needs you and which one is done, and steer it from your phone.
 
-It is the phone companion to Elis, the terminal workspace for AI coding agents, and it needs the Elis desktop app on your computer: a Mac (Apple Silicon, macOS 14 or later) or a Linux computer. Elis is open source under the MIT license, and so is this app.
+It needs the Elis desktop app on a Mac or a Linux computer. Elis and this app are open source (MIT).
 
 Every agent at a glance
-• The same workspaces and sessions as on your computer, with Claude Code, Codex, OpenCode, Antigravity and plain terminal sessions side by side.
-• Each session shows its agent's status: working, blocked and waiting for you, or done. A working agent pulses and can show its progress and what it is doing right now.
-• Needs you puts blocked and finished agents on top, with quick answer buttons for a blocked one.
-• Filter by Blocked, Done or Flagged, rename and flag sessions, and reopen a closed one.
+• Your workspaces and sessions, each with its agent's status and progress.
+• Needs you puts blocked and finished agents on top.
+• Filter, rename, flag and reopen sessions.
 
 Answer from your phone
-• When Claude Code asks a question, asks permission to run a tool or asks you to approve a plan, the phone shows a card with its options as buttons and vibrates.
-• Pick several answers, add a note or a reason, or type your own. Options that save a rule ask for a second tap.
-• Every key is checked against the agent's screen before it is sent, and the phone stops if the prompt changed on the computer.
+• When an agent asks a question or for permission, the phone vibrates and shows the options as buttons. Pick one, add a note or type your own answer.
 
 Chat with your agents
-• Open a Claude Code or Antigravity session as a native chat drawn from its transcript: your prompts, the agent's replies and its tool calls with their output.
-• Send messages, stop a turn, and attach files and photos from the phone.
-• With Claude Code, also see diffs, subagents and the to-do list, queue messages while it works, use the / menu, and change the permission mode or model.
+• Open a session as a chat: your prompts, the agent's replies and its tool calls. Send messages, stop a turn, and attach files and photos.
 
 The live terminal
-• Open any session as its terminal. Term mode fits the program to the phone's columns and rows, so it redraws for the phone and nothing wraps, and gives the size back when you leave.
-• Type straight into the program with the phone's keyboard and the key row, or turn on the composer for longer text.
+• Open any session as its terminal, fitted to the phone's screen, and type straight into it.
 
-Start an agent
-• Start a session in any workspace with the agents installed on your computer: Claude Code, Codex, OpenCode, Antigravity or a plain terminal. Give it a name and a folder.
+And more
+• Start a session with any agent installed on your computer.
+• Ask Elis: the Elis assistant as a chat over your sessions.
+• Pages an agent opens, such as a dev server or a markdown file, show on the phone.
+• Alerts when an agent blocks or finishes, even in the background.
+• Pair several computers.
 
-Ask Elis
-• Ask Elis opens the Elis assistant as a chat sheet over your sessions. Ask what needs attention, or have it message sessions for you; @ picks a session, a workspace or all of them.
-
-Pages from a Mac
-• When the computer is a Mac, a page an agent opens over a session, such as a local dev server, a markdown file or a picture, shows in a sheet on the phone while you work in that session. On Linux, pages stay on the computer.
-
-Alerts in the background
-• The phone alerts you when an agent blocks, finishes or sends a notification, even with the app in the background. A tap opens that session. Turn it off under More.
-
-Several computers
-• Pair more than one computer and switch between them from the app.
-
-A direct, encrypted connection
-• The phone connects straight to the relay Elis runs on your computer, over your local network, or over Bluetooth when there is no Wi-Fi.
-• Pairing is a QR code shown by Elis on the computer. The phone checks the computer's certificate against it, and revoking the pairing on the computer disconnects every phone.
-• No account and no cloud service in between.
+Direct and encrypted
+• The phone connects straight to Elis on your computer over Wi-Fi or Bluetooth, paired with a QR code. No account and no cloud.
 
 Getting started
 1. Install Elis on your computer: github.com/NaikSoftware/elis
-2. In Elis, open Connect a Phone (in the Elis menu on a Mac, in Settings on Linux) and switch it on.
+2. In Elis, open Connect a Phone and switch it on.
 3. Scan the QR code with this app.
 
 Requires Android 15 or later.
-
-Claude Code, Codex, Antigravity and OpenCode belong to their owners. Elis supports them as agents and is not affiliated with or endorsed by them.
