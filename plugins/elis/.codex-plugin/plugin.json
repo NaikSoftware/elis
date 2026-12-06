@@ -1,6 +1,6 @@
 {
   "name": "elis",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Drive Elis, a native terminal for macOS and Linux, programmatically via its elisctl CLI and local control socket.",
   "author": {
     "name": "NaikSoftware"

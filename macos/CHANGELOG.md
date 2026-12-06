@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.1.0 - 2026-12-07
+
+### New Features
+
+- **Elis for Linux.** The Qt6/KDE app, with Konsole as its terminal: workspaces and agent status, live sessions, the session palette, file panel, pages, the phone link and `elisctl`. On KDE neon (amd64) install it with `sudo apt install ./elis_1.1.0_amd64.deb`, which pulls in Qt 6.11+, KDE Frameworks 6.31+, Qt WebEngine, `konsole-kpart` and `openssl`, and recommends `wl-clipboard` (or `xclip`) for image paste and `bluez` for the phone's Bluetooth link. Elsewhere, build it from source as `linux/README.md` describes
+- **Elis assistant.** Ask Elis in plain words to arrange sessions, start agents or show something; an agent you choose (Claude Code, Codex, Antigravity or OpenCode) does it through `elisctl`. It is on the Mac, on Linux and on the phone, and either side can clear the chat
+- **Chat on the phone.** Claude Code and Antigravity sessions open as a chat: tool runs, thinking, workflows, follow-ups queued mid-turn, and files attached to a prompt. Pages and dev servers shown on a session open on the phone too, and the phone can type straight into the pane it shows
+- **CI status in the sidebar.** A session's second line shows the GitHub CI state of the repository its agent works in; click it for the checks and their pages. It and the file panel follow the agent's working directory
+- **Progress in the session row.** An agent's reported progress fills its row, on the desktop and on the phone
+- **Keep awake.** The computer stays awake while an agent works; Settings turns it off
+- **Rename reaches the agent.** Renaming a session renames the Claude Code conversation running in it
+- **Homebrew.** The Mac app installs from the `naiksoftware/tap` cask (see the README), and each release updates it
+- A click on an empty workspace opens its + launcher menu, and the phone's New session offers only the agents the computer found
+
+### Bug Fixes
+
+- Closing a session from the phone no longer shows a "no session" notice
+- A Claude Code fork's subagent finishing no longer marks an idle row as working
+- Antigravity CLI sessions report their status on their rows
+- The phone's Bluetooth link no longer re-reads history while idle
+
 ## v1.0.0 - 2026-11-18
 
 The first Elis release: a terminal workspace for AI coding agents on macOS, with a Linux server and an Android app.

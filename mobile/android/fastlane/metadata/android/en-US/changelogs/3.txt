@@ -1,0 +1,1 @@
+Closing a session from the phone no longer shows a "no session" notice, and a session closed on the computer while open on the phone now leaves quietly.

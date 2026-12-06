@@ -48,5 +48,5 @@
   },
   "featureAlt": "A laptop running Elis and a phone running Elis Mobile showing the same agent sessions, linked by an encrypted connection",
   "featureTagline": "Control center for your AI agents",
-  "releaseNotes": "First public release of Elis Mobile. See every agent session on your computers with its status, answer Claude Code prompts with one tap, chat with Claude Code and Antigravity, use the live terminal fitted to the phone, start sessions, get alerts when an agent blocks or finishes, and pair several computers."
+  "releaseNotes": "Closing a session from the phone no longer shows a \"no session\" notice, and a session closed on the computer while open on the phone now leaves quietly."
 }

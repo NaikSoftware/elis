@@ -181,3 +181,17 @@ install(DIRECTORY ${ELIS_MARKDOWN} DESTINATION ${CMAKE_INSTALL_DATADIR}/elis)
 # a build-tree run finds the shipped agent-status package and skill in the source tree
 target_compile_definitions(elis-ui PRIVATE ELIS_SOURCE_AGENT_STATUS="${ELIS_AGENT_STATUS}" ELIS_SOURCE_SKILL="${ELIS_SKILL}"
   ELIS_SOURCE_MARKDOWN="${ELIS_MARKDOWN}")
+
+# `cpack -G DEB -D CPACK_PACKAGE_VERSION=X.Y.Z` from a build configured with -DCMAKE_INSTALL_PREFIX=/usr.
+# Depends comes from dpkg-shlibdeps, so the package installs only beside the Qt/KF6 it was built against.
+set(CPACK_PACKAGE_NAME elis)
+set(CPACK_PACKAGE_CONTACT "NaikSoftware <https://github.com/NaikSoftware/elis/issues>")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Terminal workspace for AI coding agents")
+set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://naiksoftware.github.io/elis/")
+set(CPACK_DEBIAN_PACKAGE_SECTION x11)
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+# loaded as a plugin or run as a command, so dpkg-shlibdeps cannot see them
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "konsole-kpart, openssl")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "wl-clipboard | xclip, bluez")
+include(CPack)

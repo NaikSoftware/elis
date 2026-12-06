@@ -15,6 +15,15 @@ in Konsole.
 
 ![Elis: workspaces of agent sessions with status dots, a split session running Claude Code and tests](docs/images/elis.png)
 
+## Install
+
+On KDE neon (amd64), install the `.deb` from the [latest release](https://github.com/NaikSoftware/elis/releases/latest):
+`sudo apt install ./elis_*_amd64.deb` pulls in Qt 6, KDE Frameworks 6, Qt WebEngine, `konsole-kpart` and `openssl`,
+and recommends `wl-clipboard` (or `xclip`) and `bluez`. It needs at least the Qt and KDE Frameworks it was built
+against, so update neon first; on other distributions build it from source.
+To package a build yourself: configure with `-DCMAKE_INSTALL_PREFIX=/usr`, build, then
+`cpack --config build/CPackConfig.cmake -G DEB -D CPACK_PACKAGE_VERSION=X.Y.Z`.
+
 ## Build and install
 
 Needs Qt 6 (Widgets, Network, DBus, Svg), KDE Frameworks 6 (CoreAddons, XmlGui, Config, Notifications, KParts,
