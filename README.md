@@ -14,6 +14,7 @@ Elis keeps them in one tree:
 - **Workspaces.** A workspace holds the sessions of one project and remembers its project folder. A new session opens there.
 - **Agent status.** Claude Code, Codex, Pi, OpenCode, Antigravity CLI and other agents report their state onto their session's row. A working agent shows a slow wave across its row; a blocked one asks for you.
 - **Session switcher.** Click the session title in the title bar or press ⌃P. Search every session, see the ones that need you, and reopen recently closed ones.
+- **Elis assistant.** A chat pinned above the workspaces. Ask it in plain words to arrange sessions, start agents or message them; their replies come back to the same chat.
 - **File panel.** A directory tree of the session's folder beside the terminal, with a context menu, clipboard, and drag and drop. Drag a file or a session into an agent's prompt to give it the path or the session's id.
 - **Live sessions.** Quit, update or relaunch the app while your agents keep running, mid-turn included. The next launch reattaches to them with their screen state.
 - **Splits, companions and overlays.** Split a session, pin a log tail or a second shell under it, or run a program in an overlay without touching the shell underneath.
@@ -22,7 +23,7 @@ Elis keeps them in one tree:
 
 <p align="center">
   <img src="docs/screenshots/switcher.png" width="49%" alt="The session switcher over the terminal, with the sessions that need you at the top">
-  <img src="docs/screenshots/file-panel.png" width="49%" alt="The file panel beside an agent, with a dropped file path in its prompt">
+  <img src="docs/screenshots/assistant.png" width="49%" alt="The Elis assistant chat, with a message to two sessions and their replies as cards">
 </p>
 
 The terminal engine is [Ghostty](https://ghostty.org)'s libghostty on macOS and [Konsole](https://konsole.kde.org) on Linux.
@@ -68,8 +69,8 @@ The build is not notarized; the cask clears its quarantine flag. Or install the 
 **Linux** (Qt6/KDE): on KDE neon, install the `.deb` from the [latest release](https://github.com/NaikSoftware/elis/releases/latest)
 with `sudo apt install ./elis_*_amd64.deb`; elsewhere, build it from source with the steps in [`linux/`](linux/).
 
-**Android:** the same release has `elis-mobile.apk`.
-Open it on the phone, or run `adb install -r elis-mobile.apk`.
+**Android:** install Elis Mobile from [Google Play](https://play.google.com/store/apps/details?id=ua.naiksoftware.elis).
+The same release also has `elis-mobile.apk`: open it on the phone, or run `adb install -r elis-mobile.apk`.
 
 ## Scripting
 

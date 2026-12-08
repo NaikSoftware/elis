@@ -76,7 +76,6 @@ h2{font-size:clamp(36px,4vw,52px);line-height:1}
 .lede{font-size:clamp(17px,1.4vw,19px);line-height:1.55;color:var(--muted);margin:0;text-wrap:pretty}
 .lede b{color:var(--text);font-weight:500}
 .ctas{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
-.tlink{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:15px;padding:0 6px;height:48px}
 .fine{margin-top:14px;font-size:13px;color:var(--muted)}
 .agents{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;align-items:center}
 .agents .lbl{font:500 12px var(--mono);color:var(--muted);margin-right:4px}
@@ -97,7 +96,6 @@ h2{font-size:clamp(36px,4vw,52px);line-height:1}
 .kick{font:500 12px/1 var(--mono);color:var(--accent);text-transform:uppercase;letter-spacing:.12em;margin-bottom:18px}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:64px;align-items:center}
 .dragrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:56px;align-items:center}
-.panes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:40px}
 .body{font-size:17px;line-height:1.6;color:var(--muted);margin:18px 0 0;text-wrap:pretty;max-width:540px}
 .mono{font-family:var(--mono);font-size:.92em;color:var(--text)}
 kbd{font:500 13px var(--mono);padding:2px 7px;border-radius:6px;background:var(--surface2);border:1px solid #3C3C43;color:var(--text)}
@@ -119,13 +117,9 @@ kbd{font:500 13px var(--mono);padding:2px 7px;border-radius:6px;background:var(-
 .code-top{padding:12px 16px;border-bottom:1px solid var(--line);font:500 12px var(--mono);color:var(--muted)}
 .pre{padding:18px 20px 20px;font:13.5px/1.75 var(--mono);color:var(--text)}
 .cl{white-space:pre-wrap;overflow-wrap:anywhere;padding-left:2ch;text-indent:-2ch}
-.cl + .cl.gap{margin-top:12px}
 .ck{color:var(--accent)}
 .cs{color:#9FD4A8}
 .cv{color:#8DB8FF}
-.cm{color:var(--muted)}
-.dim{color:#76767F;padding-left:2ch}
-.msg{font-style:italic;color:var(--muted)}
 .platforms{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;margin-top:36px;align-items:start}
 .pcol{display:grid;gap:16px}
 .plat{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:26px;display:flex;flex-direction:column;gap:10px}
@@ -148,8 +142,7 @@ kbd{font:500 13px var(--mono);padding:2px 7px;border-radius:6px;background:var(-
 .navlinks{display:none}
 .nav .btn{margin-left:auto}
 .herobody{padding-top:20px}
-.herorow,.split,.feat,.phonewrap,.platforms,.dragrow,.panes{grid-template-columns:minmax(0,1fr);gap:28px}
-.panes{gap:14px;margin-top:28px}
+.herorow,.split,.feat,.phonewrap,.platforms,.dragrow{grid-template-columns:minmax(0,1fr);gap:28px}
 .sec,.sec.tight{padding:64px 0}
 .feat{margin-top:28px}
 .phones{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:420px}
@@ -162,7 +155,6 @@ kbd{font:500 13px var(--mono);padding:2px 7px;border-radius:6px;background:var(-
 .field .shot.desk img{position:static;height:100%;width:auto;max-width:none;scroll-snap-align:start}
 .swipe{display:block;margin-top:10px;font:500 12px var(--mono);color:var(--ink)}
 .ctas .btn{width:100%}
-.tlink{padding:0}
 .pre{padding:16px 14px;font-size:12.5px}
 }
     </style>
@@ -207,7 +199,7 @@ kbd{font:500 13px var(--mono);padding:2px 7px;border-radius:6px;background:var(-
               <div class="ctas">
                 <a class="btn pri" href="https://github.com/NaikSoftware/elis/releases/latest"><svg class="i"><use href="#i-dl"></use></svg>Download for macOS</a>
                 <a class="btn alt" href="https://github.com/NaikSoftware/elis/tree/master/linux"><svg class="i"><use href="#i-monitor"></use></svg>Download for Linux</a>
-                <a class="tlink" href="https://github.com/NaikSoftware/elis/releases/latest">Android APK<svg class="i"><use href="#i-arrow"></use></svg></a>
+                <a href="https://play.google.com/store/apps/details?id=ua.naiksoftware.elis"><img src="assets/google-play-badge.png" width="568" height="172" alt="Get it on Google Play" style="height:48px;width:auto;display:block" /></a>
               </div>
               <div class="fine">macOS 14+ on Apple Silicon · Linux: Qt6/KDE, build from source · MIT</div>
             </div>
@@ -237,34 +229,15 @@ kbd{font:500 13px var(--mono);padding:2px 7px;border-radius:6px;background:var(-
         </div>
       </section>
 
-      <section class="sec" id="agents">
+      <section class="sec" id="assistant">
         <div class="wrap">
           <div class="dragrow">
             <div>
-              <div class="kick">Drag and drop</div>
-              <h2>Agents coordinate <em>with each other.</em></h2>
-              <p class="body">Drag sessions and files into an agent's prompt. A file from the file panel adds its path. A session adds its id, and the agent can talk to that session.</p>
+              <div class="kick">Elis assistant</div>
+              <h2>One chat <em>for all sessions.</em></h2>
+              <p class="body">Elis is a chat pinned above the workspaces. Ask it in plain words to arrange sessions, start agents or show something. Tag a session, a workspace or <span class="mono">@all</span> to message their agents, and their replies come back to the same chat. Claude Code, Codex, Antigravity or OpenCode runs it, and the phone has it too.</p>
             </div>
-            <div class="shot desk"><img src="assets/shot-desktop-files.webp" width="2374" height="1392" loading="lazy" alt="The file panel beside the pair-link agent, with a dropped file path in its prompt" /></div>
-          </div>
-          <div class="panes">
-            <div class="code">
-              <div class="code-top">ui-tests</div>
-              <div class="pre">
-                <div class="cl"><span class="ck">❯</span> Claude session <span class="cv">6293f019</span> also uses emulator-5554. Tell it that you are about to run UI tests on it, and ask it to wait until you say the emulator is free.</div>
-                <div class="dim">Called 1 tool</div>
-                <div class="cl">● I told session <span class="cv">6293f019</span> ("Pairing screen") that I'm running UI tests on emulator-5554. It will wait until I say the emulator is free.</div>
-                <div class="cl gap"><span class="ck">❯</span> Tests are done. Tell Claude session <span class="cv">6293f019</span> that emulator-5554 is free.</div>
-              </div>
-            </div>
-            <div class="code">
-              <div class="code-top">pair-link</div>
-              <div class="pre">
-                <div class="cl"><span class="cm">›</span> <span class="msg">Message from @UI-tests-on-emulator…: I'm about to run UI tests on emulator-5554. Please wait until I tell you it's free.</span></div>
-                <div class="cl">● OK. I'll keep off emulator-5554 until you tell me it's free.</div>
-                <div class="cl gap"><span class="cm">›</span> <span class="msg">Message from @UI-tests-on-emulator…: emulator-5554 is free now: my UI tests are done, and you can use the emulator again.</span></div>
-              </div>
-            </div>
+            <div class="shot desk"><img src="assets/shot-desktop-assistant.webp" width="2374" height="1392" loading="lazy" alt="The Elis assistant chat, with a message to two sessions and their replies as cards" /></div>
           </div>
         </div>
       </section>
@@ -336,8 +309,8 @@ kbd{font:500 13px var(--mono);padding:2px 7px;border-radius:6px;background:var(-
               <div class="plat">
                 <span class="pk"><svg class="i"><use href="#i-phone"></use></svg>Android</span>
                 <h3>Phone app</h3>
-                <p>The APK is in the same release. To pair, open the app menu ▸ Connect a Phone…</p>
-                <a class="btn alt sm" href="https://github.com/NaikSoftware/elis/releases/latest"><svg class="i"><use href="#i-dl"></use></svg>Download the APK</a>
+                <p>Install Elis Mobile from Google Play, or take <a href="https://github.com/NaikSoftware/elis/releases/latest">the APK</a> from the latest release. To pair, open the app menu ▸ Connect a Phone…</p>
+                <a href="https://play.google.com/store/apps/details?id=ua.naiksoftware.elis" style="align-self:flex-start;margin-top:6px"><img src="assets/google-play-badge.png" width="568" height="172" alt="Get it on Google Play" style="height:48px;width:auto;display:block" /></a>
               </div>
             </div>
           </div>
