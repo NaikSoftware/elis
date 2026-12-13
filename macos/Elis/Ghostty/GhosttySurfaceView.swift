@@ -146,6 +146,7 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
     /// libghostty has no font-size getter or change event, so this rides CELL_SIZE and reads the inherited config.
     var onFontSizeChange: ((Double) -> Void)?
     var onPwdChange: ((String) -> Void)? // every OSC 7 report of a session pane, for its workspace's remembered folder
+    var onTitleChange: ((String) -> Void)? // every title a session pane's program sets, for `AppStore.applyTerminalTitle`
 
     /// Called when libghostty enters search mode (START_SEARCH) with the current needle (nil when none). The
     /// main/split factory toggles the session's search bar: visible → send `end_search` (the ⌘F-again close),
@@ -533,12 +534,10 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
         // one value for the log and the drop below, so a trace can never name a cwd the check did not use.
         let paneCwd = session.map { isSplitPane ? $0.cwd(for: .right) : $0.effectiveCwd }
         logger.debug("terminal title pane=\(self.paneToken, privacy: .public) split=\(self.isSplitPane) cwd=\(paneCwd ?? "<none>", privacy: .public) title=\(rawTitle, privacy: .public)")
-
-        // libghostty answers OSC 7 with a synthetic title equal to the pwd, and its PWD action does not
-        // reliably reach `applyPwd` before that title, so no arming handshake catches it. A shell titles
-        // with a basename or an abbreviated path, never the bare absolute cwd. Compares the SANITIZED
-        // title, since `applyPwd` stores a sanitized cwd. Residual: between a cd and its OSC 7 the cwd
-        // here is still the old one, so a synthetic title for the NEW directory is accepted.
+        onTitleChange?(title)
+        // libghostty answers OSC 7 with a synthetic title equal to the (sanitized) pwd, not reliably after `applyPwd`,
+        // and a shell never titles with the bare absolute cwd. Residual: between a cd and its OSC 7 the cwd here is
+        // still the old one, so a synthetic title for the NEW directory is accepted.
         if title == paneCwd { return }
 
         if isSplitPane {
@@ -902,6 +901,7 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
         onGridChange = nil
         onFontSizeChange = nil
         onPwdChange = nil
+        onTitleChange = nil
         onSearchStart = nil
         onSearchEnd = nil
         onSearchTotal = nil
