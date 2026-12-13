@@ -145,6 +145,7 @@ private:
     // links.cpp: a left press or release on a terminal display, its modifiers as Konsole will see them; returns them
     // with the link chord taken out when Elis opens the link itself
     Qt::KeyboardModifiers linkClick(QWidget *display, QMouseEvent *mouse, Qt::KeyboardModifiers effective, bool tracking);
+    void setAgentImagePreview(KParts::ReadOnlyPart *part, bool enabled);
     void followLink(const QString &id, const QJsonObject &route); // elis_link_route's answer, carried out
     // the pane or program-overlay part showing a terminal display, with its session and whether it is an overlay's
     KParts::ReadOnlyPart *partOf(QWidget *display, QString *id = nullptr, bool *overlay = nullptr) const;

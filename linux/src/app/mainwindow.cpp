@@ -1944,9 +1944,23 @@ void MainWindow::sampleAgents()
                 codexPanes << sample.pane;
         m_store.setCodexPanes(s->id, codexPanes);
         QStringList agentPanes;
-        for (const Sample &sample : samples)
+        for (const Sample &sample : samples) {
+            const bool right = sample.pane == QLatin1String("right");
+            const QString paneId = right ? s->splitPaneId : s->paneId;
             if (!sample.agent.isEmpty())
-                agentPanes << (sample.pane == QLatin1String("right") ? s->splitPaneId : s->paneId);
+                agentPanes << paneId;
+#ifdef ELIS_HAS_WEBENGINE
+            auto *pane = right ? m_panes.value(s->id).right : part;
+            if (pane && !sample.agent.isEmpty()) {
+                // In Live mode Konsole tracks the attach client, whose cwd can differ from the agent's.
+                QString cwd = s->agentCwd.value(paneId);
+                if (cwd.isEmpty() && !sample.group.isEmpty())
+                    cwd = QFile::symLinkTarget(QStringLiteral("/proc/%1/cwd").arg(sample.group.first()));
+                pane->setProperty("elisAgentCwd", cwd);
+            }
+            setAgentImagePreview(pane, !sample.agent.isEmpty());
+#endif
+        }
         s->agentCwd.removeIf([&](const auto &it) { return !agentPanes.contains(it.key()); }); // its agent exited
         if (pick && pick->agent == QLatin1String("claude")) { // kept after claude exits: reopening the closed session resumes it
             static const QString sessions = claudeHome(qEnvironmentVariable("CLAUDE_CONFIG_DIR"), QDir::homePath()) + QStringLiteral("/sessions");

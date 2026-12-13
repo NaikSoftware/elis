@@ -104,6 +104,8 @@ cmake --install build && kbuildsycoca6 --noincremental
   as a sidebar row of their own, saved and restored like any session. With Settings ▸ General ▸ Sessions ▸ Open links in
   set to an overlay, a clicked web link opens in the session's page; a clicked markdown, picture, text or HTML file
   opens as its page in every mode.
+- In an agent terminal such as Codex or Claude Code, hover over a local PNG, JPEG, GIF or WebP path
+  to preview the image. Relative paths resolve from the agent’s working directory. Choose **Open** to view the original in your default application.
 
 ## Beyond Elis
 
