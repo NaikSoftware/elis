@@ -43,6 +43,7 @@
 #include <QPointer>
 #include <QTemporaryDir>
 #include <QToolButton>
+#include <QToolTip>
 #include <QSignalSpy>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -1773,6 +1774,77 @@ private Q_SLOTS:
         QMouseEvent release(QEvent::MouseButtonRelease, at, display->mapToGlobal(at), Qt::LeftButton, Qt::NoButton, mods);
         QApplication::sendEvent(display, &release);
         return release.modifiers();
+    }
+
+    void agentImageHoverOpensOnlyOnButtonClick()
+    {
+        QTemporaryDir root(QStringLiteral("/tmp/elis-hover-XXXXXX"));
+        const QString path = root.filePath("shot.png");
+        QImage image(900, 450, QImage::Format_RGB32);
+        image.fill(Qt::blue);
+        QVERIFY(image.save(path));
+        const QString spaced = root.filePath("agent shot.png");
+        QVERIFY(image.save(spaced));
+        const QString relative = QStringLiteral("docs/maps/example/style_frame_codex.png");
+        QVERIFY(QDir(root.path()).mkpath(QFileInfo(relative).path()));
+        QVERIFY(image.save(root.filePath(relative)));
+        QList<QUrl> external;
+        PageOverlay::openExternally = [&](const QUrl &url) { external << url; };
+        auto cleanup = qScopeGuard([] { PageOverlay::openExternally = nullptr; });
+        PageWindow p(dir.filePath("hover.json"));
+        QVERIFY(QTest::qWaitForWindowActive(&p.w));
+        QWidget *term = display(p.w);
+        QVERIFY(term);
+        QString error;
+        // Live pane: the agent works in another directory than the terminal's attach client.
+        p.w.type(p.id, "left", QStringLiteral("clear; echo %1; echo '  • Image: `agent shot.png`'; "
+                                            "printf '  \\033[4;34m%3\\033[0m. Кадр\\n'; (cd %2 && bash -c 'exec -a codex sleep 45')\n")
+                                    .arg(path, root.path(), relative), &error);
+        QTRY_COMPARE_WITH_TIMEOUT(p.store.session(p.id)->agent, QStringLiteral("codex"), 10000);
+        const QPoint at = linkCell(term, path);
+        QVERIFY(at.x() >= 0);
+        auto *preview = term->findChild<QFrame *>("agentImagePreview");
+        QVERIFY(preview);
+        QTest::mouseMove(term, at);
+        QTRY_VERIFY(preview->isVisible());
+        QTest::qWait(500); // past Konsole's separate thumbnail timer
+        QVERIFY(!QToolTip::text().contains(QLatin1String("data:image/png;base64")));
+        auto *button = preview->findChild<QPushButton *>();
+        QVERIFY(button);
+        QVERIFY(preview->findChild<QLabel *>()->pixmap().width() <= 320);
+        QTest::mouseMove(button);
+        QTest::qWait(400);
+        QVERIFY(preview->isVisible());
+        QVERIFY(external.isEmpty());
+        QTest::mouseClick(button, Qt::LeftButton);
+        QCOMPARE(external, QList<QUrl>{QUrl::fromLocalFile(path)});
+        QVERIFY(!preview->isVisible());
+        QTest::mouseMove(term, at);
+        QTRY_VERIFY(preview->isVisible());
+        QTest::mouseMove(term, term->rect().bottomRight() - QPoint(20, 20));
+        QTRY_VERIFY(!preview->isVisible());
+
+        // The second path is printed as inline code. Konsole has no file hotspot for the
+        // complete name with a space, so locate the cell independently of the link filter.
+        QPoint pos(0, 0);
+        while (pos.ry() < term->height() && KonsolePrivate::cellAt(term, pos).y() < 1)
+            ++pos.ry();
+        while (pos.rx() < term->width() && KonsolePrivate::cellAt(term, pos).x() < 16)
+            ++pos.rx();
+        QCOMPARE(KonsolePrivate::cellAt(term, pos), QPoint(16, 1));
+        QTest::mouseMove(term, pos);
+        QTRY_VERIFY(preview->isVisible());
+        QTest::mouseClick(button, Qt::LeftButton);
+        QCOMPARE(external.last(), QUrl::fromLocalFile(spaced));
+
+        // An underlined relative path followed by sentence punctuation.
+        while (pos.ry() < term->height() && KonsolePrivate::cellAt(term, pos).y() < 2)
+            ++pos.ry();
+        QCOMPARE(KonsolePrivate::cellAt(term, pos), QPoint(16, 2));
+        QTest::mouseMove(term, pos);
+        QTRY_VERIFY(preview->isVisible());
+        QTest::mouseClick(button, Qt::LeftButton);
+        QCOMPARE(external.last(), QUrl::fromLocalFile(root.filePath(relative)));
     }
 
     void aClickedTerminalLinkOpensWhereTheSettingSays()

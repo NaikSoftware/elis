@@ -8,6 +8,7 @@
 #include <QSize>
 #include <QStringList>
 #include <QTimer>
+#include <QToolTip>
 #include <QWidget>
 
 #include <dlfcn.h>
@@ -166,6 +167,15 @@ void setTerminalOpacity(QWidget *display, double opacity)
     }
 }
 
+QPoint cellAt(QWidget *display, const QPoint &pos, bool edge)
+{
+    auto cell = fn<std::pair<int, int> (*)(const QObject *, const QPoint &, bool)>(display, "_ZNK7Konsole15TerminalDisplay20getCharacterPositionERK6QPointb");
+    if (!cell || !display->inherits("Konsole::TerminalDisplay"))
+        return {-1, -1};
+    const auto [line, column] = cell(display, pos, edge);
+    return {column, line};
+}
+
 QString linkAt(QWidget *display, const QPoint &pos, bool edge, int *type)
 {
     *type = 0;
@@ -173,17 +183,18 @@ QString linkAt(QWidget *display, const QPoint &pos, bool edge, int *type)
         return {};
     auto process = fn<void (*)(QObject *)>(display, "_ZN7Konsole15TerminalDisplay14processFiltersEv");
     auto chainOf = fn<void *(*)(const QObject *)>(display, "_ZNK7Konsole15TerminalDisplay11filterChainEv");
-    auto cell = fn<std::pair<int, int> (*)(const QObject *, const QPoint &, bool)>(display, "_ZNK7Konsole15TerminalDisplay20getCharacterPositionERK6QPointb");
     // QSharedPointer<HotSpot>: HotSpot's first base is QObject, so the pointer and the refcount block match
     auto spotAt = fn<QSharedPointer<QObject> (*)(const void *, int, int)>(display, "_ZNK7Konsole11FilterChain9hotSpotAtEii");
     auto kind = fn<int (*)(const QObject *)>(display, "_ZNK7Konsole7HotSpot4typeEv");
     auto texts = fn<QStringList (*)(const QObject *)>(display, "_ZNK7Konsole19RegExpFilterHotSpot13capturedTextsEv");
-    if (!process || !chainOf || !cell || !spotAt || !kind || !texts)
+    if (!process || !chainOf || !spotAt || !kind || !texts)
         return {};
     process(display); // the press handler refreshes the hotspots, and this filter runs before it
     const void *chain = chainOf(display);
-    const auto [line, column] = cell(display, pos, edge);
-    const QSharedPointer<QObject> spot = chain ? spotAt(chain, line, column) : QSharedPointer<QObject>();
+    const QPoint point = cellAt(display, pos, edge);
+    if (point.y() < 0)
+        return {};
+    const QSharedPointer<QObject> spot = chain ? spotAt(chain, point.y(), point.x()) : QSharedPointer<QObject>();
     if (!spot)
         return {};
     *type = kind(spot.data());
@@ -191,6 +202,17 @@ QString linkAt(QWidget *display, const QPoint &pos, bool edge, int *type)
     if (*type != File && *type != Link && *type != EMailAddress)
         return {};
     return texts(spot.data()).value(0);
+}
+
+void stopFileThumbnail(QWidget *display)
+{
+    // FileFilterHotSpot queues its own preview on mouse enter, independently of QEvent::ToolTip.
+    auto stop = fn<void (*)()>(display, "_ZN7Konsole17FileFilterHotSpot23stopThumbnailGenerationEv");
+    if (stop)
+        stop();
+    // A completed job may already have left its rich-text thumbnail on screen.
+    if (QToolTip::text().startsWith(QLatin1String("<img src='data:image/png;base64,")))
+        QToolTip::hideText();
 }
 
 bool underlineFiles(QObject *session, QObject *part)
