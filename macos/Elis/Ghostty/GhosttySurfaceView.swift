@@ -534,13 +534,10 @@ final class GhosttySurfaceView: NSView, PaneRoleMutableSurface {
         // one value for the log and the drop below, so a trace can never name a cwd the check did not use.
         let paneCwd = session.map { isSplitPane ? $0.cwd(for: .right) : $0.effectiveCwd }
         logger.debug("terminal title pane=\(self.paneToken, privacy: .public) split=\(self.isSplitPane) cwd=\(paneCwd ?? "<none>", privacy: .public) title=\(rawTitle, privacy: .public)")
-
-        // libghostty answers OSC 7 with a synthetic title equal to the pwd, and its PWD action does not
-        // reliably reach `applyPwd` before that title, so no arming handshake catches it. A shell titles
-        // with a basename or an abbreviated path, never the bare absolute cwd. Compares the SANITIZED
-        // title, since `applyPwd` stores a sanitized cwd. Residual: between a cd and its OSC 7 the cwd
-        // here is still the old one, so a synthetic title for the NEW directory is accepted.
         onTitleChange?(title)
+        // libghostty answers OSC 7 with a synthetic title equal to the (sanitized) pwd, not reliably after `applyPwd`,
+        // and a shell never titles with the bare absolute cwd. Residual: between a cd and its OSC 7 the cwd here is
+        // still the old one, so a synthetic title for the NEW directory is accepted.
         if title == paneCwd { return }
 
         if isSplitPane {
