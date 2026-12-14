@@ -535,7 +535,7 @@ bool MainWindow::uiCommand(const QString &cmd, const QString &id, const QJsonObj
     if (!part || !session)
         return *error = QStringLiteral("session not realized"), false;
     // the Mac's coveredRefusal: a covered pane shows another grid's output and the daemon drops what it sends
-    if (const QString zmx = part->property("elisZmx").toString();
+    if (const QString zmx = part->property("elisPaneId").toString();
         !zmx.isEmpty() && Zmx::lead(zmx).covered && !(cmd == QLatin1String("session.search") && args.value("to").toString() == QLatin1String("close")))
         return *error = PaneLeadCover::phoneLeads(part->property("elisPaneId").toString())
                             ? QStringLiteral("pane is in use on your phone; press a key on it to take the lead")

@@ -55,7 +55,8 @@ An elis-server host is not this app: SKILL.md's "Remote windows and elis-server"
 These answer `<cmd> is not supported on this platform (<reason>)`:
 
 - quick terminal (`quick …`) and scratch terminal (`session scratch`);
-- every `zmx …` command, remote sessions, `session lead` (a covered pane takes the lead with a key), `session restart`;
+- `zmx screen|prune|kill|reset|attach.group` (`zmx list|tree|attach|present` work: remote sessions over ssh, both ways),
+  `session lead` (a covered pane takes the lead with a key), `session restart`;
 - `session background`, `surface cursor`, `config reload`;
 - `session companion page attach` (a page shown on another Mac); without Qt WebEngine also every page:
   `--html`, `--url`, `--markdown`, `--image` and `--text` overlays, page sessions and companions

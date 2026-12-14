@@ -100,7 +100,7 @@ target_link_libraries(elis-core PUBLIC Qt6::Core ElisBridge PRIVATE Qt6::Sql)
 
 find_package(KF6Config REQUIRED)
 find_package(KF6WidgetsAddons REQUIRED)
-add_library(elis-ui STATIC src/app/mainwindow.cpp src/app/config.cpp src/app/settingsdialog.cpp src/app/sidebar.cpp src/app/palette.cpp src/app/overlay.cpp src/app/dashboard.cpp src/app/library.cpp src/app/attention.cpp src/app/konsoleprivate.cpp src/app/controlui.cpp src/app/help.cpp src/app/smoothwheel.cpp src/app/phone.cpp src/app/assistantrunner.cpp src/app/assistantview.cpp src/app/detectedlaunchers.cpp src/app/paneleadcover.cpp src/app/cipanel.cpp src/ctl/qrcodegen/qrcodegen.cpp
+add_library(elis-ui STATIC src/app/mainwindow.cpp src/app/config.cpp src/app/settingsdialog.cpp src/app/sidebar.cpp src/app/palette.cpp src/app/overlay.cpp src/app/dashboard.cpp src/app/library.cpp src/app/remote.cpp src/app/remoteviewer.cpp src/app/presentation.cpp src/app/remotemirror.cpp src/app/attention.cpp src/app/konsoleprivate.cpp src/app/controlui.cpp src/app/help.cpp src/app/smoothwheel.cpp src/app/phone.cpp src/app/assistantrunner.cpp src/app/assistantview.cpp src/app/detectedlaunchers.cpp src/app/paneleadcover.cpp src/app/cipanel.cpp src/ctl/qrcodegen/qrcodegen.cpp
   resources/resources.qrc)
 target_include_directories(elis-ui PUBLIC src/app)
 find_package(KF6Notifications REQUIRED)
@@ -145,6 +145,9 @@ target_link_libraries(test_core PRIVATE elis-core Qt6::Sql Qt6::Test)
 target_compile_definitions(test_core PRIVATE ELIS_SOURCE_AGENT_STATUS="${ELIS_AGENT_STATUS}" ELIS_SOURCE_ASSISTANT_FIXTURES="${CMAKE_SOURCE_DIR}/../shared/fixtures/assistant")
 add_dependencies(test_core elis-zmx) # Zmx::executable() is beside the binary
 add_test(NAME core COMMAND test_core)
+add_executable(test_remote tests/test_remote.cpp)
+target_link_libraries(test_remote PRIVATE elis-core Qt6::Test)
+add_test(NAME remote COMMAND test_remote)
 add_executable(test_ui tests/test_ui.cpp)
 target_link_libraries(test_ui PRIVATE elis-ui Qt6::Network Qt6::Test)
 target_compile_definitions(test_ui PRIVATE ELIS_TEST_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures"

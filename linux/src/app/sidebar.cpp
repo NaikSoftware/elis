@@ -553,7 +553,8 @@ void SidebarDelegate::paint(QPainter *p, const QStyleOptionViewItem &opt, const 
     p->setFont(font);
     const QRectF label(x, title.top(), right - x - flagRoom, title.height());
     const QString suffix = index.data(WorkspaceLabel).toString().isEmpty() ? QString() : QStringLiteral(" : ") + index.data(WorkspaceLabel).toString();
-    const QString name = fm.elidedText(index.data(Qt::DisplayRole).toString(), Qt::ElideRight, label.width());
+    const QString marker = index.data(RemoteHost).toString().isEmpty() ? QString() : QStringLiteral("↗ ");
+    const QString name = fm.elidedText(marker + index.data(Qt::DisplayRole).toString(), Qt::ElideRight, label.width());
     p->drawText(label, Qt::AlignVCenter | Qt::AlignLeft, name);
     qreal end = x + fm.horizontalAdvance(name);
     if (!suffix.isEmpty()) { // flat layout: "session : workspace", the workspace part dimmed
@@ -801,6 +802,7 @@ void Sidebar::rebuild()
     bool animating = false; // a blinking glyph or an active row's aurora
     auto sessionItem = [&](QTreeWidgetItem *item, const ::Session &s) {
         item->setText(0, s.displayName());
+        item->setData(0, RemoteHost, s.remoteHost);
         item->setData(0, Id, s.id);
         item->setData(0, Kind, SessionRow);
         item->setData(0, Status, s.status);

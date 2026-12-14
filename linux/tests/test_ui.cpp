@@ -490,6 +490,19 @@ private Q_SLOTS:
         QVERIFY(!viewDiedWithContainer);
     }
 
+    void lostPaneRetriesOnFirstKeyWithoutCoveringTheBar()
+    {
+        QWidget pane, display(&pane);
+        PaneLeadCover cover(&pane, &display, QStringLiteral("remote-test-pane"), {}, {});
+        int retries = 0;
+        cover.lost([&] { ++retries; });
+        QVERIFY(cover.isHidden());
+        QTest::keyClick(&display, Qt::Key_Shift);
+        QCOMPARE(retries, 0);
+        QTest::keyClick(&display, Qt::Key_X);
+        QCOMPARE(retries, 1);
+    }
+
     void paneLeadCoverNamesPhoneWhenPhoneLeads()
     {
         auto reset = qScopeGuard([] { elis_free(elis_phone_viewers_reset()); });
@@ -817,6 +830,41 @@ private Q_SLOTS:
     {
         const bool ok = QTest::qWaitFor([] { return QApplication::focusWidget() && QApplication::focusWidget()->inherits("Konsole::TerminalDisplay"); }, 5000);
         return ok ? QApplication::focusWidget() : nullptr;
+    }
+
+    void deferredDiscoveryFinishesOnGuiThread()
+    {
+        const auto deferred = deferJob([] {
+            return QJsonObject{{"worker", QThread::currentThread() != qApp->thread()}};
+        }, [](const QJsonObject &result) {
+            return QJsonObject{{"ok", result.value("worker").toBool() && QThread::currentThread() == qApp->thread()}};
+        });
+        QObject context;
+        QJsonObject reply;
+        MainWindow::answer(&context, deferred, [&](const QJsonObject &result) { reply = result; });
+        QTRY_VERIFY(!reply.isEmpty());
+        QVERIFY(reply.value("ok").toBool());
+    }
+
+    void remoteActionTracksRemotesConf()
+    {
+        QTemporaryDir config;
+        Store store;
+        store.settings.configDirectory = config.path();
+        MainWindow w(store, dir.filePath("remote-action.json"));
+        auto *action = w.namedAction("attach_remote");
+        QVERIFY(action);
+        QCOMPARE(action->shortcut(), QKeySequence("Ctrl+Shift+R"));
+        QVERIFY(!action->isEnabled());
+        QFile file(config.filePath("remotes.conf"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("host Work machine\n");
+        file.close();
+        QTRY_VERIFY(action->isEnabled());
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write("# no hosts\n");
+        file.close();
+        QTRY_VERIFY(!action->isEnabled());
     }
 
     void keymapRebindsAndLeaderSequencesFireFromTheTerminal()

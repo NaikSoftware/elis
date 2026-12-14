@@ -835,6 +835,12 @@ The action palette over a split session. Attach Remote is greyed out: listed, bu
 <p>Check the connection the way Elis makes it:</p>
 <pre class="bash"><code>ssh -o BatchMode=yes studio.local true</code></pre>
 <p>No output means Elis can reach the host. A password or host-key prompt means Elis fails the same way. Elis runs ssh from the app, which has the launch environment, not your shell's: an agent exported in <code>.zshrc</code> passes this check and still fails in Elis. Put <code>IdentityAgent</code> and key settings in <code>~/.ssh/config</code>, which both read.</p>
+<h3 id="remote-sessions-linux">Elis on Linux</h3>
+<p>The Linux desktop app works on either side, over the same ssh, so a laptop on the same Wi-Fi reaches it by its address (<code>me@192.168.1.20</code>) or name.</p>
+<ul>
+<li>As the other side, it needs Live sessions, <code>elisctl</code> on the ssh path (<code>/usr/local/bin</code> or <code>~/.local/bin</code>) and an ssh server. A Mac or another Linux desktop attaches its sessions as described here. Their status, context, layout and notifications follow them; asks, HUDs, overlays and pages stay on the Linux desktop, and its page sessions are not offered.</li>
+<li>As the attaching side, it reads the same <code>remotes.conf</code> under <strong>File ▸ Attach Remote…</strong> (Ctrl+Shift+R), shows the session's panes with their split, and follows its status, context and notifications. Companion groups, pages, the origin's HUDs and asks, and remote windows are Mac only.</li>
+</ul>
 <h3 id="remote-sessions-attach">Attach a session</h3>
 <p><strong>File ▸ Attach Remote…</strong> (the <code>attach_remote</code> action, ⌘⇧R by default) lists the Macs in <code>remotes.conf</code>:</p>
 <pre><code># remotes.conf, in the config directory: destination [label]

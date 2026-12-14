@@ -71,6 +71,9 @@ private:
     void syncSettings(Store *from);
     void syncAwake();
     QJsonObject windowCommand(const QString &cmd, const QString &target, const QJsonObject &args);
+    QJsonObject viewerZmx(const QString &cmd, const QString &target, const QJsonObject &args);
+    QJsonObject originZmx(const QString &cmd); // zmx.list and the bare zmx.tree (remote.cpp)
+    QJsonObject originPresent(const QString &target); // zmx.present's reply, before the stream (remote.cpp)
     QString path(const QString &id) const;
     QString m_dir;
     QList<Entry> m_entries;

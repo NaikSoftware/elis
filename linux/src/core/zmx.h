@@ -26,6 +26,7 @@ struct Record {
     int clients = -1, pid = -1; // -1: zmx reported none
 };
 std::optional<QList<Record>> list(const QString &stateDir); // nullopt when the listing cannot be trusted
+std::optional<QByteArray> listOutput(const QString &stateDir); // zmx list's stdout, as a remote viewer's listing reads it
 QString daemonName(const QString &stateDir, const QString &paneId);
 int shellPid(const QString &stateDir, const QString &paneId); // the daemon's shell; -1 until zmx lists it
 int foregroundPid(int shellPid); // the shell's terminal foreground group (tpgid), the shell itself when idle

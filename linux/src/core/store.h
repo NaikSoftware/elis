@@ -36,6 +36,10 @@ struct InfoSpan {
 
 struct Session {
     QString id;
+    QString remoteHost, remoteSession;
+    QJsonObject remoteEndpoint;
+    QHash<QString, QString> remoteDaemons; // local pane id -> origin daemon
+    QString remoteLeft;
     QString name; // pinned by a rename; empty = derived from the cwd
     QString cwd;
     QString status = QStringLiteral("idle"); // idle | active | completed | blocked; never persisted
@@ -220,6 +224,7 @@ public:
     QString newSessionCwd(const QString &workspaceId, const QString &currentCwd) const;
 
     QString addWorkspace(const QString &name, bool collapsed = false, const QString &projectFolder = {}, bool reveal = false);
+    QString addRemoteSession(const QString &workspaceId, const QJsonObject &binding);
     // index -1 follows settings.newSessionPlacement
     QString addSession(const QString &workspaceId, const QString &name, const QString &cwd, const QString &command = {}, int index = -1,
                        const QString &resume = {}, const QString &id = {}, // id: a reopened session keeps its own

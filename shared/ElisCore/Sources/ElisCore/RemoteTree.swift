@@ -163,6 +163,7 @@ public enum RemoteTreeMerger {
         // a claimed, running daemon is not proof the owner is looking at it: a launch that asked for live
         // and fell back preserves its daemons while showing fresh ordinary shells, and so does a mode
         // switch. `backedByZmx` is the store's own answer to "is every pane actually attached".
+        guard node.remoteHost == nil else { return nil }
         guard node.backedByZmx == true else { return nil }
         guard let left = daemons["left"] else { return nil }
         var panes = [ControlRemotePane(pane: "left", daemon: left, foreground: node.foreground)]

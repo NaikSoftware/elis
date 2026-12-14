@@ -616,7 +616,7 @@ MainWindow::MainWindow(Store &store, const QString &statePath)
             for (KParts::ReadOnlyPart *part : {p.main, p.right})
                 if (part && part->property("elisPaneId").toString() == paneId)
                     if (auto *cover = part->widget()->findChild<PaneLeadCover *>())
-                        cover->apply(Zmx::lead(part->property("elisZmx").toString()));
+                        cover->apply(Zmx::lead(paneId));
     });
     for (auto it = m_actions.begin(); it != m_actions.end(); ++it) {
         QStringList keys;
@@ -646,6 +646,7 @@ void MainWindow::createMenus()
     auto *file = menuBar()->addMenu(tr("&File"));
     file->addAction(action(QStringLiteral("new_session"), tr("New Session"), QStringLiteral("tab-new"), QKeySequence(QStringLiteral("Ctrl+Shift+N")),
                            [this] { newSession(currentWorkspace()); }));
+    remoteMenu(file);
     file->addAction(action(QStringLiteral("new_workspace"), tr("New Workspace…"), QStringLiteral("list-add"),
                            QKeySequence(QStringLiteral("Ctrl+Alt+Shift+N")), [this] { newWorkspace(); }));
     file->addAction(action(QStringLiteral("open_directory"), tr("Open Directory…"), QStringLiteral("folder-open"),
@@ -1088,7 +1089,10 @@ KParts::ReadOnlyPart *MainWindow::spawnPart(const QString &id, const QString &pa
             paneExited(id, part);
     });
 
-    const QString dir = QFileInfo(cwd).isDir() ? cwd : QDir::homePath();
+    const bool shellPane = pane == QLatin1String("main") || pane == QLatin1String("right");
+    Session *s = m_store.session(id);
+    const bool remote = shellPane && s && !s->remoteHost.isEmpty();
+    const QString dir = !remote && QFileInfo(cwd).isDir() ? cwd : QDir::homePath();
     const QString appDir = QCoreApplication::applicationDirPath();
     const QString shell = qEnvironmentVariable("SHELL", QStringLiteral("/bin/bash"));
     QStringList argv{QStringLiteral("/usr/bin/env"),
@@ -1102,8 +1106,6 @@ KParts::ReadOnlyPart *MainWindow::spawnPart(const QString &id, const QString &pa
                      QStringLiteral("PATH=") + appDir + QLatin1Char(':') + qEnvironmentVariable("PATH")};
     if (!windowId.isEmpty())
         argv << QStringLiteral("ELIS_WINDOW_ID=") + windowId;
-    const bool shellPane = pane == QLatin1String("main") || pane == QLatin1String("right");
-    Session *s = m_store.session(id);
     if (shellPane && s) { // msg.* addresses a pane by it, and a live pane's daemon is named after it
         QString &paneId = pane == QLatin1String("right") ? s->splitPaneId : s->paneId;
         if (paneId.isEmpty())
@@ -1113,7 +1115,18 @@ KParts::ReadOnlyPart *MainWindow::spawnPart(const QString &id, const QString &pa
     }
     argv << env;
     // without zmx the pane would exit at once and take its session with it, so it gets a plain shell
-    if (shellPane && s && m_store.restoreModeAtLaunch == QLatin1String("live") && QFileInfo(Zmx::executable()).isExecutable()) {
+    if (remote) {
+        const QString paneId = part->property("elisPaneId").toString();
+        const QString line = remoteCommand(*s, paneId, !takeover || claim);
+        if (line.isEmpty()) {
+            disconnect(part, &QObject::destroyed, this, nullptr);
+            delete part;
+            return nullptr;
+        }
+        part->setProperty("elisRemote", true);
+        connect(part, &QObject::destroyed, this, [paneId] { Zmx::forget(paneId); });
+        argv << QStringLiteral("/bin/sh") << QStringLiteral("-c") << line;
+    } else if (shellPane && s && m_store.restoreModeAtLaunch == QLatin1String("live") && QFileInfo(Zmx::executable()).isExecutable()) {
         const QString paneId = part->property("elisPaneId").toString();
         // a surviving daemon ignores the payload: its shell already runs; a missing one runs it once
         const QString line = takeover || !command.isEmpty() ? QString() : m_store.takeReplay(id, pane == QLatin1String("right"), m_denylist);
@@ -1127,13 +1140,16 @@ KParts::ReadOnlyPart *MainWindow::spawnPart(const QString &id, const QString &pa
             argv << it.key() + QLatin1Char('=') + it.value();
         argv << a.argv;
         part->setProperty("elisZmx", paneId);
-        auto *cover = new PaneLeadCover(part->widget(), terminalDisplay(part), paneId, [this, id, part] { takeOver(id, part, true); },
-                                        [this](QKeyEvent *e) { return isOwnShortcut(e); });
-        cover->apply(Zmx::lead(paneId));
     } else {
         argv << shell;
         if (!command.isEmpty())
             argv << QStringLiteral("-c") << command;
+    }
+    if (remote || part->property("elisZmx").isValid()) {
+        const QString paneId = part->property("elisPaneId").toString();
+        auto *cover = new PaneLeadCover(part->widget(), terminalDisplay(part), paneId, [this, id, part] { takeOver(id, part, true); },
+                                        [this](QKeyEvent *e) { return isOwnShortcut(e); });
+        cover->apply(Zmx::lead(paneId));
     }
     qobject_cast<TerminalInterface *>(part)->startProgram(argv.first(), argv);
     if (QWidget *display = terminalDisplay(part)) { // the profile's font, what Settings and reset return to
@@ -1267,7 +1283,7 @@ void MainWindow::paneExited(const QString &id, KParts::ReadOnlyPart *part)
             Session *s = m_store.session(id); // its identity, and so its daemon, moves with it
             s->paneId = std::exchange(s->splitPaneId, {});
             m_store.setSplit(id, false, false, m_store.session(id)->splitAxis);
-        } else if (!m_store.companionsOf(id).isEmpty() && m_respawned.value(id).msecsTo(QDateTime::currentDateTime()) > 2000) {
+        } else if (m_store.session(id)->remoteHost.isEmpty() && !m_store.companionsOf(id).isEmpty() && m_respawned.value(id).msecsTo(QDateTime::currentDateTime()) > 2000) {
             // a parent with companions gets a fresh shell; one that exits again within 2 s closes the group
             m_respawned.insert(id, QDateTime::currentDateTime());
             Session *s = m_store.session(id);
@@ -1291,7 +1307,7 @@ void MainWindow::leadReport(const QString &id, KParts::ReadOnlyPart *part, const
     const Panes p = m_panes.value(id);
     if (part != p.main && part != p.right)
         return; // a retired part's late report
-    const Zmx::Lead lead = Zmx::report(part->property("elisZmx").toString(), title);
+    const Zmx::Lead lead = Zmx::report(part->property("elisPaneId").toString(), title);
     if (!lead.changed)
         return;
     if (auto *cover = part->widget()->findChild<PaneLeadCover *>())
@@ -1321,6 +1337,13 @@ void MainWindow::takeOver(const QString &id, KParts::ReadOnlyPart *part, bool cl
     auto *fresh = spawnPart(id, right ? QStringLiteral("right") : QStringLiteral("main"), liveCwd(id), {}, host, {}, true, claim);
     if (!fresh)
         return;
+    if (part->property("remoteFailures").isValid()) {
+        fresh->setProperty("remoteFailures", part->property("remoteFailures"));
+        QTimer::singleShot(60000, fresh, [fresh] {
+            if (!fresh->property("remoteLost").toBool())
+                fresh->setProperty("remoteFailures", 0);
+        });
+    }
     disconnect(part, &QObject::destroyed, this, nullptr); // its client's exit is not the pane's
     (right ? p.right : p.main) = fresh;
     // the old part's size, a dashboard cell's transient one included: a cell restores the pane's own at close
@@ -1600,6 +1623,8 @@ void MainWindow::paneTitle(const QString &id, QObject *part, const QString &titl
     // on every line (bash's user@host: dir) does not. Konsole sends the caption lazily, often only once the next
     // command is in front, so the prompt's title is remembered to tell it apart.
     auto *p = qobject_cast<KParts::ReadOnlyPart *>(part);
+    if (p && title.startsWith(QLatin1String("elis-remote;")))
+        return remoteLost(id, p, title);
     if (p && title.startsWith(QLatin1String("zmx-role;"))) // a zmx client's role report is never a title
         return leadReport(id, p, title);
     if (!p || p != m_panes.value(id).main)
@@ -1650,6 +1675,10 @@ bool MainWindow::typeInternal(const QString &sessionId, const QString &pane, con
         *error = QStringLiteral("session has no terminal");
         return false;
     }
+    if (part->property("remoteLost").toBool())
+        return *error = QStringLiteral("remote connection lost"), false;
+    if (part->property("elisRemote").toBool() && Zmx::lead(part->property("elisPaneId").toString()).covered)
+        return *error = QStringLiteral("pane is covered while another terminal leads it; press a key on it to take the lead"), false;
     // once its zmx reported a role the daemon takes the keys, acknowledged, whoever leads: a follower's are dropped
     if (const QString zmx = part->property("elisZmx").toString(); !zmx.isEmpty() && !Zmx::lead(zmx).role.isEmpty()) {
         if (!Zmx::type(stateDir(), zmx, text, error))
@@ -1705,14 +1734,15 @@ void MainWindow::whenTyped(QObject *context, const std::function<void()> &then)
 
 void MainWindow::answer(QObject *context, const QJsonObject &response, const std::function<void(const QJsonObject &)> &send)
 {
-    const std::function<QJsonObject()> job = takeDeferred();
+    DeferredFinish finish;
+    const std::function<QJsonObject()> job = takeDeferred(&finish);
     if (!response.value("deferred").toBool() || !job)
         return whenTyped(context, [send, response] { send(response); });
-    QThreadPool::globalInstance()->start([job, send, alive = QPointer<QObject>(context)] {
+    QThreadPool::globalInstance()->start([job, finish, send, alive = QPointer<QObject>(context)] {
         const QJsonObject reply = job();
-        QMetaObject::invokeMethod(qApp, [send, alive, reply] {
+        QMetaObject::invokeMethod(qApp, [send, alive, reply, finish] {
             if (alive)
-                send(reply);
+                send(finish ? finish(reply) : reply);
         });
     });
 }

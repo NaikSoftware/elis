@@ -402,6 +402,12 @@ QJsonObject WindowLibrary::dispatch(const QJsonObject &request)
     const QList<MainWindow *> open = openWindows();
     if (open.isEmpty())
         return fail(QStringLiteral("no open window"));
+    if (cmd == QLatin1String("zmx.list") || (cmd == QLatin1String("zmx.tree") && args.value("host").toString().trimmed().isEmpty()))
+        return originZmx(cmd);
+    if (cmd == QLatin1String("zmx.tree") || cmd == QLatin1String("zmx.attach"))
+        return viewerZmx(cmd, target, args);
+    if (cmd == QLatin1String("zmx.present"))
+        return originPresent(target);
     const QList<Assistant::Window> everyWindow = assistantWindows();
     const QStringList providers = assistantProviders();
     if (cmd == QLatin1String("assistant.provider") && args.contains("provider") && !launchers->detected())
