@@ -158,9 +158,10 @@ void renameSessionAndAgent(Store &store, Terminals &terminals, const QString &id
 
 // One request object ({cmd, target, args}) in, one response ({ok, result | error}) out.
 QJsonObject dispatch(Store &store, Terminals &terminals, const QJsonObject &request);
-// A command whose reply blocks on files (session.transcript) answers {"deferred": true} and leaves its work here: the
-// caller runs it on a worker thread and sends what it returns. Empty after any other command.
-std::function<QJsonObject()> takeDeferred();
+// A deferred command runs on a worker. Its optional finish runs on the GUI thread before the reply is sent.
+using DeferredFinish = std::function<QJsonObject(const QJsonObject &)>;
+QJsonObject deferJob(std::function<QJsonObject()> job, DeferredFinish finish = {});
+std::function<QJsonObject()> takeDeferred(DeferredFinish *finish = nullptr);
 // A reply the GUI gives later (a text page's step answering from the page): leaves that deferred job, which waits for
 // the returned callback's whole response, or answers timeoutError after 5 s. The first call stands.
 std::function<void(const QJsonObject &)> deferReply(const QString &timeoutError);

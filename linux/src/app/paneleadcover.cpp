@@ -71,6 +71,12 @@ QString PaneLeadCover::title(const QString &role, bool reattaching, bool phone)
     return tr("In use from another terminal"); // the Mac's "In use from another Mac", for a lead on this machine
 }
 
+void PaneLeadCover::lost(std::function<void()> retry)
+{
+    m_retry = std::move(retry);
+    apply({});
+}
+
 void PaneLeadCover::apply(const Zmx::Lead &lead)
 {
     m_covered = lead.covered;
@@ -101,7 +107,7 @@ bool PaneLeadCover::eventFilter(QObject *watched, QEvent *event)
         }
         s_takeoverKey = 0; // a fresh press proves the key was released
     }
-    if (!m_covered)
+    if (!m_covered && !m_retry)
         return false;
     if (m_ownShortcut && m_ownShortcut(key))
         return false; // the window's shortcuts stay the window's
@@ -110,6 +116,10 @@ bool PaneLeadCover::eventFilter(QObject *watched, QEvent *event)
     // already on its way, a modifier alone, or a key held since before the cover came up
     if (event->type() == QEvent::KeyPress && !m_reattaching && !modifierOnly && !key->isAutoRepeat()) {
         s_takeoverKey = key->key();
+        if (m_retry) {
+            m_retry();
+            return true;
+        }
         m_reattaching = true;
         m_takeOver(); // retires this pane later, never inside its own event
     }

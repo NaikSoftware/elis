@@ -164,8 +164,11 @@ static const char *usage = R"(usage: elisctl <command> [args] [--target T] [--so
   restore clear                         forget every captured command
   session restore <command> | --none | --clear [--pane left|right]   pin what this pane re-runs (rerun mode)
 
-Not in elis (the app answers "<cmd> is not supported on this platform"): zmx, session restart/lead/background,
-surface cursor, config reload, quick terminal, scratch terminal; pages and browser without Qt WebEngine.
+  zmx tree [HOST] | attach HOST ID [--window W] | list   remote sessions over ssh (elisctl zmx --help)
+
+Not in elis (the app answers "<cmd> is not supported on this platform"): zmx screen/prune/kill/reset/attach-group,
+session restart/lead/background, surface cursor, config reload, quick terminal, scratch terminal; pages and browser
+without Qt WebEngine.
 )";
 
 static QByteArray roundTrip(const QString &path, const QJsonObject &request, QString *error)
@@ -580,8 +583,10 @@ int main(int argc, char **argv)
     const bool attach = argc >= 3 && std::strcmp(argv[1], "session") == 0 && std::strcmp(argv[2], "attach") == 0;
     const bool upload = argc >= 3 && std::strcmp(argv[1], "session") == 0 && std::strcmp(argv[2], "upload") == 0;
     const bool phone = argc >= 2 && std::strcmp(argv[1], "phone") == 0;
-    if (attach || upload || phone || (argc >= 2 && std::strcmp(argv[1], "mobile") == 0)) {
-        // the Swift elisctl owns attach, mobile and phone (the Mac's parsing, output and `link --qr`); both sides get
+    // zmx is what a remote viewer runs over ssh: its `--json` lines, `--` operands, exit codes and `present`'s stdio bridge
+    const bool zmx = argc >= 2 && std::strcmp(argv[1], "zmx") == 0;
+    if (attach || upload || phone || zmx || (argc >= 2 && std::strcmp(argv[1], "mobile") == 0)) {
+        // the Swift elisctl owns attach, zmx, mobile and phone (the Mac's parsing, output and `link --qr`); both sides get
         // the state dir explicitly (paths.h and ControlResolve differ)
         const QString dir = QCoreApplication::applicationDirPath();
         const QString buildHelper = dir + QStringLiteral("/helper/elisctl");
@@ -599,7 +604,7 @@ int main(int argc, char **argv)
             execArgs.push_back(argv[i]);
         }
         // only the commands that reach the app take --socket; mobile reset touches the state dir alone
-        if (!hasSocket && (attach || upload || (argc >= 3 && (phone || std::strcmp(argv[2], "serve") == 0)))) {
+        if (!hasSocket && (attach || upload || zmx || (argc >= 3 && (phone || std::strcmp(argv[2], "serve") == 0)))) {
             execArgs.push_back(const_cast<char *>("--socket"));
             execArgs.push_back(const_cast<char *>(sock.constData()));
         }

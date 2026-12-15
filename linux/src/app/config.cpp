@@ -71,6 +71,7 @@ void MainWindow::loadConfig()
     writeIfMissing(configDir() + QStringLiteral("/keymap.conf"), starterKeymap(m_defaultKeys));
     writeIfMissing(configDir() + QStringLiteral("/hooks.conf"), starterHooks());
     setProperty("elisConfigDir", configDir());
+    refreshRemotes();
     reloadKeymap();
     reloadHooks();
 }
@@ -455,7 +456,7 @@ void PartBridge::ptyData(const char *data, int length)
 
 void MainWindow::watchTerminalNotifications(KParts::ReadOnlyPart *part, PartBridge *bridge)
 {
-    if (!part->property("elisZmx").toString().isEmpty())
+    if (part->property("elisRemote").toBool() || !part->property("elisZmx").toString().isEmpty())
         new PtyTap(part, bridge);
     QObject *session = sessionOf(part);
     QObject *emulation = KonsolePrivate::emulation(session);

@@ -42,6 +42,8 @@ static QJsonObject sessionNode(const Session &s, const QString &selected)
 
 static QJsonObject withContent(QJsonObject node, const Session &s)
 {
+    if (!s.remoteHost.isEmpty())
+        node.insert("remoteHost", s.remoteHost);
     if (!s.page.isEmpty())
         node.insert("content", "page");
     return node;
@@ -863,6 +865,8 @@ QJsonObject dispatch(Store &store, Terminals &terminals, const QJsonObject &requ
             bool on = false;
             if (!resolveMode(args.value("mode").toString(), s->splitVisible, &on) || (axis != QLatin1String("vertical") && axis != QLatin1String("horizontal")))
                 return fail(QStringLiteral("mode must be on, off or toggle; axis vertical or horizontal"));
+            if (on && !s->hasSplit && !s->remoteHost.isEmpty())
+                return fail(QStringLiteral("creating a remote split is not supported yet"));
             store.setSplit(id, s->hasSplit || on, on, axis);
         } else if (cmd == QLatin1String("session.split.close")) {
             if (!store.session(id)->hasSplit)

@@ -28,11 +28,13 @@ Commands for these answer `<cmd> is not supported on this platform (<reason>)` o
 (`unsupportedReason` in `linux/src/core/commands.cpp`).
 
 - Quick terminal and scratch terminal.
-- Remote sessions: attaching another Mac's session, remote windows, elis-server hosts, remote overlay jobs,
-  a remote parent's page companion (`session companion page attach`).
+- Remote sessions, partly: Linux attaches and serves single sessions with their split (`zmx tree|attach|list|present`),
+  mirroring status, context, layout and notifications only. Mac only: companion groups (`zmx attach.group`), pages,
+  the origin's HUDs, asks and overlays on the viewer, remote windows, elis-server hosts, remote overlay jobs,
+  a remote parent's page companion (`session companion page attach`), and status clears sent back from a Linux viewer.
 - Without Qt WebEngine: every page (overlays, page sessions and companions, link pages) and `browser …`.
   Pages never show on the phone.
-- The `zmx …` commands, Reset Live Sessions, `session restart` and `session lead`
+- `zmx screen|prune|kill|reset`, Reset Live Sessions, `session restart` and `session lead`
   (a covered Live pane takes the lead back with a key).
 - Per-session background (`session background`): Konsole takes it from the profile.
 - `surface cursor`, `config reload`, `session wait`, `clipboard set`, `terminfo`,

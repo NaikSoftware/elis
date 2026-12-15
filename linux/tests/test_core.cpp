@@ -2380,7 +2380,7 @@ private Q_SLOTS:
         Store s;
         FakeTerminals t;
         const QString id = call(s, t, "session.new")["result"]["id"].toString();
-        QStringList absent{"zmx.list", "quick.type", "session.scratch", "session.background", "surface.cursor", "config.reload",
+        QStringList absent{"zmx.attach.group", "zmx.kill.pane", "zmx.screen", "zmx.reset", "zmx.prune", "quick.type", "session.scratch", "session.background", "surface.cursor", "config.reload",
                            "session.restart"};
 #ifndef ELIS_HAS_WEBENGINE
         absent << "session.page" << "session.companion.page";

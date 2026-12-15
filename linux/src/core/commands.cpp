@@ -33,14 +33,18 @@ static QJsonObject fail(const QString &error)
 QString unsupportedReason(const QString &cmd)
 {
     static const QList<std::pair<QString, QString>> absent{
-        {"zmx", "the zmx commands are not ported to Elis yet"},
+        {"zmx.screen", "reading a daemon screen directly is not supported yet"},
+        {"zmx.prune", "pruning daemons is not supported yet"},
+        {"zmx.kill", "killing daemons by name or pane is not supported yet"},
+        {"zmx.reset", "resetting live sessions is not supported yet"},
+        {"zmx.attach.group", "attaching companion groups is not supported yet"},
         {"session.restart", "it is not ported to Elis's live sessions"},
         {"session.lead", "it is not ported; a covered pane takes the lead with a key in it"},
 #ifndef ELIS_HAS_WEBENGINE
         {"browser", "Elis has no built-in browser: links open in the system browser"},
 #endif
 #ifdef ELIS_HAS_WEBENGINE
-        {"session.companion.page.attach", "it attaches a page shown on another Mac, and Elis has no remote sessions"},
+        {"session.companion.page.attach", "attaching remote pages is not supported yet"},
 #else
         {"session.page", "page sessions need Qt WebEngine, which Elis does not have"},
         {"session.companion.page", "page companions need Qt WebEngine, which Elis does not have"},
@@ -53,7 +57,7 @@ QString unsupportedReason(const QString &cmd)
         {"session.overlay.files", "it acts on a text page, a page overlay, which needs Qt WebEngine"},
         {"session.overlay.wrap", "it acts on a text page, a page overlay, which needs Qt WebEngine"},
 #endif
-        {"session.overlay.job.run", "remote overlay jobs need a remote viewer, which Elis does not have"},
+        {"session.overlay.job.run", "remote overlay jobs are not supported yet"},
         {"session.overlay.page.serve", "page overlays need Qt WebEngine, which Elis does not have"},
         {"quick", "Elis has no quick terminal"},
         {"session.scratch", "Elis has no scratch terminal"},
@@ -71,9 +75,20 @@ QString unsupportedReason(const QString &cmd)
 static const QStringList leftPane{"left", "top", "primary", "main"}, rightPane{"right", "bottom", "split"}; // main: ELIS_PANE
 
 static std::function<QJsonObject()> s_deferred;
+static DeferredFinish s_finish;
 
-std::function<QJsonObject()> takeDeferred()
+QJsonObject deferJob(std::function<QJsonObject()> job, DeferredFinish finish)
 {
+    s_deferred = std::move(job);
+    s_finish = std::move(finish);
+    return {{"deferred", true}};
+}
+
+std::function<QJsonObject()> takeDeferred(DeferredFinish *finish)
+{
+    if (finish)
+        *finish = std::move(s_finish);
+    s_finish = {};
     return std::exchange(s_deferred, nullptr);
 }
 
@@ -81,9 +96,9 @@ std::function<void(const QJsonObject &)> deferReply(const QString &timeoutError)
 {
     auto answer = std::make_shared<std::promise<QJsonObject>>();
     auto once = std::make_shared<std::once_flag>();
-    s_deferred = [future = answer->get_future().share(), timeoutError] {
+    deferJob([future = answer->get_future().share(), timeoutError] {
         return future.wait_for(std::chrono::seconds(5)) == std::future_status::ready ? future.get() : fail(timeoutError);
-    };
+    });
     return [answer, once](const QJsonObject &response) { std::call_once(*once, [&] { answer->set_value(response); }); };
 }
 
@@ -114,10 +129,9 @@ static QJsonObject sessionTranscript(Store &store, Terminals &terminals, const Q
     if ((!claude && s->agent != QLatin1String("antigravity")) || (claude && s->agentSessionId.isEmpty()) || pane != s->agentPane)
         return fail(QStringLiteral("no adapter"));
     const QString dir = claude ? claudeHome(qEnvironmentVariable("CLAUDE_CONFIG_DIR"), QDir::homePath()) : antigravityHome(QDir::homePath());
-    s_deferred = [args, agent = s->agent, dir, conversation = s->agentSessionId, pane] {
+    return deferJob([args, agent = s->agent, dir, conversation = s->agentSessionId, pane] {
         return transcriptPage(args, agent, dir, conversation, pane);
-    };
-    return {{"deferred", true}};
+    });
 }
 
 // session.upload: ElisCore checks the arguments and reserves the file; Linux has no remote or page rows

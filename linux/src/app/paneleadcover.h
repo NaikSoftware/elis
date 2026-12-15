@@ -17,6 +17,7 @@ class PaneLeadCover : public QWidget
 public:
     // `takeOver` replaces the pane with a fresh attach that claims the lead; `ownShortcut` keeps the window's keys
     PaneLeadCover(QWidget *pane, QWidget *display, const QString &paneId, std::function<void()> takeOver, std::function<bool(QKeyEvent *)> ownShortcut);
+    void lost(std::function<void()> retry);
     void apply(const Zmx::Lead &lead);
     static QString title(const QString &role, bool reattaching, bool phone = false);
     static bool phoneLeads(const QString &paneId);
@@ -31,6 +32,6 @@ private:
     QString m_paneId;
     QLabel *m_title, *m_hint;
     bool m_covered = false, m_reattaching = false;
-    std::function<void()> m_takeOver;
+    std::function<void()> m_takeOver, m_retry;
     std::function<bool(QKeyEvent *)> m_ownShortcut;
 };

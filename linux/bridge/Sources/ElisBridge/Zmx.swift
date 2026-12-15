@@ -27,7 +27,7 @@ private func socketDirectory(_ args: [String: Any]) -> String {
 }
 
 /// Every pane's lead state, keyed by pane identity; the Qt app calls from its GUI thread, the lock keeps it honest.
-private let leads = Mutex<[UUID: ZmxLeadState]>([:])
+let leads = Mutex<[UUID: ZmxLeadState]>([:])
 
 private func leadReport(_ state: ZmxLeadState?) -> [String: Any] {
     var out: [String: Any] = ["covered": state?.covered ?? false, "reattaching": state?.reattaching ?? false]

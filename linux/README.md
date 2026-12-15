@@ -8,7 +8,9 @@ Elis is a Qt6/KDE Frameworks 6 port of [agterm](https://github.com/umputun/agter
 [NaikSoftware/elis](https://github.com/NaikSoftware/elis), which adds the file panel, agent logos and launchers,
 remembered workspace folders and more on top of upstream. It follows Elis's model, keys (translated to Linux
 conventions), config files, agent-status hooks and `elisctl` wire protocol, so agents and scripts written for Elis
-work here. It is an independent project: report bugs here, not upstream. Not ported yet: remote sessions.
+work here. It is an independent project: report bugs here, not upstream. Remote sessions work both ways over ssh: File ▸ Attach Remote…
+(`remotes.conf`) attaches a session of a Mac or another Linux desktop, and a Mac or Linux desktop on the same network
+attaches this one's Live sessions (`site/docs.html#remote-sessions-linux`).
 
 Each terminal is a Konsole KPart, so Konsole's profiles, colour schemes, scrollback, search and copy/paste work as
 in Konsole.

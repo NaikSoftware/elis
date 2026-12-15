@@ -43,6 +43,7 @@ public:
     void restore(const QJsonObject &window); // one terminal per stored session, plus saved geometry
     class WindowLibrary *library = nullptr; // null for a lone window (tests)
     QString windowId;
+    QJsonObject attachRemote(const QJsonObject &binding);
 
     bool type(const QString &sessionId, const QString &pane, const QString &text, QString *error) override;
     bool typeSilent(const QString &sessionId, const QString &pane, const QString &text, QString *error) override;
@@ -124,6 +125,12 @@ private:
     static inline int s_returnsPending = 0;
     QAction *action(const QString &name, const QString &text, const QString &icon, const QKeySequence &key, std::function<void()> slot);
     void createMenus();
+    void remoteMenu(QMenu *file);
+    void refreshRemotes();
+    class QFileSystemWatcher *m_remoteWatch = nullptr;
+    void pickRemote(const QString &host, const QString &target = {});
+    QString remoteCommand(const Session &s, const QString &pane, bool claim);
+    void remoteLost(const QString &id, KParts::ReadOnlyPart *part, const QString &title);
     void createTerminal(const QString &id);
     // takeover: a fresh attach of a live pane's daemon that never creates one, claiming the lead or taking it if unowned
     KParts::ReadOnlyPart *spawnPart(const QString &id, const QString &pane, const QString &cwd, const QString &command, QWidget *parent,

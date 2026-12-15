@@ -333,6 +333,33 @@ QString Store::addSession(const QString &workspaceId, const QString &name, const
     return s.id;
 }
 
+QString Store::addRemoteSession(const QString &workspaceId, const QJsonObject &binding)
+{
+    Workspace *w = workspace(workspaceId);
+    const auto daemons = binding.value("daemons").toObject();
+    if (!w || daemons.value("left").toString().isEmpty())
+        return {};
+    Session s;
+    s.id = newId();
+    s.cwd = QDir::homePath();
+    s.name = binding.value("name").toString();
+    s.remoteHost = binding.value("host").toString();
+    s.remoteSession = binding.value("id").toString();
+    s.remoteEndpoint = binding.value("endpoint").toObject();
+    s.remoteLeft = s.paneId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    s.remoteDaemons.insert(s.paneId, daemons.value("left").toString());
+    if (daemons.contains("right")) {
+        s.hasSplit = s.splitVisible = true;
+        s.splitAxis = binding.value("axis").toString(QStringLiteral("vertical"));
+        s.splitPaneId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        s.remoteDaemons.insert(s.splitPaneId, daemons.value("right").toString());
+    }
+    w->sessions.append(s);
+    Q_EMIT sessionAdded(s.id);
+    Q_EMIT changed();
+    return s.id;
+}
+
 QString Store::duplicateSession(const QString &id, const QString &cwd)
 {
     auto *w = workspaceOf(id);
@@ -404,7 +431,8 @@ void Store::removeSession(const QString &id)
         removeSession(c); // closing the parent closes the group
     const int i = indexIn(*w, id);
     const Session &gone = w->sessions[i];
-    closed.prepend({w->id, gone.name, gone.cwd, i, gone.id, QDateTime::currentMSecsSinceEpoch(), gone.displayName(), gone.resume, gone.page});
+    if (gone.remoteHost.isEmpty())
+        closed.prepend({w->id, gone.name, gone.cwd, i, gone.id, QDateTime::currentMSecsSinceEpoch(), gone.displayName(), gone.resume, gone.page});
     if (closed.size() > 20)
         closed.removeLast();
     w->sessions.removeAt(i);
@@ -527,8 +555,9 @@ void Store::finalizePending(int serial)
         for (int k = 0; k < c.workspace.sessions.size(); ++k)
             gone << Parked{c.workspace.id, k, c.workspace.sessions[k]};
         for (const Parked &p : std::as_const(gone)) {
-            closed.prepend({p.workspaceId, p.session.name, p.session.cwd, p.index, p.session.id, QDateTime::currentMSecsSinceEpoch(),
-                            p.session.displayName(), p.session.resume, p.session.page});
+            if (p.session.remoteHost.isEmpty())
+                closed.prepend({p.workspaceId, p.session.name, p.session.cwd, p.index, p.session.id, QDateTime::currentMSecsSinceEpoch(),
+                                p.session.displayName(), p.session.resume, p.session.page});
             delete m_progressExpiry.take(p.session.id);
             Q_EMIT sessionRemoved(p.session.id);
         }
@@ -1253,6 +1282,8 @@ void Store::setSplit(const QString &id, bool hasSplit, bool visible, const QStri
     Session *s = session(id);
     if (!s || !s->page.isEmpty() || (axis != QLatin1String("vertical") && axis != QLatin1String("horizontal")))
         return;
+    if (hasSplit && !s->hasSplit && !s->remoteHost.isEmpty())
+        return;
     s->hasSplit = hasSplit;
     s->splitVisible = hasSplit && visible;
     s->splitAxis = axis;
@@ -1323,9 +1354,17 @@ QString Store::takeReplay(const QString &id, bool split, const QStringList &deny
 QJsonObject Store::toJson() const
 {
     QJsonArray ws;
+    QStringList savedRecent = recent;
+    QString savedSelection = selected;
     for (const auto &w : workspaces) {
         QJsonArray ss;
         for (const auto &s : w.sessions) {
+            if (!s.remoteHost.isEmpty()) {
+                savedRecent.removeAll(s.id);
+                if (savedSelection == s.id)
+                    savedSelection.clear();
+                continue;
+            }
             QJsonObject so{{"id", s.id},           {"name", s.name},
                            {"cwd", s.cwd}, {"title", s.title}, {"flagged", s.flagged}, {"parentId", s.parentId},
                            {"hasSplit", s.hasSplit}, {"splitVisible", s.splitVisible},
@@ -1367,7 +1406,7 @@ QJsonObject Store::toJson() const
         cl << co;
     }
     const QJsonObject st = settings.toJson();
-    return {{"version", 2},      {"closed", cl},      {"selected", selected}, {"recent", QJsonArray::fromStringList(recent)},
+    return {{"version", 2},      {"closed", cl},      {"selected", savedSelection}, {"recent", QJsonArray::fromStringList(savedRecent)},
             {"settings", st},    {"workspaces", ws},     {"focusedWorkspaces", QJsonArray::fromStringList(focused)},
             {"focusEnabled", focusEnabled}};
 }
