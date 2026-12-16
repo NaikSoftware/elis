@@ -235,6 +235,9 @@ It prints the QR code and the link; Ctrl+C stops it. Nothing listens unless one 
   one at once.
 - `serve` listens on all interfaces by default; `--bind` restricts it. It reaches the phone over your LAN or a VPN such
   as Tailscale; `--host` only sets the address written into the link (e.g. the machine's Tailscale name or IP).
+- A firewall that drops the port makes the phone fall back to Bluetooth after 3 seconds, without saying so. With firewalld, open it:
+  `sudo firewall-cmd --permanent --zone=public --add-port=8765/tcp && sudo firewall-cmd --reload` (the zone your LAN
+  interface is in, and your port if not 8765).
 - The relay also offers Bluetooth, as the Mac does, so the phone works without Wi-Fi: BlueZ advertises a service UUID that rotates every 15 minutes and the phone opens an LE L2CAP channel,
   encrypted with a key from the pairing token. Its stderr reports `bluetooth: advertising` or `bluetooth: off (<reason>)`;
   `--no-bluetooth` turns it off. One relay per state directory advertises.
