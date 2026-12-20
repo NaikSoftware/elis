@@ -28,7 +28,7 @@ extension AppStore {
                                    ifIdle: Bool = false, cwd: String? = nil) -> StatusWriteResult {
         guard let session = session(withID: id) else { return .applied }
         if ifIdle, session.agentIndicator.status != .idle { return .skipped }
-        session.codexTitle[indicator.normalizedPane(hasSplit: session.hasSplit) ?? .left]?.hooksReport = true
+        session.codexStatus[indicator.normalizedPane(hasSplit: session.hasSplit) ?? .left]?.hooksReport = true
         applyPaneStatus(indicator, of: session, cwd: cwd)
         return .applied
     }
@@ -58,7 +58,7 @@ extension AppStore {
     /// `pane` owns it and `reset` allows, leaving what the other panes still run.
     public func clearStatus(by keystroke: StatusKeystroke, pane: StatusPane, reset: StatusReset, forSession id: UUID) {
         guard let session = session(withID: id) else { return }
-        if keystroke == .submit { session.codexTitle[pane]?.armed = true }
+        if keystroke == .submit { session.codexStatus[pane]?.armed = true }
         let dropped = keystroke == .interrupt && session.paneActivity.removeValue(forKey: pane) != nil
         if session.agentIndicator.clearedBy(pane: pane, keystroke: keystroke, reset: reset) {
             showRemainingActivity(of: session)
@@ -72,7 +72,7 @@ extension AppStore {
     /// surface that could keystroke-clear it. A nil tag counts as `.left`.
     func clearPaneStatus(_ pane: StatusPane, of session: Session) {
         session.paneAgentCwd[pane] = nil
-        session.codexTitle[pane] = nil
+        session.codexStatus[pane] = nil
         clearTerminalProgress(of: session, pane: pane)
         let dropped = session.paneActivity.removeValue(forKey: pane) != nil
         if session.agentIndicator.status != .idle, (session.agentIndicator.statusPane ?? .left) == pane {

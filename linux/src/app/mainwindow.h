@@ -67,8 +67,6 @@ public:
     QStringList foregroundArgv(const QString &sessionId, const QString &pane) override;
     bool isOwnShortcut(QKeyEvent *event) const;
     void paneTitle(const QString &id, QObject *part, const QString &title); // an OSC 0/2 title, or the caption
-    // an OSC 0/2 title alone, for a codex pane's status: Konsole's lazy caption can repeat a frame after the turn
-    void agentTitle(const QString &id, QObject *part, const QString &title);
     void setSocketStatus(bool ok, const QString &error);
     QStringList availableLaunchers() const; // the app-wide DetectedLaunchers
     bool filePanel(const QString &mode, int width, QString *error) override;
@@ -344,7 +342,7 @@ public:
 public Q_SLOTS:
     void currentDirectoryChanged(const QString &dir);
     void overrideShortcut(QKeyEvent *event, bool &override);
-    void sessionAttribute(int what, const QString &text); // OSC 9 from the emulation
+    void sessionAttribute(int what, const QString &text); // OSC 0/2, 9 and 7501 from the emulation
     void osc777(const QStringList &params);
     void ptyData(const char *data, int length); // Konsole::Pty's raw output, for zmx role reports
 

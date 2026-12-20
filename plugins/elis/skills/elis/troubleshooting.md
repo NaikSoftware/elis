@@ -307,19 +307,27 @@ then restart the affected panes/processes (a respawn is enough; existing process
 inherited copy). Prevent it: start daemons and session managers with the variables scrubbed
 (`env -u ELIS_SESSION_ID … <cmd>`, full list in SKILL.md), or from a shell outside Elis.
 
-By default, Codex CLI sessions share a background app-server daemon, started by the first `codex` that needs
-it, and the server runs every session's hooks with the environment of the pane that started it. The bundled
-Codex hook therefore exits when its parent is that daemon (`--managed-daemon`), and Elis reads such a pane's
-status from the title Codex sets there: a spinner while a turn runs, `[ ! ] Action Required` while it waits,
-neither when it is done. That source starts at the first prompt submitted in the pane and stops for good once
-a `session.status` write arrives from it (a `codex --no-daemon` hook), until codex leaves the pane.
-A row still showing another session's Codex status runs a hook installed before this; reinstall the hooks and
-approve them with `/hooks`. No status at all from a daemon-backed pane: check `tui.terminal_title` still has the
-spinner item, and that the pane is local or a Mac's; an elis-server host never sees the title, so there use
-`codex --no-daemon` (or `codex features disable daemon_auto_start` then `codex app-server daemon stop`), which
-runs the hooks in the session's own process. A daemon-backed conversation can stay locked after its TUI exits:
-if `codex --no-daemon resume <id>` shows "This conversation is open in another app", stop the shared daemon and
-press R to retry.
+### Codex shows no status or marks a different session
+
+Codex CLI can run hooks in a shared app-server. That process inherits the first pane's `ELIS_*` variables,
+even when another pane started the turn. The bundled hook exits under `--managed-daemon`. If an older
+hook still writes to the wrong row, update the Elis hooks and approve them in Codex with `/hooks`.
+
+On Linux, Elis reads Codex's OSC 7501 status from the terminal in each pane. This works with
+`tui.terminal_title = []` and with an initial `codex "prompt"`. When a Live pane reconnects, Elis checks
+its visible footer once for a turn or approval that already started.
+
+On macOS and with older Codex versions on Linux, keep the spinner in `tui.terminal_title`. After a prompt
+is submitted in the pane, Elis follows the spinner and the alternating `[ ! ]` and `[ . ]` Action Required
+markers. A prompt for approval can also be recognized before the first local submission.
+
+A pane reporting through its own hooks takes precedence until Codex exits. On `elis-server`, use
+`codex --no-daemon` and approve the hooks with `/hooks`, since the server receives neither terminal
+titles nor OSC 7501.
+
+If `codex --no-daemon resume <id>` reports “This conversation is open in another app” after the TUI
+exits, the shared daemon may still hold the conversation. Once its other sessions are finished,
+run `codex app-server daemon stop` and press R to retry.
 
 ### "Claude Code background sessions have no status"
 

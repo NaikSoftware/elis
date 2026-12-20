@@ -2579,7 +2579,7 @@ elisctl session tint clear --target &quot;$ELIS_SESSION_ID&quot;</code></pre>
 </tr>
 <tr>
 <td>Codex</td>
-<td>six lifecycle hooks through an adapter (<a href="#status-codex">below</a>)</td>
+<td><a href="#status-codex">per-pane terminal reports or six lifecycle hooks</a></td>
 </tr>
 <tr>
 <td>Pi</td>
@@ -2614,9 +2614,11 @@ elisctl session tint clear --target &quot;$ELIS_SESSION_ID&quot;</code></pre>
 </ul>
 <h4 id="status-codex">Codex</h4>
 <ul>
-<li>A permission request is only a candidate, because it fires before Auto Review. The adapter keeps automatic decisions active and turns the row blocked only once a real approval or structured question appears in that pane.</li>
-<li>On Stop, a final message that ends a sentence with <code>?</code> reports blocked. This is a guess from the text: it ignores code in single and triple backticks, and a <code>?</code> that stands alone, opens quoted text, or sits inside a word (as in a URL query string) does not count. Every other final message reports completed and auto-resets.</li>
-<li>A <code>codex</code> on Codex's shared background server, the default unless started with <code>codex --no-daemon</code>, cannot report through its hooks. Its row follows the title Codex sets in the pane instead: working while the spinner leads it, blocked while it shows Action Required, completed when the turn ends, cleared if codex quits mid-turn. That starts with the first prompt you send in the pane on this computer, so the first turn of <code>codex "prompt"</code> and typing from another Mac attached to the session show nothing. A <code>tui.terminal_title</code> without the spinner item shows nothing either. On an elis-server host such a session shows no status; run <code>codex --no-daemon</code> there.</li>
+<li>When Codex shares a background server, its hooks inherit the first pane’s environment. Elis ignores those hooks and reads status from each terminal pane.</li>
+<li>On Linux, Codex can report work, prompts and completion through OSC 7501. This includes the first turn of <code>codex "prompt"</code> and works with terminal titles disabled. When Live reconnects, Elis checks the visible footer once for a turn or approval already in progress.</li>
+<li>On macOS and with older Codex versions on Linux, keep the spinner in <code>tui.terminal_title</code>. After a local submission the row follows the spinner while Codex works, shows blocked for Action Required and switches to completed when the spinner stops. Quitting during a turn clears the activity.</li>
+<li>Use <code>codex --no-daemon</code> on an <code>elis-server</code> host. This runs the hooks in the session's own process. The hooks keep automatic reviews active and show blocked for a visible approval or structured question.</li>
+<li>On Stop, the hook also treats a sentence ending in <code>?</code> as a question, ignoring code, URLs and standalone question marks. Other final messages report completed and auto-reset.</li>
 <li><strong>Run <code>/hooks</code> in Codex after installing or upgrading</strong> and approve the hooks. Codex runs changed command hooks only once they are approved, so until then they do nothing.</li>
 </ul>
 <p>Both the skill and the hooks installers read <code>CODEX_HOME</code> as exported by your interactive login shell. A nonempty value selects the Codex directory, a relative path resolved against that shell's working directory. An unset or empty value, a shell that fails to start, unreadable output or a timeout falls back to <code>~/.codex</code>. The selected directory must already exist: a missing custom directory is skipped, with nothing installed into <code>~/.codex</code> instead. Whether OpenCode is installed does not affect this.</p>

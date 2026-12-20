@@ -921,26 +921,41 @@ void Store::markVisited(const QString &id)
         setStatus(id, QStringLiteral("idle"));
 }
 
-bool Store::setStatus(const QString &id, const QString &status, bool autoReset, bool blink, bool ifIdle)
+bool Store::setStatus(const QString &id, const QString &status, bool autoReset, bool blink, bool ifIdle, const QString &writer)
 {
     auto *s = session(id);
     if (!s || !statuses.contains(status))
         return false;
     if (ifIdle && s->status != QLatin1String("idle"))
         return true;
+    if (auto it = s->codexPanes.find(writer); it != s->codexPanes.end()) {
+        // A local hook knows more than the title, including whether the last message asks a question.
+        // Keep its report alongside the other pane's native status.
+        it->hooksReport = true;
+        it->report = {{"status", status}, {"autoReset", autoReset}, {"blink", blink}};
+        showCodexStatus(s, writer);
+        return true;
+    }
+    for (auto &tracked : s->codexPanes)
+        tracked.report = {}; // a manual clear must not leave old work to reappear
+    showStatus(s, status, autoReset, blink);
+    return true;
+}
+
+void Store::showStatus(Session *s, const QString &status, bool autoReset, bool blink, const QString &codexPane)
+{
     const bool same = s->status == status && s->blink == blink;
-    s->codexStatusPane.clear();
+    s->codexStatusPane = codexPane;
     s->autoReset = autoReset;
     s->blink = blink && status != QLatin1String("idle");
     if (same)
-        return true;
+        return;
     const bool ended = s->status != status && (status == QLatin1String("completed") || status == QLatin1String("idle"));
     s->status = status;
-    Q_EMIT statusChanged(id, status);
+    Q_EMIT statusChanged(s->id, status);
     if (ended)
         changeProgress(s, [](Session *x) { x->controlProgress = {}; });
     Q_EMIT changed();
-    return true;
 }
 
 void Store::setUnseen(const QString &id, int count)
@@ -1066,43 +1081,76 @@ void Store::setCodexPanes(const QString &id, const QStringList &panes)
     Session *s = session(id);
     if (!s)
         return;
-    for (const QString &pane : panes)
-        if (!s->codexTitle.contains(pane))
-            s->codexTitle.insert(pane, {});
-    for (const QString &pane : s->codexTitle.keys()) {
-        if (panes.contains(pane))
-            continue;
-        const Session::CodexTitle gone = s->codexTitle.take(pane);
-        // codex quit mid-turn or at a prompt: no later title of its would end what the row still shows
-        if (s->codexStatusPane == pane && (gone.state == QLatin1String("working") || gone.state == QLatin1String("blocked")))
-            setStatus(id, QStringLiteral("idle"));
+    const QString owner = s->codexStatusPane;
+    s->codexPanes.removeIf([&](const auto &it) { return !panes.contains(it.key()); });
+    // A crashed or killed Codex sends no final report. A completion still waits for the user.
+    if (!owner.isEmpty() && !panes.contains(owner) && s->status != QLatin1String("completed"))
+        showCodexStatus(s, owner);
+    for (const QString &pane : panes) {
+        auto &tracked = s->codexPanes[pane];
+        if (!tracked.confirmed) {
+            tracked.confirmed = true;
+            if (!tracked.report.isEmpty())
+                showCodexStatus(s, pane);
+        }
     }
 }
 
-void Store::applyTerminalTitle(const QString &id, const QString &pane, const QString &title)
+void Store::applyCodexStatus(const QString &id, const QString &pane, QJsonObject input)
 {
     Session *s = session(id);
-    if (!s || !s->codexTitle.contains(pane))
+    if (!s || pane.isEmpty())
         return;
-    Session::CodexTitle &tracked = s->codexTitle[pane];
-    if (!tracked.armed || tracked.hooksReport)
+    const bool program = input.contains("programStatus");
+    const bool title = input.contains("title");
+    const auto previous = s->codexPanes.constFind(pane);
+    if (previous != s->codexPanes.cend()) {
+        if (previous->hooksReport || (!program && previous->programReports))
+            return;
+        input.insert("previous", previous->state);
+    } else if (title) {
         return;
-    QJsonObject request{{"title", title}};
-    if (!tracked.state.isEmpty())
-        request.insert("previous", tracked.state);
-    const QJsonObject reply = bridge(elis_codex_title_status, request);
-    tracked.state = reply.value("state").toString();
+    }
+    const QJsonObject reply = bridge(elis_codex_terminal_status, input);
+    const QString state = reply.value("state").toString();
+    if (state.isEmpty())
+        return;
+    auto &tracked = s->codexPanes[pane];
+    // The title can spin during startup. A real prompt for input is unambiguous even on reattach.
+    if (title && !tracked.armed && state != QLatin1String("blocked"))
+        return;
+    tracked.programReports = program;
+    tracked.armed = true;
+    tracked.state = state;
     const QJsonObject report = reply.value("status").toObject();
     if (report.isEmpty())
         return;
-    setStatus(id, report.value("status").toString(), report.value("autoReset").toBool(), report.value("blink").toBool());
-    s->codexStatusPane = pane; // after setStatus, which clears it for every other writer
+    tracked.report = report;
+    // A first OSC can precede the sampler, especially for `codex "prompt"`.
+    if (tracked.confirmed)
+        showCodexStatus(s, pane);
 }
 
-void Store::noteStatusWriter(const QString &id, const QString &pane)
+void Store::showCodexStatus(Session *s, const QString &pane)
 {
-    if (Session *s = session(id); s && s->codexTitle.contains(pane))
-        s->codexTitle[pane].hooksReport = true;
+    QString owner = pane;
+    QJsonObject report = s->codexPanes.value(pane).report;
+    QString status = report.value("status").toString(QStringLiteral("idle"));
+    if (status == QLatin1String("idle") && s->codexStatusPane != pane)
+        return;
+    // A prompt stays visible while the other pane works. Finishing one turn can reveal the other.
+    for (auto it = s->codexPanes.cbegin(); it != s->codexPanes.cend(); ++it) {
+        if (it.key() == pane || !it->confirmed || status == QLatin1String("blocked"))
+            continue;
+        const QString other = it->report.value("status").toString();
+        if (other == QLatin1String("blocked") || (other == QLatin1String("active") && status != QLatin1String("active"))) {
+            owner = it.key();
+            status = other;
+            report = it->report;
+        }
+    }
+    showStatus(s, status, report.value("autoReset").toBool(), report.value("blink").toBool(),
+               status == QLatin1String("idle") ? QString() : owner);
 }
 
 void Store::setAgentSessionId(const QString &id, const QString &claudeId)
@@ -1246,25 +1294,33 @@ bool Settings::shows(const QString &element) const
     return offByDefault.contains(element) ? shownInterfaceElements.contains(element) : !hiddenInterfaceElements.contains(element);
 }
 
-void Store::keyPressed(const QString &id, Key key)
+void Store::keyPressed(const QString &id, Key key, const QString &pane)
 {
     auto *s = session(id);
     if (!s)
         return;
-    if (key == Key::Submit) // before a prompt, a codex title's spinner is its MCP servers booting, not a turn
-        for (Session::CodexTitle &tracked : s->codexTitle)
-            tracked.armed = true;
+    if (key == Key::Submit && s->codexPanes.contains(pane))
+        s->codexPanes[pane].armed = true;
+    const bool codex = !s->codexStatusPane.isEmpty();
+    const QString status = codex && s->codexStatusPane != pane ? s->codexPanes.value(pane).report.value("status").toString() : s->status;
     bool clear = false;
-    if (s->status == QLatin1String("active"))
+    if (status == QLatin1String("active"))
         clear = key == Key::Interrupt;
-    else if (s->status == QLatin1String("blocked") || s->status == QLatin1String("completed")) {
+    else if (status == QLatin1String("blocked") || status == QLatin1String("completed")) {
         if (settings.statusReset == QLatin1String("firstKey"))
             clear = true;
         else if (settings.statusReset == QLatin1String("enter"))
-            clear = key == Key::Submit || (s->status == QLatin1String("blocked") && key == Key::Interrupt);
+            clear = key == Key::Submit || (status == QLatin1String("blocked") && key == Key::Interrupt);
     }
-    if (clear)
+    if (!clear)
+        return;
+    if (codex) {
+        if (s->codexPanes.contains(pane))
+            s->codexPanes[pane].report = {};
+        showCodexStatus(s, pane);
+    } else {
         setStatus(id, QStringLiteral("idle"));
+    }
 }
 
 void Store::toggleSplit(const QString &id, const QString &axis)

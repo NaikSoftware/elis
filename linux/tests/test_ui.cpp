@@ -980,6 +980,125 @@ private Q_SLOTS:
         QTRY_COMPARE(KonsolePrivate::terminalOpacity(term), 1.0);
     }
 
+    void codexAsTheTerminalProcessReportsBeforeTheFirstSample()
+    {
+        Store store;
+        store.restoreModeAtLaunch = QStringLiteral("none");
+        MainWindow w(store, dir.filePath("codex-command-status.json"));
+        w.restore({});
+        const QString ws = store.addWorkspace("w");
+        const QString id = store.addSession(ws, {}, {}, QStringLiteral(
+            R"(printf '\033]7501;state=working:app=codex\007'; exec bash -c 'exec -a codex sleep 20')"));
+        w.show();
+        QTRY_COMPARE_WITH_TIMEOUT(store.session(id)->agent, QStringLiteral("codex"), 8000);
+        QTRY_COMPARE(store.session(id)->status, QStringLiteral("active"));
+    }
+
+    void liveCodexRestoresWorkWithBackgroundTerminalHints()
+    {
+        if (qEnvironmentVariableIsEmpty("ELIS_STATE_DIR"))
+            QSKIP("requires an isolated Live state directory");
+        const QByteArray shell = qgetenv("SHELL");
+        qputenv("SHELL", "/bin/sh");
+        auto restoreShell = qScopeGuard([shell] { qputenv("SHELL", shell); });
+        QFile codex(dir.filePath("codex-live.sh"));
+        QVERIFY(codex.open(QIODevice::WriteOnly));
+        // A reattach replays the screen. The program only sends its working OSC once.
+        codex.write(R"(printf '\033]7501;state=working:app=codex\007\033[2J\033[999;1H'
+printf '• Running (1h 22m 13s • esc to interrupt) · 2 background terminals running · /ps to view\n\n› Ask Codex to do anything\n'
+read -r answer
+printf '\033]7501;state=done:app=codex\007'
+read -r answer
+)");
+        codex.close();
+
+        QString id, error;
+        QJsonObject saved;
+        int pid = 0;
+        {
+            Store store;
+            MainWindow w(store, dir.filePath("codex-before.json"));
+            w.restore({});
+            const QString ws = store.addWorkspace("w");
+            const QString front = store.addSession(ws, {}, {});
+            id = store.addSession(ws, {}, {});
+            store.select(front);
+            w.show();
+            const QString line = QStringLiteral("bash -c 'exec -a codex bash \"$1\"' _ \"%1\"\n").arg(codex.fileName());
+            QVERIFY(w.type(id, "left", line, &error));
+            QTRY_COMPARE_WITH_TIMEOUT(store.session(id)->status, QStringLiteral("active"), 8000);
+            pid = w.info(id).value("foregroundPid").toInt();
+            QVERIFY(pid > 0);
+            saved = store.toJson();
+        }
+        // Wait for the old window's Konsole sessions to detach before reconnecting.
+        QTRY_VERIFY_WITH_TIMEOUT([&] {
+            const auto records = Zmx::list(stateDir());
+            return records && records->size() == 2 && std::all_of(records->begin(), records->end(), [](const auto &r) { return r.clients == 0; });
+        }(), 5000);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        Store store;
+        store.fromJson(saved);
+        QCOMPARE(store.session(id)->status, QStringLiteral("idle"));
+        MainWindow w(store, dir.filePath("codex-after.json"));
+        w.restore({});
+        w.show();
+        QTRY_COMPARE_WITH_TIMEOUT(store.session(id)->agent, QStringLiteral("codex"), 8000);
+        QCOMPARE(w.info(id).value("foregroundPid").toInt(), pid);
+        QTRY_COMPARE(store.session(id)->status, QStringLiteral("active"));
+        QVERIFY(store.session(id)->blink);
+        QVERIFY(w.type(id, "left", "\r", &error));
+        QTRY_COMPARE(store.session(id)->status, QStringLiteral("completed"));
+    }
+
+    void codexReportsReachOnlyTheirOwnBackgroundPane_data()
+    {
+        QTest::addColumn<QString>("restoreMode");
+        QTest::newRow("Live") << QStringLiteral("live");
+        QTest::newRow("plain") << QStringLiteral("none");
+    }
+
+    void codexReportsReachOnlyTheirOwnBackgroundPane()
+    {
+        QFETCH(QString, restoreMode);
+        const QByteArray shell = qgetenv("SHELL");
+        qputenv("SHELL", "/bin/sh");
+        auto restoreShell = qScopeGuard([shell] { qputenv("SHELL", shell); });
+        Store store;
+        store.restoreModeAtLaunch = restoreMode;
+        MainWindow w(store, dir.filePath("codex-status.json"));
+        w.restore({});
+        const QString ws = store.addWorkspace("w");
+        const QString front = store.addSession(ws, {}, {}), back = store.addSession(ws, {}, {});
+        store.setSplit(back, true, true, "vertical");
+        store.select(front);
+        w.show();
+        QString error;
+        auto send = [&](const QString &line) { return w.type(back, "right", line + QLatin1Char('\n'), &error); };
+        // The first report deliberately precedes the two-second foreground sample.
+        QFile codex(dir.filePath("codex.sh"));
+        QVERIFY(codex.open(QIODevice::WriteOnly));
+        codex.write(R"(printf '\033]7501;state=working:app=codex\033\\'
+while read -r state; do printf '\033]7501;state=%s:app=codex\007' "$state"; done
+)");
+        codex.close();
+        QVERIFY(send(QStringLiteral("bash -c 'exec -a codex bash \"$1\"' _ \"%1\"").arg(codex.fileName())));
+        QTRY_COMPARE_WITH_TIMEOUT(store.session(back)->agent, QStringLiteral("codex"), 8000);
+        QCOMPARE(store.session(back)->agentPane, QStringLiteral("right"));
+        QTRY_COMPARE(store.session(back)->status, QStringLiteral("active"));
+        QVERIFY(send("blocked"));
+        QTRY_COMPARE(store.session(back)->status, QStringLiteral("blocked"));
+        QVERIFY(w.type(back, "left", "\n", &error));
+        QCOMPARE(store.session(back)->status, QStringLiteral("blocked"));
+        QVERIFY(send("working"));
+        QTRY_COMPARE(store.session(back)->status, QStringLiteral("active"));
+        QVERIFY(send("done"));
+        QTRY_COMPARE(store.session(back)->status, QStringLiteral("completed"));
+        QCOMPARE(store.session(front)->status, QStringLiteral("idle"));
+        store.select(back);
+        QCOMPARE(store.session(back)->status, QStringLiteral("idle"));
+    }
+
     void oscNotificationsRaiseTheBadge()
     {
         Store store;

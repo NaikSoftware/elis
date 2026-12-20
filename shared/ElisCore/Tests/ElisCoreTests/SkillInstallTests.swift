@@ -50,6 +50,17 @@ struct SkillInstallTests {
         #expect(reference.contains("`session transcript [--pane left|right] [--pane-id TOKEN] [--after N | --before N]"))
     }
 
+    @Test func bundledSkillExplainsCodexStatusSources() throws {
+        let directory = repository.appendingPathComponent("plugins/elis/skills/elis")
+        let skill = try String(contentsOf: directory.appendingPathComponent("SKILL.md"), encoding: .utf8)
+        let guide = try String(contentsOf: directory.appendingPathComponent("troubleshooting.md"), encoding: .utf8)
+        let section = "Codex shows no status or marks a different session"
+        #expect(skill.contains(section))
+        #expect(guide.contains("### " + section))
+        #expect(guide.contains("OSC 7501"))
+        #expect(guide.contains("codex --no-daemon"))
+    }
+
     // the plugin manifests and the app bundle read the SAME directory, so a moved skill or a renamed leaf
     // breaks one consumer silently while the others keep working.
     @Test func pluginManifestsPointAtTheBundledSkillDirectory() throws {
