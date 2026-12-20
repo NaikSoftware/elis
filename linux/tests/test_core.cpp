@@ -660,24 +660,107 @@ private Q_SLOTS:
         QCOMPARE(s.session(a)->status, QStringLiteral("idle"));
     }
 
+    void codexProgramStatusFollowsThePaneBeforeAndAfterDetection()
+    {
+        Store s;
+        const QString ws = s.addWorkspace("w"), a = s.addSession(ws, {}, {}), b = s.addSession(ws, {}, {});
+        QSignalSpy changes(&s, &Store::statusChanged);
+        s.applyCodexStatus(a, "p1", {{"programStatus", "state=working:app=codex"}});
+        s.applyCodexStatus(a, "p1", {{"programStatus", "state=done:app=codex:id=child"}});
+        s.applyCodexStatus(b, "p2", {{"programStatus", "state=done:app=codex"}});
+        QCOMPARE(s.session(a)->status, QStringLiteral("idle"));
+        s.setCodexPanes(b, {}); // no foreground Codex here
+        s.setCodexPanes(b, {"p2"});
+        QCOMPARE(s.session(b)->status, QStringLiteral("idle"));
+        s.setCodexPanes(a, {"p1"});
+        QCOMPARE(s.session(a)->status, QStringLiteral("active"));
+        QVERIFY(s.session(a)->blink);
+        s.applyCodexStatus(a, "p1", {{"programStatus", "state=working:app=codex"}});
+        s.applyCodexStatus(a, "p1", {{"title", "plain title"}});
+        s.applyCodexStatus(a, "p1", {{"programStatus", "state=done:app=codex:id=child"}});
+        s.applyCodexStatus(a, "p1", {{"programStatus", "state=done:app=other"}});
+        QCOMPARE(changes.size(), 1);
+        s.applyCodexStatus(a, "p1", {{"programStatus", "state=blocked:app=codex:kind=permission"}});
+        s.keyPressed(a, Store::Key::Submit, "p2");
+        s.applyCodexStatus(a, "p1", {{"title", QString::fromUtf8("⠋ stale")}});
+        QCOMPARE(s.session(a)->status, QStringLiteral("blocked"));
+        s.applyCodexStatus(a, "p1", {{"programStatus", "state=working:app=codex"}});
+        QCOMPARE(s.session(a)->status, QStringLiteral("active"));
+        s.applyCodexStatus(a, "p1", {{"programStatus", "state=done:app=codex"}});
+        s.applyCodexStatus(a, "p1", {{"programStatus", "state=idle:app=codex"}});
+        QCOMPARE(changes.size(), 4);
+        QCOMPARE(s.session(a)->status, QStringLiteral("completed"));
+        QVERIFY(s.session(a)->autoReset);
+        s.markVisited(a);
+        QCOMPARE(s.session(a)->status, QStringLiteral("idle"));
+    }
+
+    void twoCodexPanesKeepTheOtherTurnWhenOneFinishes()
+    {
+        Store s;
+        const QString id = s.addSession(s.addWorkspace("w"), {}, {});
+        s.setCodexPanes(id, {"p1", "p2"});
+        auto report = [&](const QString &pane, const QString &state) {
+            s.applyCodexStatus(id, pane, {{"programStatus", "app=codex:state=" + state}});
+        };
+        report("p1", "working");
+        report("p2", "blocked");
+        report("p1", "done");
+        QCOMPARE(s.session(id)->status, QStringLiteral("blocked"));
+        report("p1", "working");
+        QCOMPARE(s.session(id)->status, QStringLiteral("blocked"));
+        report("p2", "working");
+        report("p2", "done");
+        QCOMPARE(s.session(id)->status, QStringLiteral("active"));
+        QVERIFY(s.session(id)->blink);
+        report("p1", "done");
+        QCOMPARE(s.session(id)->status, QStringLiteral("completed"));
+        QVERIFY(s.session(id)->autoReset);
+        report("p2", "working");
+        report("p1", "blocked");
+        s.setCodexPanes(id, {"p2"}); // the first process exited at a prompt
+        QCOMPARE(s.session(id)->status, QStringLiteral("active"));
+        s.keyPressed(id, Store::Key::Interrupt, "p2");
+        QCOMPARE(s.session(id)->status, QStringLiteral("idle"));
+    }
+
+    void aRestoredCodexPromptYieldsToProgramReports()
+    {
+        Store s;
+        const QString id = s.addSession(s.addWorkspace("w"), {}, {});
+        s.applyCodexStatus(id, "p1", {{"restoredScreen", "  Press enter to confirm or esc to cancel"}});
+        s.setCodexPanes(id, {"p1", "p2"});
+        QCOMPARE(s.session(id)->status, QStringLiteral("blocked"));
+        s.applyCodexStatus(id, "p2", {{"programStatus", "state=working:app=codex"}});
+        s.keyPressed(id, Store::Key::Interrupt, "p2");
+        QCOMPARE(s.session(id)->status, QStringLiteral("blocked"));
+        s.keyPressed(id, Store::Key::Submit, "p1");
+        QCOMPARE(s.session(id)->status, QStringLiteral("idle")); // p2 was interrupted
+        s.applyCodexStatus(id, "p1", {{"programStatus", "state=working:app=codex"}});
+        s.applyCodexStatus(id, "p1", {{"title", "[ . ] Action Required"}});
+        QCOMPARE(s.session(id)->status, QStringLiteral("active"));
+        s.applyCodexStatus(id, "p1", {{"programStatus", "state=idle:app=codex"}});
+        QCOMPARE(s.session(id)->status, QStringLiteral("idle"));
+    }
+
     void aCodexPaneTitleReportsItsTurn()
     {
         Store s;
         const QString a = s.addSession(s.addWorkspace("w"), {}, {});
         const QString spinner = QString::fromUtf8("⠋ Fix it | w"), blocked = QStringLiteral("[ ! ] Action Required | Fix it | w");
         s.setCodexPanes(a, {"left"});
-        s.applyTerminalTitle(a, "left", spinner);
+        s.applyCodexStatus(a, "left", {{"title", spinner}});
         QCOMPARE(s.session(a)->status, QStringLiteral("idle")); // booting before the first prompt
-        s.keyPressed(a, Store::Key::Submit);
-        s.applyTerminalTitle(a, "left", spinner);
+        s.keyPressed(a, Store::Key::Submit, "left");
+        s.applyCodexStatus(a, "left", {{"title", spinner}});
         QCOMPARE(s.session(a)->status, QStringLiteral("active"));
         QVERIFY(s.session(a)->blink);
-        s.applyTerminalTitle(a, "left", blocked);
+        s.applyCodexStatus(a, "left", {{"title", blocked}});
         QCOMPARE(s.session(a)->status, QStringLiteral("blocked"));
-        s.applyTerminalTitle(a, "left", QStringLiteral("Fix it | w"));
+        s.applyCodexStatus(a, "left", {{"title", QStringLiteral("Fix it | w")}});
         QCOMPARE(s.session(a)->status, QStringLiteral("completed"));
         QVERIFY(s.session(a)->autoReset);
-        s.applyTerminalTitle(a, "right", spinner);
+        s.applyCodexStatus(a, "right", {{"title", spinner}});
         QCOMPARE(s.session(a)->status, QStringLiteral("completed")); // no codex in that pane
     }
 
@@ -686,21 +769,46 @@ private Q_SLOTS:
         Store s;
         const QString a = s.addSession(s.addWorkspace("w"), {}, {});
         s.setCodexPanes(a, {"left"});
-        s.keyPressed(a, Store::Key::Submit);
-        s.applyTerminalTitle(a, "left", QString::fromUtf8("⠋ w"));
+        s.keyPressed(a, Store::Key::Submit, "left");
+        s.applyCodexStatus(a, "left", {{"title", QString::fromUtf8("⠋ w")}});
         s.setCodexPanes(a, {});
         QCOMPARE(s.session(a)->status, QStringLiteral("idle")); // codex quit mid-turn
         s.setCodexPanes(a, {"left"});
-        s.keyPressed(a, Store::Key::Submit);
-        s.applyTerminalTitle(a, "left", QString::fromUtf8("⠋ w"));
+        s.keyPressed(a, Store::Key::Submit, "left");
+        s.applyCodexStatus(a, "left", {{"title", QString::fromUtf8("⠋ w")}});
         s.setStatus(a, "blocked"); // another pane's agent
         s.setCodexPanes(a, {});
         QCOMPARE(s.session(a)->status, QStringLiteral("blocked"));
         s.setCodexPanes(a, {"left"});
-        s.keyPressed(a, Store::Key::Submit);
-        s.noteStatusWriter(a, "left");
-        s.applyTerminalTitle(a, "left", QString::fromUtf8("⠋ w"));
-        QCOMPARE(s.session(a)->status, QStringLiteral("idle"));
+        s.keyPressed(a, Store::Key::Submit, "left");
+        s.setStatus(a, "blocked", false, false, false, "left");
+        s.applyCodexStatus(a, "left", {{"title", QString::fromUtf8("⠋ w")}});
+        QCOMPARE(s.session(a)->status, QStringLiteral("blocked"));
+    }
+
+    void directCodexHooksAndDaemonReportsCanShareARow()
+    {
+        Store s;
+        FakeTerminals t;
+        const QString id = s.addSession(s.addWorkspace("w"), {}, {});
+        Session *row = s.session(id);
+        row->paneId = "p1", row->splitPaneId = "p2", row->hasSplit = true;
+        s.setCodexPanes(id, {"p1", "p2"});
+        s.applyCodexStatus(id, "p1", {{"programStatus", "state=blocked:app=codex"}});
+        QVERIFY(call(s, t, "session.status", id, {{"status", "active"}, {"paneID", "p2"}, {"blink", true}})["ok"].toBool());
+        QCOMPARE(row->status, QStringLiteral("blocked"));
+        s.applyCodexStatus(id, "p1", {{"programStatus", "state=done:app=codex"}});
+        QCOMPARE(row->status, QStringLiteral("active"));
+        QVERIFY(row->blink);
+        QVERIFY(call(s, t, "session.status", id, {{"status", "blocked"}, {"paneID", "p2"}})["ok"].toBool());
+        s.applyCodexStatus(id, "p2", {{"programStatus", "state=done:app=codex"}});
+        QCOMPARE(row->status, QStringLiteral("blocked")); // the direct hook identified a question
+        s.applyCodexStatus(id, "p1", {{"programStatus", "state=working:app=codex"}});
+        QVERIFY(call(s, t, "session.status", id, {{"status", "idle"}, {"paneID", "p2"}})["ok"].toBool());
+        QCOMPARE(row->status, QStringLiteral("active"));
+        QVERIFY(call(s, t, "session.status", id, {{"status", "blocked"}, {"ifIdle", true}, {"paneID", "p1"}})["ok"].toBool());
+        s.applyCodexStatus(id, "p1", {{"programStatus", "state=done:app=codex"}});
+        QCOMPARE(row->status, QStringLiteral("completed")); // the skipped hook did not take over
     }
 
     void namesComeFromTheProgramUntilPinned()

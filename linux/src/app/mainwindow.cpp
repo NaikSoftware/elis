@@ -1640,13 +1640,6 @@ void MainWindow::paneTitle(const QString &id, QObject *part, const QString &titl
     }
 }
 
-void MainWindow::agentTitle(const QString &id, QObject *part, const QString &title)
-{
-    const Panes panes = m_panes.value(id);
-    if (part && (part == panes.main || part == panes.right))
-        m_store.applyTerminalTitle(id, part == panes.main ? QStringLiteral("left") : QStringLiteral("right"), title);
-}
-
 QObject *MainWindow::konsoleSession(const QString &id)
 {
     if (auto cached = m_sessions.value(id))
@@ -1689,7 +1682,7 @@ bool MainWindow::typeInternal(const QString &sessionId, const QString &pane, con
         writeTyped(part, text);
     }
     if (clearStatus && (text.contains(QLatin1Char('\n')) || text.contains(QLatin1Char('\r'))))
-        m_store.keyPressed(sessionId, Store::Key::Submit); // injected text carrying a newline is a submit
+        m_store.keyPressed(sessionId, Store::Key::Submit, part->property("elisPaneId").toString());
     return true;
 }
 
@@ -1938,7 +1931,9 @@ void MainWindow::sampleAgents()
     }
     for (auto *s : m_store.allSessions()) {
         KParts::ReadOnlyPart *part = m_panes.value(s->id).main;
-        const int fg = foregroundPid(part);
+        // Konsole reports -1 when the terminal process is itself the foreground command.
+        // Read the tty's foreground group for plain panes as well as Live ones.
+        const int shell = shellPid(part), fg = Zmx::foregroundPid(shell);
         if (part && !part->property("elisZmx").toString().isEmpty())
             m_store.setCwd(s->id, liveCwd(s->id)); // Konsole tracks only its own child, the attach client
         auto argvsOf = [](const QList<int> &group) {
@@ -1959,7 +1954,7 @@ void MainWindow::sampleAgents()
         };
         QList<Sample> samples{{QStringLiteral("left"), agent, groups.value(fg)}};
         if (KParts::ReadOnlyPart *right = m_panes.value(s->id).right; right && s->hasSplit) {
-            const QList<int> group = groups.value(foregroundPid(right));
+            const QList<int> group = groups.value(Zmx::foregroundPid(shellPid(right)));
             samples << Sample{QStringLiteral("right"), agentForGroup(argvsOf(group)), group};
         }
         const QString focused = m_splitFocused.value(s->id) ? QStringLiteral("right") : QStringLiteral("left");
@@ -1968,19 +1963,23 @@ void MainWindow::sampleAgents()
             if (!sample.agent.isEmpty() && (!pick || sample.pane == focused))
                 pick = &sample;
         m_store.setAgent(s->id, pick ? pick->agent : QString(), pick ? pick->pane : QString());
-        QStringList codexPanes;
-        for (const Sample &sample : samples)
-            if (sample.agent == QLatin1String("codex"))
-                codexPanes << sample.pane;
-        m_store.setCodexPanes(s->id, codexPanes);
-        QStringList agentPanes;
+        QStringList agentPanes, codexPanes;
         for (const Sample &sample : samples) {
             const bool right = sample.pane == QLatin1String("right");
             const QString paneId = right ? s->splitPaneId : s->paneId;
             if (!sample.agent.isEmpty())
                 agentPanes << paneId;
-#ifdef ELIS_HAS_WEBENGINE
             auto *pane = right ? m_panes.value(s->id).right : part;
+            if (sample.agent == QLatin1String("codex")) {
+                codexPanes << paneId;
+                // Live can reattach in the middle of a turn. Read the visible footer once if no OSC arrived.
+                if (!s->codexPanes.contains(paneId) && pane && !pane->property("elisZmx").toString().isEmpty()) {
+                    QString error;
+                    const QString screen = text(s->id, sample.pane, false, &error);
+                    m_store.applyCodexStatus(s->id, paneId, {{"restoredScreen", screen.section(QLatin1Char('\n'), -12)}});
+                }
+            }
+#ifdef ELIS_HAS_WEBENGINE
             if (pane && !sample.agent.isEmpty()) {
                 // In Live mode Konsole tracks the attach client, whose cwd can differ from the agent's.
                 QString cwd = s->agentCwd.value(paneId);
@@ -1991,6 +1990,7 @@ void MainWindow::sampleAgents()
             setAgentImagePreview(pane, !sample.agent.isEmpty());
 #endif
         }
+        m_store.setCodexPanes(s->id, codexPanes);
         s->agentCwd.removeIf([&](const auto &it) { return !agentPanes.contains(it.key()); }); // its agent exited
         if (pick && pick->agent == QLatin1String("claude")) { // kept after claude exits: reopening the closed session resumes it
             static const QString sessions = claudeHome(qEnvironmentVariable("CLAUDE_CONFIG_DIR"), QDir::homePath()) + QStringLiteral("/sessions");
@@ -2008,7 +2008,6 @@ void MainWindow::sampleAgents()
                         break;
             m_store.setAgentSessionId(s->id, conversation);
         }
-        const int shell = shellPid(part);
         const bool commandPane = isCommandPane(s, shell);
         const bool busy = fg > 0 && (fg != shell || commandPane);
         m_store.setBusy(s->id, busy);
@@ -2424,7 +2423,12 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         if (w && m_stack->isAncestorOf(w) && !m_assistantView->isAncestorOf(w) && !isOwnShortcut(key) && !key->isAutoRepeat()) {
             const bool interrupt = key->key() == Qt::Key_Escape || (key->key() == Qt::Key_C && key->modifiers() == Qt::ControlModifier);
             const bool submit = (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) && !(key->modifiers() & ~Qt::KeypadModifier);
-            m_store.keyPressed(m_store.selected, interrupt ? Store::Key::Interrupt : submit ? Store::Key::Submit : Store::Key::Plain);
+            const auto panes = m_panes.value(m_store.selected);
+            QString pane;
+            for (auto *part : {panes.main, panes.right})
+                if (part && part->widget()->isAncestorOf(w))
+                    pane = part->property("elisPaneId").toString();
+            m_store.keyPressed(m_store.selected, interrupt ? Store::Key::Interrupt : submit ? Store::Key::Submit : Store::Key::Plain, pane);
         }
     }
     return QMainWindow::eventFilter(watched, event);

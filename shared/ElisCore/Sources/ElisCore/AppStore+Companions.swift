@@ -291,7 +291,7 @@ extension AppStore {
         session.paneActivity[.left] = nil
         session.paneActivity[.right] = nil
         session.paneAgentCwd.removeAll()
-        session.codexTitle.removeAll()
+        session.codexStatus.removeAll()
         if session.agentIndicator.status != .idle, session.agentIndicator.statusPane != .scratch {
             showRemainingActivity(of: session)
         }

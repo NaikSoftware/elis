@@ -42,8 +42,8 @@ public final class Session: Identifiable {
     /// status glyph reacts. Ephemeral, as is `paneActivity`: each working pane's last `active`, shown when another ends.
     public var agentIndicator = AgentIndicator()
     @ObservationIgnored var paneActivity: [StatusPane: AgentIndicator] = [:]
-    /// Each pane running `codex`, whose title can report its status; see `CodexTitleState`.
-    @ObservationIgnored var codexTitle: [StatusPane: CodexTitlePane] = [:]
+    /// Each pane running `codex`, whose title can report its status; see `CodexTerminalState`.
+    @ObservationIgnored var codexStatus: [StatusPane: CodexPaneStatus] = [:]
     /// Each pane's agent's own directory from `session.status --cwd`, which a worktree moves while the shell's stays.
     /// Kept while the pane's agent sample shows an agent, so status changes never clear it.
     /// Observed, so the file panel follows it; writers skip equal values.
@@ -689,7 +689,7 @@ public final class Session: Identifiable {
     /// Drops the leading status glyphs a coding agent animates in its title (Claude Code's `✳`, `◑`, braille
     /// frames, Codex's alternating `[ ! ]`/`[ . ]`), which would otherwise make the row name flicker.
     public nonisolated static func strippingTitleSpinner(_ title: String) -> String {
-        for marker in CodexTitleState.blockedMarkers where title.hasPrefix(marker) {
+        for marker in CodexTerminalState.blockedMarkers where title.hasPrefix(marker) {
             return String(title.dropFirst(marker.count))
         }
         let spinner = { (scalar: Unicode.Scalar) in

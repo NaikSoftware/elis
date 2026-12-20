@@ -166,6 +166,11 @@ build-tree run installs nothing. By hand: `elis --install agent-hooks|skill|cli|
 The hooks run Elis's own status adapter (a no-op outside Elis). Typing into a blocked or completed session
 clears its dot (Settings sets on the first key, on Enter, or never).
 
+Codex on a shared daemon reports work, prompts and completion directly from each terminal pane through
+OSC 7501, even with terminal titles disabled. Live panes can recover a turn already in progress when
+Elis restarts. Older Codex versions use the title spinner after the first submission. A Codex running
+its own hooks with `--no-daemon` keeps the hook status.
+
 ## Control API
 
 Every pane exports `ELIS_WINDOW_ID`, `ELIS_SESSION_ID`, `ELIS_WORKSPACE_ID`, `ELIS_PANE`, `ELIS_PANE_ID`, `ELIS_SOCKET`

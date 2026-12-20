@@ -472,10 +472,11 @@ void MainWindow::watchTerminalNotifications(KParts::ReadOnlyPart *part, PartBrid
 
 void PartBridge::sessionAttribute(int what, const QString &text)
 {
-    if (what == 0 || what == 2) {
+    // Konsole's delayed caption can replay an old spinner. Only the OSC itself describes this pane.
+    if (what == 7501 || ((what == 0 || what == 2) && !text.startsWith(QLatin1String("zmx-role;"))))
+        m_store.applyCodexStatus(m_id, parent()->property("elisPaneId").toString(), {{what == 7501 ? "programStatus" : "title", text}});
+    if (what == 0 || what == 2)
         m_window->paneTitle(m_id, parent(), text);
-        m_window->agentTitle(m_id, parent(), text);
-    }
     if (what != 9 || text.isEmpty())
         return;
     if (!text.startsWith(QLatin1String("4;"))) // 9;4 is ConEmu's progress report, not a message

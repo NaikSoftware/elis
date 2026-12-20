@@ -154,6 +154,12 @@ paths:
   `session-start` and the shell integration's `_ags_precmd`. Panes compare AFTER `AgentIndicator.normalizedPane`,
   or a promoted survivor's baked `.right` fails to match the `.left` its own block is stored as. Internal clears
   end only their pane's status and show what another pane still runs (`showRemainingActivity`).
+- Codex's shared app-server inherits one pane's `ELIS_*` for every conversation. The hook skips a
+  `--managed-daemon` parent or grandparent. Linux `Store::applyCodexStatus` accepts root OSC 7501 reports
+  after the sampler confirms Codex in that pane. `CodexTerminalState` also recognizes title frames on
+  both desktops. A local submit arms the spinner fallback because startup spins too. An Action Required
+  marker or a visible Live footer can recover a prompt on reattach. A hook reporting directly from the
+  pane takes precedence until Codex leaves. The headless server requires `codex --no-daemon` for hooks.
 - A Claude subagent shares its main agent's pane, so pane precedence cannot separate them. The Claude adapter
   instead posts a subagent's `active` with `--if-idle`, which applies only to an idle row; its `blocked`
   still applies. Accepted gaps: the main agent's activity can replace a subagent's block, and a block the
@@ -201,8 +207,3 @@ paths:
   `WindowContentView` mirrors `GhosttyApp.attentionButtonEnabled` into state and refreshes on
   `.elisAppearanceChanged`, not `model.settings`. This mouse form of controllable attention selection is
   keep-in-sync exempt.
-- A daemon-backed `codex` runs its hooks in the shared app-server, whose `ELIS_*` name the pane that started it, so
-  `elis-codex-status.sh` exits under a `--managed-daemon` parent and `AppStore.applyTerminalTitle` (Linux:
-  `Store::applyTerminalTitle`) reads `CodexTitleState` from the pane's title instead. The sampler's codex panes gate
-  it; a submit arms it, since Codex spins its title while booting too; a `session.status` from the pane hands it to
-  the hooks until codex leaves. elis-server never sees titles, an owner-approved gap.

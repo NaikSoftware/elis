@@ -53,14 +53,14 @@ struct Session {
     // pane id -> the absolute cwd its agent reports with session.status --cwd (it follows EnterWorktree, the shell's
     // does not), while that pane's sample shows an agent; the CI line and file panel read it, not persisted
     QHash<QString, QString> agentCwd;
-    // each pane (left | right) the sampler sees codex in, with what its title last said: ElisCore's CodexTitlePane;
-    // not persisted
-    struct CodexTitle {
-        QString state; // working | blocked | ready, "" before the pane's first submitted prompt
-        bool armed = false, hooksReport = false;
+    // Keyed by stable pane id so a swap or promotion keeps the tracker with the running Codex.
+    struct CodexPane {
+        QString state;
+        QJsonObject report; // retained while another pane is blocked or the first foreground sample is pending
+        bool confirmed = false, armed = false, programReports = false, hooksReport = false;
     };
-    QHash<QString, CodexTitle> codexTitle;
-    QString codexStatusPane; // the pane whose title set the status shown, "" once anything else sets it
+    QHash<QString, CodexPane> codexPanes;
+    QString codexStatusPane; // cleared when another source sets the status
     bool busy = false; // a program other than the shell holds the main pane's foreground; not persisted
     QString command; // run instead of a shell at creation, not persisted
     QString splitCwd, splitCommand; // the same for the split pane's first spawn, not persisted
@@ -257,7 +257,8 @@ public:
     // what selecting clears, without moving the selection (session.seen): the badge and an auto-reset completed status
     void markVisited(const QString &id);
     // ifIdle: applies only while the row is idle, else an ok no-op that leaves status and flags untouched (master's --if-idle)
-    bool setStatus(const QString &id, const QString &status, bool autoReset = false, bool blink = false, bool ifIdle = false);
+    bool setStatus(const QString &id, const QString &status, bool autoReset = false, bool blink = false, bool ifIdle = false,
+                   const QString &writer = {});
     void setFlag(const QString &id, bool flagged);
     bool focusWorkspace(const QString &id, const QString &mode); // on | off | toggle | add; false on another mode
     void setFilter(bool on);
@@ -267,11 +268,9 @@ public:
     void setTitle(const QString &id, const QString &title);
     void setAgent(const QString &id, const QString &agent, const QString &pane = QStringLiteral("left"));
     void setAgentSessionId(const QString &id, const QString &claudeId);
-    // the panes (left | right) codex runs in; one it left ends the turn or prompt its title still reported
+    // The pane ids Codex runs in. Leaving a pane ends any turn it was reporting.
     void setCodexPanes(const QString &id, const QStringList &panes);
-    // a codex pane's title reports its status until a session.status write from that pane hands it to the hooks
-    void applyTerminalTitle(const QString &id, const QString &pane, const QString &title);
-    void noteStatusWriter(const QString &id, const QString &pane);
+    void applyCodexStatus(const QString &id, const QString &pane, QJsonObject input);
     void setBusy(const QString &id, bool busy);
     void setCi(const QString &id, const QJsonObject &ci, const QList<InfoSpan> &spans);
     void setControlProgress(const QString &id, const std::optional<QJsonObject> &progress); // nullopt clears
@@ -281,7 +280,7 @@ public:
     // what the row fills, control before terminal: {"value","fraction"?,"source"}, empty for none
     static QJsonObject progressNode(const Session &s);
     void setSettings(const Settings &s);
-    void keyPressed(const QString &id, Key key);
+    void keyPressed(const QString &id, Key key, const QString &pane = {});
     // ⌘D / ⌘⇧D: create, transpose (other axis), or hide (same axis)
     void toggleSplit(const QString &id, const QString &axis);
     void setSplit(const QString &id, bool hasSplit, bool visible, const QString &axis);
@@ -309,6 +308,8 @@ Q_SIGNALS:
     void settingsChanged();
 
 private:
+    void showCodexStatus(Session *s, const QString &pane);
+    void showStatus(Session *s, const QString &status, bool autoReset, bool blink, const QString &codexPane = {});
     static QString newId();
     QString goTo(const QString &direction, QString *error);
     Tint *tintOf(const QString &id);
