@@ -46,6 +46,7 @@ QString unsupportedReason(const QString &cmd)
 #ifdef ELIS_HAS_WEBENGINE
         {"session.companion.page.attach", "attaching remote pages is not supported yet"},
 #else
+        {"session.overlay.page.serve", "page overlays need Qt WebEngine, which Elis does not have"},
         {"session.page", "page sessions need Qt WebEngine, which Elis does not have"},
         {"session.companion.page", "page companions need Qt WebEngine, which Elis does not have"},
         {"session.overlay.reload", "page overlays need Qt WebEngine, which Elis does not have"},
@@ -58,7 +59,6 @@ QString unsupportedReason(const QString &cmd)
         {"session.overlay.wrap", "it acts on a text page, a page overlay, which needs Qt WebEngine"},
 #endif
         {"session.overlay.job.run", "remote overlay jobs are not supported yet"},
-        {"session.overlay.page.serve", "page overlays need Qt WebEngine, which Elis does not have"},
         {"quick", "Elis has no quick terminal"},
         {"session.scratch", "Elis has no scratch terminal"},
         {"session.background", "Konsole takes a pane's background from its profile, not per session"},
@@ -125,10 +125,15 @@ static QJsonObject sessionTranscript(Store &store, Terminals &terminals, const Q
     if (pane.isEmpty())
         pane = s->agentPane.isEmpty() ? QStringLiteral("left") : s->agentPane;
     const bool claude = s->agent == QLatin1String("claude");
-    // agy before its first prompt has no conversation: its empty id reads as `transcript not found` (Session.transcriptSource)
-    if ((!claude && s->agent != QLatin1String("antigravity")) || (claude && s->agentSessionId.isEmpty()) || pane != s->agentPane)
+    const bool agy = s->agent == QLatin1String("antigravity");
+    const bool codex = s->agent == QLatin1String("codex");
+    // agy and codex before their first prompt may have no conversation yet: their empty id reads as `transcript not found` (Session.transcriptSource)
+    if ((!claude && !agy && !codex) || (claude && s->agentSessionId.isEmpty()) || pane != s->agentPane)
         return fail(QStringLiteral("no adapter"));
-    const QString dir = claude ? claudeHome(qEnvironmentVariable("CLAUDE_CONFIG_DIR"), QDir::homePath()) : antigravityHome(QDir::homePath());
+    const QString dir = claude
+        ? claudeHome(qEnvironmentVariable("CLAUDE_CONFIG_DIR"), QDir::homePath())
+        : agy ? antigravityHome(QDir::homePath())
+              : codexHome(qEnvironmentVariable("CODEX_HOME"), QDir::homePath());
     return deferJob([args, agent = s->agent, dir, conversation = s->agentSessionId, pane] {
         return transcriptPage(args, agent, dir, conversation, pane);
     });
@@ -282,7 +287,7 @@ static QJsonObject sessionAttach(Store &store, Terminals &terminals, const QStri
     const QString refusal = QStringLiteral("%1 is not a Live session").arg(target.isEmpty() ? QStringLiteral("active") : target);
     if (backing != Terminals::Backing::Live)
         return fail(refusal);
-    const QJsonObject r = Zmx::phoneAttach(stateDir(), paneId, args.value("claim").toBool());
+    const QJsonObject r = Zmx::phoneAttach(stateDir(), id, paneId, args.value("claim").toBool());
     if (r.value("outdated").toBool()) // its own zmx would ignore the viewer's skip-scrollback flag and overflow the relay
         return fail(QStringLiteral("session predates this version; restart it to watch it on the phone"));
     return r.contains("attach") ? ok({{"attach", r.value("attach")}}) : fail(refusal);

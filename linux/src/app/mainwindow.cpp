@@ -501,6 +501,10 @@ MainWindow::MainWindow(Store &store, const QString &statePath)
     });
 
     connect(&m_store, &Store::changed, this, [this] {
+        // a soft-closed session's phone page parks here with it, as a local page does, so undo brings it back
+        for (const QString &key : m_overlays.keys())
+            if (m_overlays.value(key).phone && !m_store.session(key.section('|', 0, 0)))
+                phonePageEvent({{"session", key.section('|', 0, 0)}, {"kind", "local"}, {"id", m_overlays.value(key).pageID}});
         syncChrome();
         m_tree->rebuild();
         showSelected();
@@ -2000,12 +2004,24 @@ void MainWindow::sampleAgents()
                     m_store.setAgentSessionId(s->id, line.section(QLatin1Char(' '), -1));
                     break;
                 }
-        } else if (pick) { // another agent: its own id (agy's conversation, for Chat) or none, as Claude's no longer applies
+        } else if (pick) { // another agent: its own id (agy/codex conversation, for Chat) or none, as Claude's no longer applies
             QString conversation;
-            if (pick->agent == QLatin1String("antigravity"))
+            if (pick->agent == QLatin1String("antigravity")) {
                 for (int pid : pick->group)
                     if (!(conversation = antigravityConversation(QStringLiteral("/proc/%1/fd").arg(pid), antigravityHome(QDir::homePath()))).isEmpty())
                         break;
+            } else if (pick->agent == QLatin1String("codex")) {
+                const QString codexDir = codexHome(qEnvironmentVariable("CODEX_HOME"), QDir::homePath());
+                for (int pid : pick->group) {
+                    QFile f(QStringLiteral("/proc/%1/cmdline").arg(pid));
+                    const QStringList argv = f.open(QIODevice::ReadOnly)
+                        ? QString::fromUtf8(f.readAll()).split(QChar(0), Qt::SkipEmptyParts)
+                        : QStringList{};
+                    const QString cwd = QFile::symLinkTarget(QStringLiteral("/proc/%1/cwd").arg(pid));
+                    if (!(conversation = codexConversation(QStringLiteral("/proc/%1/fd").arg(pid), argv, cwd, codexDir)).isEmpty())
+                        break;
+                }
+            }
             m_store.setAgentSessionId(s->id, conversation);
         }
         const bool commandPane = isCommandPane(s, shell);
@@ -2335,6 +2351,9 @@ void MainWindow::closeEvent(QCloseEvent *event)
     }
     m_saveTimer.stop();
     m_store.finalizePending(); // a close still inside its grace is final at quit
+    for (const QString &key : m_overlays.keys())
+        if (m_overlays.value(key).phone)
+            closeOverlay(key);
     if (m_store.settings.restoreMode != QLatin1String("none")) {
         captureForeground(m_store, *this); // a quit or close captures; a crash or SIGKILL cannot
     } else {

@@ -9,6 +9,7 @@ const keys = [
   ('esc', '\x1b', 'Escape', VtKey.escape, 0),
   ('tab', '\t', 'Tab', VtKey.tab, 0),
   ('⇧tab', '\x1b[Z', 'Shift Tab', VtKey.tab, vtShift),
+  ('⇧←', '\x1b[1;2D', 'Shift Left', VtKey.arrowLeft, vtShift),
   ('^C', '\x03', 'Control C', VtKey.c, vtCtrl),
   ('↑', '\x1b[A', 'Up', VtKey.arrowUp, 0),
   ('↓', '\x1b[B', 'Down', VtKey.arrowDown, 0),

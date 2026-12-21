@@ -15,6 +15,11 @@ QString antigravityHome(const QString &home)
     return QDir(home).filePath(QStringLiteral(".gemini/antigravity-cli"));
 }
 
+QString codexHome(const QString &codexHomeEnv, const QString &home)
+{
+    return codexHomeEnv.startsWith(QLatin1Char('/')) ? codexHomeEnv : QDir(home).filePath(QStringLiteral(".codex"));
+}
+
 static QJsonObject taken(char *reply)
 {
     const QJsonObject response = QJsonDocument::fromJson(reply ? QByteArray(reply) : QByteArray()).object();

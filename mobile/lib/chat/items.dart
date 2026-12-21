@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
+import '../model.dart' show expandHome, homePrefix;
 import '../notice.dart';
 import '../theme.dart';
 import 'attachments.dart';
@@ -11,6 +12,84 @@ import 'rows.dart';
 import 'transcript.dart';
 
 const _open = MethodChannel('elis/open');
+
+/// A resolved markdown link or image target from a chat message: either a web URL or a local host file path.
+class ChatLink {
+  const ChatLink.web(this.url) : path = null, line = null;
+  const ChatLink.file(this.path, {this.line}) : url = null;
+
+  final String? url;
+  final String? path;
+  final int? line;
+}
+
+final _lineAnchor = RegExp(r'#L(\d+)(?:-L?\d+)?$');
+final _colonLine = RegExp(r':(\d+)(?::\d+)?$');
+final _scheme = RegExp(r'^[A-Za-z][A-Za-z0-9+.-]*:');
+
+String _normalizePosix(String path) {
+  final parts = <String>[];
+  for (final seg in path.split('/')) {
+    if (seg.isEmpty || seg == '.') continue;
+    if (seg == '..') {
+      if (parts.isNotEmpty) parts.removeLast();
+    } else {
+      parts.add(seg);
+    }
+  }
+  return '/${parts.join('/')}';
+}
+
+/// Resolves [href] from a chat message against the session's [cwd]: `http`/`https` stays a web link;
+/// `file://`, absolute paths, `~/…`, and relative paths become host file paths (with optional `#LN` / `:N` line).
+ChatLink? resolveChatLink(String? href, String cwd) {
+  final raw = href?.trim() ?? '';
+  if (raw.isEmpty || raw.startsWith('#')) return null;
+  final uri = Uri.tryParse(raw);
+  if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) return ChatLink.web(raw);
+
+  int? line;
+  var target = raw;
+  if (_lineAnchor.firstMatch(target) case final m?) {
+    line = int.tryParse(m.group(1)!);
+    target = target.substring(0, m.start);
+  } else {
+    final hash = target.indexOf('#');
+    if (hash >= 0) target = target.substring(0, hash);
+  }
+  if (target.startsWith('file://')) {
+    final parsed = Uri.tryParse(target);
+    if (parsed == null) return null;
+    try {
+      target = Uri.decodeComponent(parsed.path);
+    } on ArgumentError {
+      target = parsed.path;
+    }
+  } else if (_scheme.hasMatch(target)) {
+    return null;
+  }
+  if (line == null) {
+    if (_colonLine.firstMatch(target) case final m?) {
+      line = int.tryParse(m.group(1)!);
+      target = target.substring(0, m.start);
+    }
+  }
+  if (target.isEmpty || target.endsWith('/')) return null;
+  try {
+    target = Uri.decodeComponent(target);
+  } on ArgumentError {
+    // keep literal percent sequences
+  }
+  if (target.startsWith('~/') || target == '~') {
+    final home = homePrefix.stringMatch(cwd);
+    if (home == null) return null;
+    target = expandHome(target, home);
+  } else if (!target.startsWith('/')) {
+    if (!cwd.startsWith('/')) return null;
+    target = '$cwd/$target';
+  }
+  return ChatLink.file(_normalizePosix(target), line: line);
+}
 
 /// Opens [href] in the phone's browser; anything but an `http` or `https` link is ignored.
 void openWebLink(String? href) {
@@ -32,20 +111,25 @@ String? fencedCode(String markdown) {
 }
 
 /// [exited] and [stale] turn open subagent rows to "stopped"; a non-null [promptMark] replaces a tool row's mark;
-/// [openImage] shows a picture file of the host in the page sheet and answers the refusal.
+/// [openImage] shows a picture file of the host in the page sheet and answers the refusal;
+/// [openFile] opens a local file linked from markdown in the page sheet and answers the refusal.
 Widget chatRowWidget(BuildContext c, ChatRow r,
     {required bool fresh,
     bool exited = false,
     bool stale = false,
+    String cwd = '',
     String? Function(String toolId)? promptMark,
     Future<String?> Function(String path)? openImage,
+    Future<String?> Function(String path, {int? line})? openFile,
     void Function(String? id, String name)? openWorkflow}) {
-  final row = Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: _row(c, r, exited || stale, promptMark, openImage, openWorkflow));
+  final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: _row(c, r, exited || stale, cwd, promptMark, openImage, openFile, openWorkflow));
   return fresh ? _FadeIn(r.key, row) : row;
 }
 
-Widget _row(BuildContext c, ChatRow r, bool gone, String? Function(String)? promptMark, Future<String?> Function(String)? openImage,
-    void Function(String?, String)? openWorkflow) {
+Widget _row(BuildContext c, ChatRow r, bool gone, String cwd, String? Function(String)? promptMark, Future<String?> Function(String)? openImage,
+    Future<String?> Function(String, {int? line})? openFile, void Function(String?, String)? openWorkflow) {
   if (r.day != null) {
     return Center(
         child: Text(MaterialLocalizations.of(c).formatMediumDate(r.day!), style: const TextStyle(color: C.dim, fontSize: 12)));
@@ -69,7 +153,7 @@ Widget _row(BuildContext c, ChatRow r, bool gone, String? Function(String)? prom
   final i = r.item!;
   return switch (i.kind) {
     'user' => _bubble(c, i),
-    'text' => copyMenu(c, i.text ?? '', chatMarkdown(i.text ?? '')),
+    'text' => copyMenu(c, i.text ?? '', chatMarkdown(i.text ?? '', cwd: cwd, openImage: openImage, openFile: openFile)),
     'tool' => _toolRow(c, i, stopped: r.interruptedAfter || gone, promptMark: promptMark, openImage: openImage, openWorkflow: openWorkflow),
     'compact' => _divider('Conversation compacted', r.key, r.summary?.text),
     'compactSummary' => _divider('Conversation compacted', r.key, i.text ?? ''),
@@ -91,7 +175,7 @@ Widget _row(BuildContext c, ChatRow r, bool gone, String? Function(String)? prom
       ]),
     'commandOutput' => copyMenu(c, i.text ?? '', _monoBlock(i.text ?? '')),
     'bash' => copyMenu(c, i.text ?? '', Text('! ${i.text ?? ''}', style: _monoStyle)),
-    'image' => _image(c, i),
+    'image' => _image(c, i, openImage),
     'oversized' => _placeholder('Record too large to show · ${byteSize(i.bytes ?? 0)}'),
     _ => Text(i.text ?? i.name ?? i.kind, style: const TextStyle(color: C.muted)),
   };
@@ -174,9 +258,25 @@ Uint8List? _decode(String data) {
   }
 }
 
-Widget _image(BuildContext c, ChatItem i) {
+Widget _image(BuildContext c, ChatItem i, Future<String?> Function(String)? openImage) {
   final type = i.raw['mediaType'] is String ? i.raw['mediaType'] as String : 'image';
-  final placeholder = _placeholder('$type · ${byteSize(i.bytes ?? 0)}');
+  final file = i.file;
+  final name = file == null ? type : file.split('/').last;
+  final label = i.bytes != null ? '$name · ${byteSize(i.bytes!)}' : name;
+  final chip = _placeholder(label);
+  final placeholder = file != null && openImage != null && isPicture(file)
+      ? Align(
+          alignment: Alignment.centerLeft,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () async {
+              final error = await openImage(file);
+              if (error != null && c.mounted) showNotice(c, error);
+            },
+            child: chip,
+          ),
+        )
+      : chip;
   final data = i.raw['data'];
   final bytes = data is String ? _decode(data) : null;
   if (bytes == null || bytes.isEmpty) return placeholder;
@@ -422,7 +522,11 @@ void _actions(BuildContext c, String text) {
   );
 }
 
-Widget chatMarkdown(String text) => Builder(
+Widget chatMarkdown(String text,
+        {String cwd = '',
+        Future<String?> Function(String path)? openImage,
+        Future<String?> Function(String path, {int? line})? openFile}) =>
+    Builder(
       builder: (c) => MarkdownBody(
         data: text,
         // the default `pre` already scrolls horizontally in the `code` style
@@ -430,9 +534,41 @@ Widget chatMarkdown(String text) => Builder(
           code: const TextStyle(fontFamily: mono, fontFamilyFallback: monoFallback, fontSize: 13, color: C.termText),
           codeblockDecoration: BoxDecoration(color: C.term, borderRadius: BorderRadius.circular(8)),
         ),
-        // model-written: no image fetch or file read, and only web links leave the app
-        imageBuilder: (uri, title, alt) => Text(alt ?? '$uri', style: const TextStyle(color: C.muted)),
-        onTapLink: (_, href, _) => openWebLink(href),
+        // model-written: never auto-fetch images or read host files; tapping opens a web URL or the host's page overlay
+        imageBuilder: (uri, title, alt) {
+          final resolved = resolveChatLink('$uri', cwd);
+          final label = (alt != null && alt.isNotEmpty) ? alt : (resolved?.path?.split('/').last ?? '$uri');
+          if (resolved?.path case final path? when openImage != null && isPicture(path)) {
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () async {
+                final error = await openImage(path);
+                if (error != null && c.mounted) showNotice(c, error);
+              },
+              child: _placeholder(label),
+            );
+          }
+          if (resolved?.url case final url?) {
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => openWebLink(url),
+              child: _placeholder(label),
+            );
+          }
+          return Text(alt ?? '$uri', style: const TextStyle(color: C.muted));
+        },
+        onTapLink: (_, href, _) async {
+          final resolved = resolveChatLink(href, cwd);
+          if (resolved == null) return;
+          if (resolved.url case final url?) {
+            openWebLink(url);
+            return;
+          }
+          if (resolved.path case final path? when openFile != null) {
+            final error = await openFile(path, line: resolved.line);
+            if (error != null && c.mounted) showNotice(c, error);
+          }
+        },
       ),
     );
 

@@ -123,7 +123,12 @@ extension AppStore {
     /// also needs live text pages, which an older viewer would show as a static page. The phone gets no downgrade: it
     /// also needs file jumps for a diff and links for a markdown page that follows them.
     func presenterShows(_ request: PresentationPage, owner: Int) -> Bool {
-        guard let hub = presentationHub, PresentationHub.pageKinds.allSatisfy({ hub.supports($0, owner: owner) }) else { return false }
+        guard let presentationHub else { return false }
+        return Self.presenterShows(request, owner: owner, hub: presentationHub)
+    }
+
+    public static func presenterShows(_ request: PresentationPage, owner: Int, hub: PresentationHub) -> Bool {
+        guard PresentationHub.pageKinds.allSatisfy({ hub.supports($0, owner: owner) }) else { return false }
         let source = request.source
         if request.textLog != nil, !hub.supports(PresentationHub.pageTextKind, owner: owner) { return false }
         if hub.isPhone(owner: owner) {

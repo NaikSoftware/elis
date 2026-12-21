@@ -139,6 +139,7 @@ class ChatView extends StatefulWidget {
       this.onKey = _noKey,
       this.onAnswer = _noAnswer,
       this.openImage,
+      this.openFile,
       this.agent = 'Claude',
       this.pick,
       this.upload,
@@ -150,7 +151,7 @@ class ChatView extends StatefulWidget {
   static String? blockedReason({required bool exited, required bool stale, String agent = 'Claude'}) =>
       exited ? '$agent exited' : stale ? staleText : null;
 
-  /// The agent's short name in Chat's messages: Claude or Antigravity.
+  /// The agent's short name in Chat's messages: Claude, Antigravity, or Codex.
   final String agent;
 
   final TranscriptFeed feed;
@@ -165,7 +166,8 @@ class ChatView extends StatefulWidget {
   final PromptLedger? prompts;
   final void Function(String? seq, VtKey? key, int mods) onKey; // the panel's keys: straight to the program, past the gate
   final void Function(String key) onAnswer;
-  final Future<String?> Function(String path)? openImage; // a picture file a tool call read, in the page sheet
+  final Future<String?> Function(String path)? openImage; // a picture file a tool call or message names, in the page sheet
+  final Future<String?> Function(String path, {int? line})? openFile; // a host file linked from markdown, in the page sheet
   final PickFiles? pick;
   final UploadFile? upload;
   final String? attachBlocked;
@@ -495,8 +497,10 @@ class _ChatViewState extends State<ChatView> {
           fresh: fresh,
           exited: widget.exited,
           stale: widget.stale,
+          cwd: widget.s.cwd,
           promptMark: widget.prompts?.mark,
           openImage: widget.openImage,
+          openFile: widget.openFile,
           openWorkflow: hasWorkflowMeta ? (id, name) => _openWorkflow(name, id: id) : null),
     );
   }
@@ -614,7 +618,7 @@ extension on _ChatViewState {
   TranscriptError? get _error => switch (feed.error) {
         _ when widget.exited => null,
         TranscriptError.hostTooOld => null,
-        TranscriptError.notFound when _rows.isEmpty && (widget.s.agentSessionId.isNotEmpty || widget.s.liveAgent == 'antigravity') => null,
+        TranscriptError.notFound when _rows.isEmpty && (widget.s.agentSessionId.isNotEmpty || widget.s.liveAgent == 'antigravity' || widget.s.liveAgent == 'codex') => null,
         final e => e,
       };
 

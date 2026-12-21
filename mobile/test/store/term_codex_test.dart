@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:elis_mobile/chat/mode.dart';
 import 'package:elis_mobile/client.dart';
 import 'package:elis_mobile/link/frame.dart';
 import 'package:elis_mobile/model.dart';
@@ -153,6 +154,8 @@ void main() {
         ],
       });
       final m = ElisModel(pairing, open: (p, {preferBluetooth = false}) => Connection.open(p, tls: (p, _) async => relay.link))..start();
+      ModePicks.pick('s1', ViewMode.term);
+      addTearDown(() => ModePicks.pick('s1', null));
       final nav = GlobalKey<NavigatorState>();
       await t.pumpWidget(MaterialApp(navigatorKey: nav, debugShowCheckedModeBanner: false, theme: buildTheme(), home: const SizedBox()));
       await t.pump(const Duration(milliseconds: 10));

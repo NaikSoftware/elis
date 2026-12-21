@@ -319,4 +319,29 @@ void main() {
     expect(find.text(stopped), findsNothing);
     expect(find.byKey(const Key('stubCard')), findsOneWidget);
   });
+
+  testWidgets('codexSplitDialogSlicesSidebarAndShowsAnswerButtons', (t) async {
+    final splitDialog = Grid.text([
+      '  ~/Dev/hp-fishing  1               │ Question 1/1',
+      '  › ● HP Fishing Spike              │ Which landmark is closest?',
+      '      Working                       │ › 1. North bay bridge',
+      '  /workspace  1                     │   2. West pier',
+      '    ○ ☁ task title …               │   3. Other',
+      '      Ready                         │',
+      '                                    │   enter to submit · esc to cancel',
+      '  ^x a focus Command Center         │   ← for agents · ? for shortcuts',
+    ].join('\n'));
+    final p = _P(t, splitDialog);
+    await p.pump();
+    p.g = splitDialog;
+    p.grids.value++;
+    await t.pump();
+    expect(p.panel, isTrue);
+    expect(find.byKey(const Key('answer-1')), findsOneWidget);
+    expect(find.byKey(const Key('answer-2')), findsOneWidget);
+    expect(find.byKey(const Key('key-Shift Left')), findsOneWidget);
+    final panelText = t.widget<Text>(find.byKey(const Key('panelText'))).data!;
+    expect(panelText, contains('Which landmark is closest?'));
+    expect(panelText, isNot(contains('Command Center')));
+  });
 }

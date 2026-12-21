@@ -1,18 +1,22 @@
 import Foundation
 
 /// AgentPaneSample is what the app's sampler saw in one pane: the agent in its foreground group and, for Claude,
-/// the first `sessions/<pid>.json` that parses; for Antigravity, the conversation it holds (`AntigravityHome`).
+/// the first `sessions/<pid>.json` that parses; for Antigravity, the conversation it holds (`AntigravityHome`);
+/// for Codex, the conversation it holds (`CodexHome`).
 public struct AgentPaneSample: Sendable, Equatable {
     public var pane: StatusPane
     public var agent: SessionLauncher?
     public var claudeSessionJSON: Data?
     public var antigravityConversation: String?
+    public var codexSessionID: String?
 
-    public init(pane: StatusPane, agent: SessionLauncher?, claudeSessionJSON: Data?, antigravityConversation: String? = nil) {
+    public init(pane: StatusPane, agent: SessionLauncher?, claudeSessionJSON: Data?,
+                antigravityConversation: String? = nil, codexSessionID: String? = nil) {
         self.pane = pane
         self.agent = agent
         self.claudeSessionJSON = claudeSessionJSON
         self.antigravityConversation = antigravityConversation
+        self.codexSessionID = codexSessionID
     }
 }
 
@@ -38,8 +42,15 @@ extension AppStore {
         setRunningAgent(pick?.agent, pane: pick?.pane, forSession: id)
         guard let pick, let agent = pick.agent else { return }
         // only a new value replaces the old, so a session closed after claude exits still resumes it;
-        // another agent puts its own id (agy's conversation) or none, since Claude's no longer names what the session runs
-        guard agent == .claude else { return setAgentSessionID(agent == .antigravity ? pick.antigravityConversation : nil, forSession: id) }
+        // another agent puts its own id (agy/codex conversation) or none, since Claude's no longer names what the session runs
+        guard agent == .claude else {
+            let otherID: String? = switch agent {
+            case .antigravity: pick.antigravityConversation
+            case .codex: pick.codexSessionID
+            default: nil
+            }
+            return setAgentSessionID(otherID, forSession: id)
+        }
         guard let json = pick.claudeSessionJSON, let claudeID = SessionLauncher.claudeSessionID(json: json) else { return }
         if let line = SessionLauncher.claudeResumeLine(json: json) { session.resumeLine = line }
         setAgentSessionID(claudeID, forSession: id)
@@ -99,20 +110,26 @@ extension AppStore {
 }
 
 extension Session {
-    /// transcriptSource names the Claude or agy transcript `pane` runs, the agent's pane by default; any other pane is refused.
-    /// An agy pane before its first prompt has no conversation yet, so its empty id reads as `transcript not found`.
+    /// transcriptSource names the Claude, agy, or Codex transcript `pane` runs, the agent's pane by default; any other pane is refused.
+    /// An agy or Codex pane before its first prompt may have no conversation yet, so its empty id reads as `transcript not found`.
     public func transcriptSource(token: String?, pane: StatusPane?, claudeDirectory: String = ClaudeHome.directory(),
-                                 antigravityDirectory: String = AntigravityHome.directory())
+                                 antigravityDirectory: String = AntigravityHome.directory(),
+                                 codexDirectory: String = CodexHome.directory())
         -> Result<ControlTranscriptSource, ControlTranscriptRefusal> {
         let resolved: StatusPane
         switch paneAddress(token: token, pane: pane) {
         case .unknownToken(let token): return .failure(ControlTranscriptRefusal(message: "unknown pane id: \(token)"))
         case .pane(let addressed): resolved = addressed ?? agentPane ?? .left
         }
-        guard let agent = runningAgent, [.claude, .antigravity].contains(agent),
-              let id = agentSessionID ?? (agent == .antigravity ? "" : nil), resolved == agentPane
+        guard let agent = runningAgent, [.claude, .antigravity, .codex].contains(agent),
+              let id = agentSessionID ?? ([.antigravity, .codex].contains(agent) ? "" : nil), resolved == agentPane
         else { return .failure(.noAdapter) }
-        return .success(ControlTranscriptSource(claudeSessionID: id, pane: resolved,
-                                                claudeDirectory: agent == .claude ? claudeDirectory : antigravityDirectory, agent: agent))
+        let directory: String = switch agent {
+        case .claude: claudeDirectory
+        case .antigravity: antigravityDirectory
+        case .codex: codexDirectory
+        default: claudeDirectory
+        }
+        return .success(ControlTranscriptSource(claudeSessionID: id, pane: resolved, claudeDirectory: directory, agent: agent))
     }
 }

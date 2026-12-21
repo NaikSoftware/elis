@@ -43,7 +43,7 @@ An elis-server host is not this app: SKILL.md's "Remote windows and elis-server"
   handler, never in a page. A link opens in its session's page under terminal zoom,
   which hides only the chrome.
 - The phone: Settings ▸ Connect a Phone…, or `elisctl mobile serve [--port N] [--bind ADDR] [--host NAME]`, which
-  runs the Mac's relay (Term, direct input, Fit to phone, Chat, Bluetooth through BlueZ; pages are refused) and prints
+  runs the Mac's relay (Term, direct input, Fit to phone, Chat, overlay pages with Qt WebEngine, Bluetooth through BlueZ) and prints
   the pairing QR code and link; `mobile reset` replaces the token. `--no-bluetooth` turns Bluetooth off; stderr says
   `bluetooth: advertising` or `off (<reason>)`, as Connect a Phone…'s Bluetooth row does.
   `phone status|on|off|toggle|port|host|revoke|link` and `tree.phone` work as on the Mac.

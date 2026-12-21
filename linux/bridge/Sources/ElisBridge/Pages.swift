@@ -41,7 +41,7 @@ struct PageSource: Codable {
     }
 }
 
-private struct PageFlags: Decodable {
+struct PageFlags: Decodable {
     var navigation: Bool?
     var javascript: Bool?
     var chromeless: Bool?
@@ -49,7 +49,7 @@ private struct PageFlags: Decodable {
     var browse: Bool?
 }
 
-private struct PageRequest: Decodable {
+struct PageRequest: Decodable {
     let source: PageSource
     var flags: PageFlags?
     var page: String?

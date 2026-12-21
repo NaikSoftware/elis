@@ -144,7 +144,7 @@ void main() {
     await h.stop();
   });
 
-  for (final (name, session) in [('Claude', _claude), ('Agy', {'agent': 'antigravity'})]) {
+  for (final (name, session) in [('Claude', _claude), ('Agy', {'agent': 'antigravity'}), ('Codex', {'agent': 'codex'})]) {
     testWidgets('agentStartingLaterSwitchesToChat$name', (t) async {
       final h = Harness(t, treeOf());
       await h.start();
@@ -172,6 +172,7 @@ void main() {
   for (final (agent, label, readySession) in [
     ('claude', 'Claude', _claude),
     ('antigravity', 'Antigravity', {'agent': 'antigravity'}),
+    ('codex', 'Codex', {'agent': 'codex'}),
   ]) {
     testWidgets('startingAgentOpensInChatImmediately$label', (t) async {
       final h = Harness(t, treeOf());
@@ -224,11 +225,11 @@ void main() {
     await h.stop();
   });
 
-  for (final (title, expectChat) in [('Claude Code', true), ('Antigravity', true), ('Terminal', false)]) {
+  for (final (title, expectChat) in [('Claude Code', true), ('Antigravity', true), ('Codex', true), ('Terminal', false)]) {
     testWidgets('newSessionSheetOpens$title', (t) async {
       final h = Harness(t, {
         ...treeOf(live: false),
-        'launchers': ['terminal', 'claude', 'antigravity'],
+        'launchers': ['terminal', 'claude', 'antigravity', 'codex'],
       });
       h.r.newSessionId = 's1';
       await h.start();

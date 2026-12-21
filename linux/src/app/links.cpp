@@ -346,7 +346,7 @@ bool MainWindow::releaseHiddenClickedPage(const QString &id)
 {
     const QString key = id + QStringLiteral("|session");
     const Overlay ov = m_overlays.value(key);
-    if (!ov.page || !ov.hidden || !ov.clicked)
+    if (ov.pageID.isEmpty() || !ov.hidden || !ov.clicked)
         return false;
     closeOverlay(key);
     return true;

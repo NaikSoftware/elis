@@ -398,10 +398,38 @@ bool MainWindow::openPage(const QString &id, const QString &pane, const QJsonObj
                             {"chromeless", ov.chromeless},
                             {"persistent", args.value("persistent").toBool()},
                             {"browse", args.value("browse").toBool()}};
-    auto *page = new PageOverlay(source, flags, pageID, theme, frame);
-    box->addWidget(page);
-    ov.page = page;
+    ov.source = source;
+    ov.flags = flags;
+    ov.pixels = checked.value("pixels").toObject();
+    ov.color = args.value("color").toString();
     ov.frame = frame;
+    ov.localOnly = row || source.contains("log") || source.value("diff").toBool()
+        || (source.value("kind") == "markdown" && args.value("navigation").toBool());
+    ov.phone = phonePage(key, ov, "place");
+    if (!ov.phone)
+        buildLocalPage(key, ov);
+    under->installEventFilter(this);
+    under->setProperty("elisOverlayHost", id);
+    p.view->installEventFilter(this);
+    p.view->setProperty("elisOverlayHost", id);
+    m_overlays.insert(key, ov);
+    frame->setVisible(!ov.phone);
+    layoutOverlays(id);
+    if (ov.page && id == m_store.selected && isActiveWindow())
+        ov.page->setFocus();
+    result->insert("pageID", pageID);
+    syncChrome();
+    return true;
+}
+
+void MainWindow::buildLocalPage(const QString &key, Overlay &ov)
+{
+    const QString id = key.section('|', 0, 0);
+    const Session *s = m_store.session(id); // null while a soft close parks the session
+    const bool row = s && !s->page.isEmpty();
+    auto *page = new PageOverlay(ov.source, ov.flags, ov.pageID, terminalTheme(), ov.frame);
+    ov.frame->layout()->addWidget(page);
+    ov.page = page;
     connect(page, &PageOverlay::closeRequested, this, [this, key, page, row, id] {
         if (m_overlays.value(key).page != page)
             return;
@@ -426,18 +454,60 @@ bool MainWindow::openPage(const QString &id, const QString &pane, const QJsonObj
         m_saveTimer.start();
         m_events->scheduleTreeChanged();
     });
-    under->installEventFilter(this);
-    under->setProperty("elisOverlayHost", id);
-    p.view->installEventFilter(this);
-    p.view->setProperty("elisOverlayHost", id);
-    m_overlays.insert(key, ov);
-    frame->show();
-    layoutOverlays(id);
-    if (id == m_store.selected && isActiveWindow())
-        page->setFocus();
-    result->insert("pageID", pageID);
-    syncChrome();
-    return true;
+}
+
+bool MainWindow::phonePage(const QString &key, const Overlay &ov, const QString &action)
+{
+    const QString id = key.section('|', 0, 0), pane = key.section('|', 1);
+    const Session *session = m_store.session(id);
+    if (!session || ov.localOnly)
+        return false;
+    QJsonObject args{{"op", action}, {"session", id}, {"window", windowId}, {"id", ov.pageID}, {"pane", pane},
+                     {"identity", pane == "right" ? session->splitPaneId : session->paneId}, {"hidden", ov.hidden},
+                     {"source", ov.source}, {"flags", ov.flags}, {"pixels", ov.pixels}, {"sizePercent", ov.sizePercent},
+                     {"width", qRound(ov.width)}, {"height", qRound(ov.height)}};
+    if (!ov.color.isEmpty())
+        args.insert("color", ov.color);
+    const QJsonObject reply = Store::bridge(elis_phone_page, args);
+    return reply.value(action == "place" ? "phone" : "sent").toBool();
+}
+
+void MainWindow::phonePageEvent(const QJsonObject &event)
+{
+    const QString id = event.value("session").toString(), kind = event.value("kind").toString();
+    for (const QString &pane : {QString(), QStringLiteral("left"), QStringLiteral("right")}) {
+        const QString key = slotKey(id, pane);
+        if (m_overlays.value(key).pageID.isEmpty())
+            continue;
+        Overlay &ov = m_overlays[key];
+        if (kind != "place" && (!ov.phone || ov.pageID != event.value("id").toString()))
+            continue;
+        if (kind == "dismiss")
+            return closeOverlay(key);
+        if (kind == "state") {
+            ov.hidden = event.value("hidden").toBool(ov.hidden);
+            ov.phoneState = event;
+            m_events->scheduleTreeChanged();
+            return;
+        }
+        if (kind == "local")
+            Store::bridge(elis_phone_page, {{"op", "close"}, {"id", ov.pageID}});
+        const bool phone = kind == "place" && phonePage(key, ov, "place");
+        if (ov.phone == phone)
+            continue;
+        ov.phone = phone;
+        ov.phoneState = {};
+        if (phone) {
+            ov.frame->hide();
+            delete ov.page;
+        } else {
+            buildLocalPage(key, ov);
+            ov.frame->setVisible(!ov.hidden);
+            layoutOverlays(id);
+        }
+        syncChrome();
+        m_events->scheduleTreeChanged();
+    }
 }
 
 bool MainWindow::addPageRow(bool companion, const QString &anchorId, const QJsonObject &checked, QJsonObject *result, QString *error)
@@ -567,10 +637,13 @@ void MainWindow::closeOverlay(const QString &key)
 {
     Overlay ov = m_overlays.take(key);
 #ifdef ELIS_HAS_WEBENGINE
+    if (ov.phone)
+        Store::bridge(elis_phone_page, {{"op", "close"}, {"id", ov.pageID}});
     if (!ov.pageID.isEmpty())
         elis_page_outcome_dismiss(ov.pageID.toUtf8().constData()); // a submitted page keeps its answer
 #endif
-    QFile::remove(ov.codeFile);
+    if (!ov.codeFile.isEmpty())
+        QFile::remove(ov.codeFile);
     delete ov.part; // hangs up the program
     delete ov.frame;
     const QString id = key.section(QLatin1Char('|'), 0, 0);
@@ -597,7 +670,7 @@ bool MainWindow::openHud(const QString &id, const QJsonObject &spec, QString *er
     if (!p.view || !s)
         return *error = QStringLiteral("session has no terminal"), false;
     const Overlay ov = m_overlays.value(slotKey(id, {}));
-    if (ov.part || ov.page)
+    if (ov.part || ov.page || ov.phone)
         return *error = ov.hidden ? QStringLiteral("overlay hidden") : QStringLiteral("overlay already open"), false;
     if (spec.value("pane").toString() == QLatin1String("right") && !s->splitVisible)
         return *error = QStringLiteral("pane not visible"), false;
@@ -651,7 +724,14 @@ bool MainWindow::overlayCommand(const QString &cmd, const QString &id, const QJs
         if (!ov.frame)
             return *error = QStringLiteral("no overlay"), false;
         auto *page = static_cast<PageOverlay *>(ov.page.data());
-        if (!page)
+        if (ov.phone && cmd != "session.overlay.submit") {
+            const QString action = cmd == "session.overlay.reload" ? (args.value("current").toBool() ? "reloadCurrent" : "reloadOriginal")
+                                                                  : args.value("to").toString();
+            if (textPage.contains(cmd) || !QStringList{"reloadCurrent", "reloadOriginal", "back", "forward", "browser"}.contains(action))
+                return *error = QStringLiteral("unsupported on the phone"), false;
+            return phonePage(key, ov, action) || (*error = QStringLiteral("page channel lost"), false);
+        }
+        if (!page && !ov.phone)
             return *error = QStringLiteral("the overlay is not an html page"), false;
         if (textPage.contains(cmd))
             return page->textCommand(args.value("action").toObject(), id, result, error);
@@ -667,7 +747,7 @@ bool MainWindow::overlayCommand(const QString &cmd, const QString &id, const QJs
         pageRow ? m_store.removeSession(id) : closeOverlay(key);
         return true;
     }
-    if (const Overlay ov = m_overlays.value(key); ov.page) {
+    if (const Overlay ov = m_overlays.value(key); ov.page || ov.phone) {
         if (cmd == QLatin1String("session.overlay.result"))
             return *error = QStringLiteral("no overlay result: the slot holds an html page"), false;
         if (cmd == QLatin1String("session.overlay.text") || cmd == QLatin1String("session.overlay.copy"))
@@ -728,7 +808,11 @@ bool MainWindow::overlayCommand(const QString &cmd, const QString &id, const QJs
         for (const QString &k : keys) {
             Overlay &ov = m_overlays[k];
             ov.hidden = hide;
-            ov.frame->setVisible(!hide); // the program keeps running underneath
+#ifdef ELIS_HAS_WEBENGINE
+            if (ov.phone)
+                phonePage(k, ov, hide ? "hide" : "show");
+#endif
+            ov.frame->setVisible(!hide && !ov.phone); // the program keeps running underneath
         }
         if (id == m_store.selected)
             if (QWidget *front = coverWidget(id))
@@ -759,6 +843,10 @@ bool MainWindow::overlayCommand(const QString &cmd, const QString &id, const QJs
             if (args.contains("height"))
                 ov->height = args.value("height").toDouble();
         }
+#ifdef ELIS_HAS_WEBENGINE
+        if (ov && ov->phone)
+            phonePage(slotKey(id, {}), *ov, "resize");
+#endif
         layoutOverlays(id);
         return true;
     }
@@ -787,8 +875,8 @@ QJsonObject MainWindow::sessionExtras(const QString &id) const
 {
     QJsonObject out = controlExtras(id);
     const Overlay full = m_overlays.value(slotKey(id, {}));
-    out.insert("overlay", bool(full.part || full.page));
-    if ((full.part || full.page) && full.sizePercent > 0) {
+    out.insert("overlay", bool(full.part || full.page || full.phone));
+    if ((full.part || full.page || full.phone) && full.sizePercent > 0) {
         out.insert("overlaySizePercent", full.sizePercent);
         if (full.frame) {
             out.insert("overlayWidth", full.frame->width());
@@ -799,7 +887,7 @@ QJsonObject MainWindow::sessionExtras(const QString &id) const
     if (full.hidden)
         hidden << QStringLiteral("session");
     for (const QString &pane : {QStringLiteral("left"), QStringLiteral("right")})
-        if (const Overlay ov = m_overlays.value(slotKey(id, pane)); ov.part || ov.page) {
+        if (const Overlay ov = m_overlays.value(slotKey(id, pane)); ov.part || ov.page || ov.phone) {
             panes << pane;
             if (ov.hidden)
                 hidden << pane;
@@ -811,7 +899,7 @@ QJsonObject MainWindow::sessionExtras(const QString &id) const
     // the Mac's surfaces[]: an overlay over the session or the pane leaves it neither active nor visible
     const Session *s = const_cast<Store &>(m_store).session(id);
     const Panes p = m_panes.value(id);
-    const bool covered = (full.part || full.page) && !full.hidden;
+    const bool covered = (full.part || full.page || full.phone) && !full.hidden;
     QJsonArray surfaces;
     bool zmx = true;
     for (const QString &kind : {QStringLiteral("left"), QStringLiteral("right")}) {
@@ -820,7 +908,7 @@ QJsonObject MainWindow::sessionExtras(const QString &id) const
             continue;
         KParts::ReadOnlyPart *part = right ? p.right : p.main;
         const Overlay ov = m_overlays.value(slotKey(id, kind));
-        const bool shown = !covered && !((ov.part || ov.page) && !ov.hidden) && (!right || s->splitVisible);
+        const bool shown = !covered && !((ov.part || ov.page || ov.phone) && !ov.hidden) && (!right || s->splitVisible);
         const bool backed = part && !part->property("elisZmx").toString().isEmpty();
         zmx = zmx && backed;
         surfaces << Zmx::surface({{"id", QStringLiteral("surface:%1:%2").arg(id, kind)},
@@ -834,8 +922,25 @@ QJsonObject MainWindow::sessionExtras(const QString &id) const
 #ifdef ELIS_HAS_WEBENGINE
     QJsonArray pages; // the Mac's htmlOverlays[]: the session-wide slot, then each pane's
     for (const QString &pane : {QString(), QStringLiteral("left"), QStringLiteral("right")})
-        if (const Overlay ov = m_overlays.value(slotKey(id, pane)); ov.page) {
-            QJsonObject node = static_cast<PageOverlay *>(ov.page.data())->readBack();
+        if (const Overlay ov = m_overlays.value(slotKey(id, pane)); ov.page || ov.phone) {
+            QJsonObject node;
+            if (ov.page) {
+                node = static_cast<PageOverlay *>(ov.page.data())->readBack();
+            } else {
+                node = ov.flags;
+                node.insert("phone", true);
+                node.insert("id", ov.pageID);
+                node.insert("zoom", PageOverlay::zoom());
+                const QString kind = ov.source.value("kind").toString();
+                if (kind == "text")
+                    node.insert("text", QJsonObject{{"file", ov.source.value("path")}, {"line", ov.source.value("line")}, {"language", ov.source.value("language")}});
+                else
+                    node.insert(kind, ov.source.value(kind == "url" ? "url" : "path"));
+                node.insert("cwd", ov.source.value("cwd"));
+                node.insert("state", ov.phoneState.value("state").toString("loading"));
+                for (const QString &field : QStringList{"title", "page", "error", "canGoBack", "canGoForward"})
+                    node.insert(field, ov.phoneState.value(field));
+            }
             if (!pane.isEmpty())
                 node.insert("pane", pane);
             if (ov.hidden)
@@ -878,7 +983,7 @@ bool MainWindow::hasHideableOverlay(const QString &id, bool *anyShown) const
     const Session *s = const_cast<Store &>(m_store).session(id);
     const bool row = s && !s->page.isEmpty(); // a page row's page is not a cover to hide
     for (const QString &pane : {QString(), QStringLiteral("left"), QStringLiteral("right")})
-        if (const Overlay ov = m_overlays.value(slotKey(id, pane)); (ov.part || ov.page) && !(row && pane.isEmpty())) {
+        if (const Overlay ov = m_overlays.value(slotKey(id, pane)); (ov.part || ov.page || ov.phone) && !(row && pane.isEmpty())) {
             any = true;
             *anyShown |= !ov.hidden;
         }
@@ -892,6 +997,8 @@ void MainWindow::forgetOverlays(const QString &id)
         if (!ov.codeFile.isEmpty())
             QFile::remove(ov.codeFile);
 #ifdef ELIS_HAS_WEBENGINE
+        if (ov.phone)
+            Store::bridge(elis_phone_page, {{"op", "close"}, {"id", ov.pageID}});
         if (!ov.pageID.isEmpty())
             elis_page_outcome_dismiss(ov.pageID.toUtf8().constData());
 #endif

@@ -47,6 +47,10 @@ const pictureExtensions = {'png', 'jpg', 'jpeg', 'gif', 'webp'}; // LinkPolicy.i
 
 bool isPicture(String path) => pictureExtensions.contains(path.split('.').last.toLowerCase());
 
+const mediaExtensions = {'mp4', 'webm', 'm4v', 'mov', 'mp3', 'm4a', 'ogg', 'oga', 'wav', 'flac'};
+
+bool isMedia(String path) => mediaExtensions.contains(path.split('.').last.toLowerCase());
+
 /// What Claude Code turns into one `[Image #N]` per path: a paste of only the quoted paths.
 String imagePaste(List<String> paths) => paths.map((p) => "'$p'").join(' ');
 

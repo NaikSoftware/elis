@@ -1625,7 +1625,10 @@ private Q_SLOTS:
         const QString daemon = Zmx::daemonName(ns.state.path(), pane);
         QCOMPARE(viewer.value("paneID").toString(), pane);
         QCOMPARE(viewer.value("remote").toBool(true), false);
-        QVERIFY(!viewer.contains("nonce") && !viewer.contains("origin"));
+        QVERIFY(!viewer.contains("nonce"));
+        QCOMPARE(viewer["origin"].toObject()["session"].toString(), id);
+        QCOMPARE(viewer["origin"].toObject()["pane"], viewer["paneID"]);
+        QVERIFY(viewer["origin"].toObject()["host"].isNull());
         const QStringList argv = viewer.value("argv").toVariant().toStringList(), screen = viewer.value("screen").toVariant().toStringList();
         QVERIFY2(argv.contains(Zmx::executable()) && argv.contains(daemon) && argv.contains("ZMX_MANAGED_FOLLOW=1"), qPrintable(argv.join(' ')));
         QCOMPARE(screen.mid(screen.size() - 3), (QStringList{Zmx::executable(), "screen", daemon}));
@@ -1869,7 +1872,7 @@ private Q_SLOTS:
     void lookupRefusalPassesThrough()
     {
         TranscriptFixture f;
-        f.s.setAgent(f.id, QStringLiteral("codex"));
+        f.s.setAgent(f.id, QStringLiteral("opencode"));
         QCOMPARE(f.read(), (QJsonObject{{"ok", false}, {"error", "no adapter"}}));
         f.s.setAgent(f.id, QStringLiteral("claude"));
         f.s.setAgentSessionId(f.id, QString());
@@ -1897,6 +1900,65 @@ private Q_SLOTS:
         QCOMPARE(r["result"]["items"][0]["text"].toString(), QStringLiteral("hi agy"));
         f.s.setAgentSessionId(f.id, QString()); // agy before its first prompt
         QCOMPARE(f.error({}), QStringLiteral("transcript not found"));
+    }
+
+    void codexReadsItsConversation()
+    {
+        TranscriptFixture f;
+        const QByteArray oldCodex = qgetenv("CODEX_HOME");
+        const QString codexDir = f.root.filePath(".codex");
+        qputenv("CODEX_HOME", codexDir.toUtf8());
+        const QString id = QStringLiteral("01a280ee-94ea-7322-bf69-845425c9a810");
+        const QString log = codexDir + QStringLiteral("/sessions/2026/12/17/rollout-2026-12-17T00-17-29-") + id + QStringLiteral(".jsonl");
+        QVERIFY(QDir().mkpath(QFileInfo(log).path()));
+        QFile file(log);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"({"timestamp":"2026-12-17T00:17:30Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","id":"u1","content":[{"type":"text","text":"hi codex"}]}}})"
+                   "\n");
+        file.close();
+        f.s.setAgent(f.id, QStringLiteral("codex"));
+        f.s.setAgentSessionId(f.id, id);
+        const QJsonObject r = f.read();
+        if (oldCodex.isEmpty())
+            qunsetenv("CODEX_HOME");
+        else
+            qputenv("CODEX_HOME", oldCodex);
+        QCOMPARE(r["result"]["transcript"].toString(), id);
+        QCOMPARE(r["result"]["items"][0]["text"].toString(), QStringLiteral("hi codex"));
+        f.s.setAgentSessionId(f.id, QString()); // codex before its first prompt
+        QCOMPARE(f.error({}), QStringLiteral("transcript not found"));
+    }
+
+    void codexConversationDiscovery()
+    {
+        QTemporaryDir root;
+        const QString data = root.filePath("codex"), fds = root.filePath("fds"), daemonFds = root.filePath("daemon-fds");
+        QVERIFY(QDir().mkpath(fds));
+        QVERIFY(QDir().mkpath(daemonFds));
+        const QString id = QStringLiteral("01a280ee-94ea-7322-bf69-845425c9a810");
+        QCOMPARE(codexConversation(fds, {"codex"}, "/repo", data, daemonFds), QString());
+        // argv resume
+        QCOMPARE(codexConversation(fds, {"codex", "resume", id}, "/repo", data, daemonFds), id);
+        // daemon rollout matched by cwd (skips subagents)
+        const QString mainRollout = data + QStringLiteral("/sessions/2026/12/17/rollout-2026-12-17T00-17-29-") + id + QStringLiteral(".jsonl");
+        QVERIFY(QDir().mkpath(QFileInfo(mainRollout).path()));
+        QFile mf(mainRollout);
+        QVERIFY(mf.open(QIODevice::WriteOnly));
+        mf.write(R"({"type":"session_meta","payload":{"id":"01a280ee-94ea-7322-bf69-845425c9a810","cwd":"/repo","source":"cli"}})"
+                 "\n");
+        mf.close();
+        QVERIFY(QFile::link(mainRollout, daemonFds + "/10"));
+        QCOMPARE(codexConversation(fds, {"codex"}, "/repo", data, daemonFds), id);
+        QCOMPARE(codexConversation(fds, {"codex"}, "/other", data, daemonFds), QString());
+        // direct lock file wins over daemon
+        const QString lockId = QStringLiteral("01a28132-d614-7731-adc2-74d196575662");
+        const QString lockFile = data + QStringLiteral("/thread-writer-locks/") + lockId + QStringLiteral(".lock");
+        QVERIFY(QDir().mkpath(QFileInfo(lockFile).path()));
+        QFile lf(lockFile);
+        QVERIFY(lf.open(QIODevice::WriteOnly));
+        lf.close();
+        QVERIFY(QFile::link(lockFile, fds + "/7"));
+        QCOMPARE(codexConversation(fds, {"codex"}, "/repo", data, daemonFds), lockId);
     }
 
     void readerRunsOffTheMainThread()

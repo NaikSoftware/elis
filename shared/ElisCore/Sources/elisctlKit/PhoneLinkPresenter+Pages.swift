@@ -76,6 +76,12 @@ extension PhoneLinkPresenter {
 
     /// The app bundle's `markdown` folder: `Bundle.main`, then beside the resolved executable (`Contents/MacOS`).
     static let bundledMarkdown: URL? = {
+        #if os(Linux)
+        // The helper lives in libexec/elis alongside the prefix's share/elis tree.
+        if let assets = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("share/elis/markdown"),
+           isDirectory(assets) { return assets }
+        #endif
         let beside = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Resources/markdown")
         return [Bundle.main.resourceURL?.appendingPathComponent("markdown"), beside].compactMap { $0 }.first(where: isDirectory)

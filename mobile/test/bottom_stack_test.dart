@@ -385,4 +385,37 @@ void main() {
     await t.tap(find.byKey(const Key('workflowWaiting')));
     expect(s.workflowsTapped, ['']);
   });
+
+  testWidgets('codexQuestionButtonSendsShiftLeft', (t) async {
+    final questionGrid = Grid.text([
+      '• Refining water mesh (12s • esc to interrupt)',
+      '',
+      '• Queued follow-up inputs',
+      '  ? 1 question',
+      '    shift+← to answer',
+      '',
+      '› Ask Codex to do anything',
+      '',
+      '  GPT-6.3-Astra persistent · ~/Dev/hp-fishing',
+      '  ← for agents · ? for shortcuts',
+    ].join('\n'));
+    final dialogGrid = Grid.text([
+      'Question 1/1',
+      'Which option?',
+      '› 1. First choice',
+      '  2. Second choice',
+      '  enter to submit · esc to cancel',
+    ].join('\n'));
+    final s = _Stack(t, 'idle-placeholder-45');
+    s.onWrite = (_) => s.grids.set(dialogGrid);
+    await s.pump(grid: questionGrid);
+    expect(find.byKey(const Key('codexQuestion')), findsOneWidget);
+    expect(find.text('1 question'), findsOneWidget);
+    await t.tap(find.text('Answer'));
+    await t.pump();
+    await t.pump();
+    expect(s.writer.writes, hasLength(1));
+    final w = s.writer.writes.single as KeyWrite;
+    expect((w.key, w.mods), (VtKey.arrowLeft, vtShift));
+  });
 }

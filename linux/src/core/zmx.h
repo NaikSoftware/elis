@@ -55,6 +55,6 @@ QJsonObject surface(const QJsonObject &fields); // a tree surfaces[] entry, enco
 // at launch: when this state dir first ran the zmx build beside elis (its zmx.BUILD stamp); an older daemon is outdated
 void recordBuild(const QString &stateDir);
 // a Live pane's phone attach: {"attach": ControlAttach} | {"outdated": true} | {"invalid": true}
-QJsonObject phoneAttach(const QString &stateDir, const QString &paneId, bool claim);
+QJsonObject phoneAttach(const QString &stateDir, const QString &session, const QString &paneId, bool claim);
 }
 

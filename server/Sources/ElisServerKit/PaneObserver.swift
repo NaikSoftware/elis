@@ -15,6 +15,8 @@ final class PaneObserver {
     var claudeDirectory = ClaudeHome.directory()
     /// antigravityDirectory is where an agy pane's `presence/<id>.lock` is matched.
     var antigravityDirectory = AntigravityHome.directory()
+    /// codexDirectory is where a Codex pane's rollout or lock file is matched.
+    var codexDirectory = CodexHome.directory()
     /// onRespawn hears that a parent's pane runs a fresh shell under the same daemon name.
     var onRespawn: ((_ session: UUID, _ daemon: String) -> Void)?
     /// onApplied runs after each listing is settled, which is when pane lifecycle and cwd change.
@@ -162,7 +164,11 @@ final class PaneObserver {
         let agent = SessionLauncher.agent(argv: probe.argv)
         let json = agent == .claude ? ClaudeHome.sessionJSON(pid: probe.pid, directory: claudeDirectory) : nil
         let conversation = agent == .antigravity ? AntigravityHome.conversationID(pid: probe.pid, directory: antigravityDirectory) : nil
-        return AgentPaneSample(pane: pane, agent: agent, claudeSessionJSON: json, antigravityConversation: conversation)
+        let codex = agent == .codex
+            ? CodexHome.sessionID(pid: probe.pid, argv: probe.argv, cwd: cwd(leader), directory: codexDirectory)
+            : nil
+        return AgentPaneSample(pane: pane, agent: agent, claudeSessionJSON: json,
+                               antigravityConversation: conversation, codexSessionID: codex)
     }
 
     private func updateCwd(of session: Session, role: StatusPane, leader: Int32?) {

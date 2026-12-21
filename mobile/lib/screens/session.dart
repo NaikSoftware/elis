@@ -224,7 +224,7 @@ class _SessionScreenState extends State<SessionScreen> {
   // the agent Chat last showed, named in its messages after it exits
   String _chatAgent = 'Claude';
 
-  static String? _labelOf(String agent) => switch (agent) { 'claude' => 'Claude', 'antigravity' => 'Antigravity', _ => null };
+  static String? _labelOf(String agent) => switch (agent) { 'claude' => 'Claude', 'antigravity' => 'Antigravity', 'codex' => 'Codex', _ => null };
 
   String _agentName(Session s) => _chatAgent = _labelOf(s.liveAgent) ?? _chatAgent;
 
@@ -975,9 +975,28 @@ class _SessionScreenState extends State<SessionScreen> {
             onKey: _press,
             onAnswer: type,
             openImage: (path) => m.act('session.overlay.open', target: widget.sessionId, args: {'image': path}),
+            openFile: _openChatFile,
             pick: widget.pick,
             upload: mux == null ? null : (f) => mux.upload(widget.sessionId, name: f.name, size: f.size),
             attachBlocked: checks.writeBlockedOn(remote: s.remote, server: s.server)));
+  }
+
+  Future<String?> _openChatFile(String path, {int? line}) {
+    final lower = path.toLowerCase();
+    final Map<String, dynamic> args;
+    if (isPicture(path)) {
+      args = {'image': path};
+    } else if (lower.endsWith('.md') || lower.endsWith('.markdown')) {
+      args = {'markdownFile': path};
+    } else if (lower.endsWith('.html') || lower.endsWith('.htm')) {
+      args = {'html': path};
+    } else if (isMedia(path)) {
+      // no page kind plays media: a file page granted the file's folder loads the file itself, which the WebView plays
+      args = {'html': path, 'cwd': path.substring(0, path.lastIndexOf('/'))};
+    } else {
+      args = {'textFile': path, if (line != null && line > 0) 'line': line};
+    }
+    return m.act('session.overlay.open', target: widget.sessionId, args: args);
   }
 
   // a fixed full-width line under the title row in both modes, so switching never jumps the app bar

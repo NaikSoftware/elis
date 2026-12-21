@@ -244,12 +244,38 @@ class VtSnapshot {
         // only the viewport rows: the overscan row below them is not shown (no sub-row scroll in M4b)
         lines = List.generate(s[1], (r) => VtRow._(s, r));
 
+  VtSnapshot.fromLines({
+    required this.cols,
+    required this.rows,
+    required this.cursorX,
+    required this.cursorY,
+    required this.cursorVisible,
+    required this.altScreen,
+    required this.lines,
+  });
+
   final int cols, rows, cursorX, cursorY;
   final bool cursorVisible;
 
   /// A full-screen program's screen, which has no history.
   final bool altScreen;
   final List<VtRow> lines;
+}
+
+extension VtSnapshotSlice on VtSnapshot {
+  /// Returns a view starting at column [startCol] (e.g. past Codex's Command Center sidebar).
+  VtSnapshot sliceLeft(int startCol) {
+    if (startCol <= 0 || startCol >= cols) return this;
+    return VtSnapshot.fromLines(
+      cols: cols - startCol,
+      rows: rows,
+      cursorX: cursorX >= startCol ? cursorX - startCol : 0,
+      cursorY: cursorY,
+      cursorVisible: cursorVisible && cursorX >= startCol,
+      altScreen: altScreen,
+      lines: [for (final l in lines) VtRow(startCol < l.cells.length ? l.cells.sublist(startCol) : const [])],
+    );
+  }
 }
 
 class VtRow {

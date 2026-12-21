@@ -88,7 +88,7 @@ class _Chat {
             s: s,
             exited: exited,
             stale: stale,
-            agent: s.liveAgent == 'antigravity' ? 'Antigravity' : 'Claude',
+            agent: switch (s.liveAgent) { 'antigravity' => 'Antigravity', 'codex' => 'Codex', _ => 'Claude' },
             onTerm: () => terms++),
       ),
     ));
@@ -592,6 +592,21 @@ void main() {
       expect(find.byKey(const Key('chatUnreadable')), findsNothing);
       expect(find.byKey(const Key('chatError')), findsNothing);
       expect(find.text('Antigravity is ready'), findsOneWidget);
+      expect(t.widget<TextField>(find.byKey(const Key('composer'))).enabled, isNot(false));
+      await c.tick();
+      await c.reply([_text('a1')]);
+      expect(_row('a1'), findsOneWidget);
+    });
+
+    _chatTest('notFoundWhileCodexRunsWithoutIdIsEmptyAndKeepsPolling', (t, c) async {
+      await c.start(null, session: const {'agent': 'codex'});
+      await t.pump();
+      c.h.held!.$2.completeError(Exception('transcript not found'));
+      await t.pump();
+      await t.pump();
+      expect(find.byKey(const Key('chatUnreadable')), findsNothing);
+      expect(find.byKey(const Key('chatError')), findsNothing);
+      expect(find.text('Codex is ready'), findsOneWidget);
       expect(t.widget<TextField>(find.byKey(const Key('composer'))).enabled, isNot(false));
       await c.tick();
       await c.reply([_text('a1')]);
