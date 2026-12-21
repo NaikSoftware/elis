@@ -60,9 +60,11 @@ extension ControlDispatcher {
     nonisolated public static func transcriptResponse(_ source: ControlTranscriptSource, _ arguments: ClaudeTranscriptArguments) -> ControlResponse {
         let request = ClaudeTranscriptRequest(sessionID: source.claudeSessionID, after: arguments.after, before: arguments.before,
                                               held: arguments.held, maxBytes: arguments.maxBytes)
-        let read = source.agent == .antigravity
-            ? AntigravityTranscript.instance(directory: source.claudeDirectory).page(request)
-            : ClaudeTranscript.instance(directory: source.claudeDirectory).page(request)
+        let read: Result<ClaudeTranscriptPage, ClaudeTranscriptError> = switch source.agent {
+        case .antigravity: AntigravityTranscript.instance(directory: source.claudeDirectory).page(request)
+        case .codex: CodexTranscript.instance(directory: source.claudeDirectory).page(request)
+        default: ClaudeTranscript.instance(directory: source.claudeDirectory).page(request)
+        }
         switch read {
         case .failure(let error): return ControlResponse(ok: false, error: error.description)
         case .success(let page):

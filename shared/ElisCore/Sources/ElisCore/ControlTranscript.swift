@@ -263,7 +263,8 @@ public indirect enum JSONValue: Codable, Sendable, Equatable {
 }
 
 /// The transcript a host found for the addressed pane; the host names the agent's directory, so tests point it at a temp dir.
-/// For `.antigravity` the id is the agy conversation and the directory `AntigravityHome.directory()`.
+/// For `.antigravity` the id is the agy conversation and the directory `AntigravityHome.directory()`;
+/// for `.codex` the id is the Codex thread id and the directory `CodexHome.directory()`.
 public struct ControlTranscriptSource: Sendable, Equatable {
     public var claudeSessionID: String
     public var pane: StatusPane

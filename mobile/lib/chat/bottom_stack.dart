@@ -93,7 +93,7 @@ class _BottomStackState extends State<BottomStack> {
           final s = widget.screen, g = widget.grid;
           if (s == null || g == null) return const SizedBox.shrink();
           if (!s.dialog) {
-            _status = [for (final r in s.statusRows) g.rows[r]];
+            _status = [for (final r in s.statusRows) s.rowOf(g, r)];
             _workflows = s.workflows;
             _colours = g.colours;
           }
@@ -103,6 +103,7 @@ class _BottomStackState extends State<BottomStack> {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _streaming(s, g),
               if (s.busy || s.working != null) _working(s, live),
+              if (s.codexQuestion case final q?) _codexQuestion(s, q, live),
               if (_workflows.isNotEmpty)
                 for (final w in _workflows) _workflow(s, w, live)
               else if (!s.busy && s.working == null && s.waiting != null && s.waiting!.toLowerCase().contains('workflow'))
@@ -239,6 +240,37 @@ class _BottomStackState extends State<BottomStack> {
           if (widget.onWorkflow != null) Icon(Icons.chevron_right, size: 16, color: canOpen ? C.dim : C.dim.withValues(alpha: 0.4)),
         ]),
       ),
+    );
+  }
+
+  Widget _codexQuestion(ClaudeScreen s, String text, bool live) {
+    final blocked = widget.checks.writeBlockedOn(remote: widget.remote, server: widget.server);
+    final action = s.codexQuestionAction;
+    return Container(
+      key: const Key('codexQuestion'),
+      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+      decoration: BoxDecoration(color: C.blockedBg, borderRadius: BorderRadius.circular(8), border: Border.all(color: C.blockedLine)),
+      child: Row(spacing: 8, children: [
+        const Icon(Icons.help_outline, size: 16, color: C.blockedText),
+        Expanded(child: Text(text, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: C.blockedText))),
+        _button(
+          action,
+          live && blocked == null && !s.dialog
+              ? () => _run(
+                  action,
+                  1,
+                  (q) => q.send(GateStep(
+                        KeyWrite(VtKey.arrowLeft, vtShift),
+                        ready: (g) => ClaudeScreen.read(g).codexQuestion != null,
+                        done: (g) {
+                          final now = ClaudeScreen.read(g);
+                          return now.dialog || now.codexQuestion == null;
+                        },
+                      )))
+              : null,
+        ),
+      ]),
     );
   }
 

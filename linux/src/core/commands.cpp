@@ -125,10 +125,15 @@ static QJsonObject sessionTranscript(Store &store, Terminals &terminals, const Q
     if (pane.isEmpty())
         pane = s->agentPane.isEmpty() ? QStringLiteral("left") : s->agentPane;
     const bool claude = s->agent == QLatin1String("claude");
-    // agy before its first prompt has no conversation: its empty id reads as `transcript not found` (Session.transcriptSource)
-    if ((!claude && s->agent != QLatin1String("antigravity")) || (claude && s->agentSessionId.isEmpty()) || pane != s->agentPane)
+    const bool agy = s->agent == QLatin1String("antigravity");
+    const bool codex = s->agent == QLatin1String("codex");
+    // agy and codex before their first prompt may have no conversation yet: their empty id reads as `transcript not found` (Session.transcriptSource)
+    if ((!claude && !agy && !codex) || (claude && s->agentSessionId.isEmpty()) || pane != s->agentPane)
         return fail(QStringLiteral("no adapter"));
-    const QString dir = claude ? claudeHome(qEnvironmentVariable("CLAUDE_CONFIG_DIR"), QDir::homePath()) : antigravityHome(QDir::homePath());
+    const QString dir = claude
+        ? claudeHome(qEnvironmentVariable("CLAUDE_CONFIG_DIR"), QDir::homePath())
+        : agy ? antigravityHome(QDir::homePath())
+              : codexHome(qEnvironmentVariable("CODEX_HOME"), QDir::homePath());
     return deferJob([args, agent = s->agent, dir, conversation = s->agentSessionId, pane] {
         return transcriptPage(args, agent, dir, conversation, pane);
     });

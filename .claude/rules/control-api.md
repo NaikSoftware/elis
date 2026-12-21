@@ -1656,6 +1656,11 @@ the spec `docs/superpowers/specs/2026-11-20-phone-chat-mode-design.md` owns the 
   `presence/<id>.lock` the agy process holds open (`AntigravityHome.openPaths`: libproc on a Mac, `/proc/<pid>/fd`
   elsewhere). Before agy's first prompt there is no conversation: the empty id answers `transcript not found`,
   which the phone shows as an empty Chat while the agent runs.
+- A Codex pane reads through `CodexTranscript` (`<CodexHome>/sessions/**/rollout-*-<id>.jsonl`, with thread titles
+  from `session_index.jsonl`): `event_msg:item_completed` items (or legacy `event_msg`/`response_item` pairs when
+  absent), under the same cursor contract. `CodexHome.sessionID` resolves the thread id from the process's open
+  rollout or `thread-writer-locks/<id>.lock` (`--no-daemon`), `codex resume <id>` argv, or the managed daemon's open
+  interactive rollout matching the process's cwd; before the first prompt the empty id answers `transcript not found`.
 - The dispatcher validates first, so every host gives the same first error, then reads on
   `DispatchQueue.global`, never in a `Task`: a first scan of a large file would park a cooperative-pool thread.
 - Cursor: a tail page (no `after`/`before`) ends at the last whole line; an `after` page cut by the budget sets

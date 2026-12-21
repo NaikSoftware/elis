@@ -2004,12 +2004,24 @@ void MainWindow::sampleAgents()
                     m_store.setAgentSessionId(s->id, line.section(QLatin1Char(' '), -1));
                     break;
                 }
-        } else if (pick) { // another agent: its own id (agy's conversation, for Chat) or none, as Claude's no longer applies
+        } else if (pick) { // another agent: its own id (agy/codex conversation, for Chat) or none, as Claude's no longer applies
             QString conversation;
-            if (pick->agent == QLatin1String("antigravity"))
+            if (pick->agent == QLatin1String("antigravity")) {
                 for (int pid : pick->group)
                     if (!(conversation = antigravityConversation(QStringLiteral("/proc/%1/fd").arg(pid), antigravityHome(QDir::homePath()))).isEmpty())
                         break;
+            } else if (pick->agent == QLatin1String("codex")) {
+                const QString codexDir = codexHome(qEnvironmentVariable("CODEX_HOME"), QDir::homePath());
+                for (int pid : pick->group) {
+                    QFile f(QStringLiteral("/proc/%1/cmdline").arg(pid));
+                    const QStringList argv = f.open(QIODevice::ReadOnly)
+                        ? QString::fromUtf8(f.readAll()).split(QChar(0), Qt::SkipEmptyParts)
+                        : QStringList{};
+                    const QString cwd = QFile::symLinkTarget(QStringLiteral("/proc/%1/cwd").arg(pid));
+                    if (!(conversation = codexConversation(QStringLiteral("/proc/%1/fd").arg(pid), argv, cwd, codexDir)).isEmpty())
+                        break;
+                }
+            }
             m_store.setAgentSessionId(s->id, conversation);
         }
         const bool commandPane = isCommandPane(s, shell);

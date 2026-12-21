@@ -34,10 +34,13 @@ bool pasteShown(ClaudeScreen s, String text) {
 }
 
 // the input block's rows as drawn: a Ctrl+U that only removes a newline changes no trimmed text
-String _inputRows(Grid g) => switch (ClaudeScreen.read(g).inputRows) {
-      (final a, final b) => [for (var r = a; r < b; r++) g.text(r)].join('\n'),
-      null => '',
-    };
+String _inputRows(Grid g) {
+  final s = ClaudeScreen.read(g);
+  return switch (s.inputRows) {
+    (final a, final b) => [for (var r = a; r < b; r++) s.rowOf(g, r).text].join('\n'),
+    null => '',
+  };
+}
 
 /// Chat's composer: adopts Claude's draft, sends through [gate], and offers the "/" menu.
 class ChatComposer extends StatefulWidget {
@@ -261,7 +264,9 @@ class ChatComposerState extends State<ChatComposer> {
   Future<void> _send(String text, {bool replace = false, List<_Attachment> chips = const []}) async {
     text = text.trimRight();
     final paths = [for (final a in chips) a.hostPath!];
-    // an image inside a command, a `!` shell line or a `#` memory entry would split it
+    // an image inside a command, a `!` shell line or a `#` memory entry would split it;
+    // both Claude Code and Codex turn pasted image paths into `[Image #N]` (Codex one path per paste)
+    final isCodex = widget.screen()?.codex == true;
     final split = widget.screen()?.agy != true && !RegExp(r'^\s*[/!#]').hasMatch(text);
     final images = split ? paths.where(isPicture).toList() : const <String>[];
     final line = attachedLine(text, [for (final p in paths) if (!images.contains(p)) p]);
@@ -272,9 +277,11 @@ class ChatComposerState extends State<ChatComposer> {
       _sending = true;
       _offer = null;
     });
-    // the live path types a space between the text and the images as a step of its own
-    final steps = (line.isEmpty ? 1 : 2) + (images.isEmpty ? 0 : 1) + (widget.colours && line.isNotEmpty && images.isNotEmpty ? 1 : 0);
-    final r = await widget.gate.run(steps, (q) => widget.colours ? _live(q, line, replace, images) : _typed(q, line, images));
+    // the live path types a space between the text and the images as a step of its own; Codex pastes one image per step
+    final imageSteps = images.isEmpty ? 0 : (isCodex ? images.length : 1);
+    final steps = (line.isEmpty ? 1 : 2) + imageSteps + (widget.colours && line.isNotEmpty && images.isNotEmpty ? 1 : 0);
+    final r = await widget.gate.run(
+        steps, (q) => widget.colours ? _live(q, line, replace, images, oneImagePerPaste: isCodex) : _typed(q, line, images, oneImagePerPaste: isCodex));
     if (!mounted) return;
     final draft = norm(widget.screen()?.draft ?? '');
     final offer = r.reason == _changed && draft.isNotEmpty;
@@ -440,7 +447,7 @@ class ChatComposerState extends State<ChatComposer> {
     );
   }
 
-  Future<void> _live(GateSequence q, String text, bool replace, List<String> images) async {
+  Future<void> _live(GateSequence q, String text, bool replace, List<String> images, {bool oneImagePerPaste = false}) async {
     final draft = ClaudeScreen.read(q.grid).draft;
     if (draft.isNotEmpty) {
       if (!replace && norm(draft) != norm(_adopted ?? '')) throw GateStop(GateOutcome.mismatch, _changed);
@@ -470,8 +477,14 @@ class ChatComposerState extends State<ChatComposer> {
         // the draft reads trimmed, so the space shows no change: any repaint after it will do
         await q.send(GateStep(TextWrite(' '), ready: (g) => ClaudeScreen.read(g).bottomStack, done: (_) => true));
       }
-      await _imageStep(q, PasteWrite(imagePaste(images)), images.length, (g) => ClaudeScreen.read(g).draft,
-          (g) => ClaudeScreen.read(g).bottomStack);
+      if (oneImagePerPaste) {
+        for (final img in images) {
+          await _imageStep(q, PasteWrite(imagePaste([img])), 1, (g) => ClaudeScreen.read(g).draft, (g) => ClaudeScreen.read(g).bottomStack);
+        }
+      } else {
+        await _imageStep(q, PasteWrite(imagePaste(images)), images.length, (g) => ClaudeScreen.read(g).draft,
+            (g) => ClaudeScreen.read(g).bottomStack);
+      }
     }
     bool human(ChatItem i) => i.kind == 'user' && i.isHumanPrompt;
     final humans = widget.feed.items.where(human).length;
@@ -524,7 +537,7 @@ class ChatComposerState extends State<ChatComposer> {
   }
 
   // a `session.text` grid has no SGR: a placeholder reads as text, so no draft check and no clear
-  Future<void> _typed(GateSequence q, String text, List<String> images) async {
+  Future<void> _typed(GateSequence q, String text, List<String> images, {bool oneImagePerPaste = false}) async {
     String? before;
     String all(Grid g) => [for (var r = 0; r < g.rows.length; r++) g.text(r)].join('\n');
     bool ready(Grid g) {
@@ -533,11 +546,18 @@ class ChatComposerState extends State<ChatComposer> {
     }
 
     if (text.isNotEmpty) await q.send(GateStep(PasteWrite(text), ready: ready, done: (g) => all(g) != before));
-    // Claude Code always enables bracketed paste, and `session.type` sends the text as is; the space after the text is a
+    // Claude Code and Codex enable bracketed paste, and `session.type` sends the text as is; the space after the text is a
     // key outside the paste, in this write because a polled grid shows no change for it
     if (images.isNotEmpty) {
-      final space = text.isEmpty ? '' : ' ';
-      await _imageStep(q, TextWrite('$space\x1b[200~${imagePaste(images)}\x1b[201~'), images.length, all, ready);
+      if (oneImagePerPaste) {
+        for (var i = 0; i < images.length; i++) {
+          final space = i == 0 && text.isEmpty ? '' : ' ';
+          await _imageStep(q, TextWrite('$space\x1b[200~${imagePaste([images[i]])}\x1b[201~'), 1, all, ready);
+        }
+      } else {
+        final space = text.isEmpty ? '' : ' ';
+        await _imageStep(q, TextWrite('$space\x1b[200~${imagePaste(images)}\x1b[201~'), images.length, all, ready);
+      }
     }
     await q.send(GateStep(KeyWrite(VtKey.enter), ready: ready, done: (g) => all(g) != before));
   }
@@ -682,7 +702,7 @@ const _modeNames = {
 };
 
 /// The composer's `+` menu: Attach files, then Claude's modes (Shift+Tab through [gate] until Claude shows the picked one)
-/// and its shell count. agy's modes differ: its menu holds Attach alone.
+/// and its shell count. agy and Codex have no Shift+Tab permission cycle, so their menu holds Attach alone.
 class ComposerMenu extends StatefulWidget {
   const ComposerMenu(
       {super.key,
@@ -826,7 +846,7 @@ class ComposerMenuState extends State<ComposerMenu> {
   Widget build(BuildContext context) {
     final s = widget.screen;
     if (s?.mode == ClaudeMode.bypass || widget.meta?.permissionMode == 'bypassPermissions') _bypassSeen = true;
-    final agy = s?.agy == true;
+    final agy = s?.agy == true || s?.codex == true;
     final modes = !agy &&
         s != null &&
         s.idle &&

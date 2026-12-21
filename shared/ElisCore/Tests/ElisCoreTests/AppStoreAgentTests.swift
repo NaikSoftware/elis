@@ -106,6 +106,26 @@ struct AppStoreAgentTests {
             == .success(ControlTranscriptSource(claudeSessionID: "", pane: .right, claudeDirectory: "/g", agent: .antigravity)))
     }
 
+    @Test func codexRecordsItsConversationAndNamesItsTranscript() throws {
+        let (store, session) = try session()
+        store.applyAgentSamples([AgentPaneSample(pane: .left, agent: .claude, claudeSessionJSON: Self.json("c1"))],
+                                focused: .left, forSession: session.id)
+
+        store.applyAgentSamples([AgentPaneSample(pane: .right, agent: .codex, claudeSessionJSON: nil, codexSessionID: "x1")],
+                                focused: .right, forSession: session.id)
+
+        #expect(session.agentSessionID == "x1")
+        #expect(session.transcriptSource(token: nil, pane: nil, claudeDirectory: "/c", codexDirectory: "/x")
+            == .success(ControlTranscriptSource(claudeSessionID: "x1", pane: .right, claudeDirectory: "/x", agent: .codex)))
+
+        store.applyAgentSamples([AgentPaneSample(pane: .right, agent: .codex, claudeSessionJSON: nil)],
+                                focused: .right, forSession: session.id)
+        #expect(session.agentSessionID == nil)
+        // codex before its first prompt: read as a conversation not written yet
+        #expect(session.transcriptSource(token: nil, pane: nil, claudeDirectory: "/c", codexDirectory: "/x")
+            == .success(ControlTranscriptSource(claudeSessionID: "", pane: .right, claudeDirectory: "/x", agent: .codex)))
+    }
+
     @Test func antigravityConversationIsThePresenceLockTheProcessHolds() throws {
         let made = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
         try FileManager.default.createDirectory(atPath: made, withIntermediateDirectories: true)

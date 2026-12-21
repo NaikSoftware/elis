@@ -32,6 +32,10 @@ bool isInteractiveShell(QStringList argv);
 QString antigravityTitle(const QString &fdDir, const QString &dataDir);
 // The id of that conversation (the lock's name), "" before agy's first prompt or for another process.
 QString antigravityConversation(const QString &fdDir, const QString &dataDir);
+// The conversation id a codex process holds: first its open rollout/lock under `fdDir`, else `codex resume <id>`,
+// else the managed daemon's open rollout matching `cwd`. "" before the first prompt or for another process.
+QString codexConversation(const QString &fdDir, const QStringList &argv, const QString &cwd, const QString &dataDir,
+                          const QString &daemonFdDir = {});
 // The line that resumes the conversation a claude process runs, from the folder it began in: Claude Code keeps
 // <sessionsDir>/<pid>.json with its sessionId (it changes on /clear and /resume) and cwd. "" when there is no such file or id.
 QString claudeResumeLine(const QString &sessionsDir, int pid);

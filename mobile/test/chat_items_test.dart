@@ -413,4 +413,82 @@ void main() {
     await _pump(t, _tool('w2', 'Workflow', {'arg': 'explicit-name', 'output': 'Summary: ignored'}));
     expect(find.text('explicit-name'), findsOneWidget);
   });
+
+  test('resolveChatLinkHandlesWebAndLocalPathsWithLines', () {
+    expect(resolveChatLink('https://example.com/a', '/repo')?.url, 'https://example.com/a');
+    final rel = resolveChatLink('Tools/out/review.jpg', '/home/u/repo')!;
+    expect((rel.path, rel.line), ('/home/u/repo/Tools/out/review.jpg', null));
+    final anchored = resolveChatLink('src/main.dart#L42-L50', '/home/u/repo')!;
+    expect((anchored.path, anchored.line), ('/home/u/repo/src/main.dart', 42));
+    final colon = resolveChatLink('/abs/file.swift:18:4', '/home/u/repo')!;
+    expect((colon.path, colon.line), ('/abs/file.swift', 18));
+    final fileUrl = resolveChatLink('file:///home/u/shot%201.png', '/home/u/repo')!;
+    expect(fileUrl.path, '/home/u/shot 1.png');
+    final tilde = resolveChatLink('~/notes.md', '/home/u/repo')!;
+    expect(tilde.path, '/home/u/notes.md');
+    expect(resolveChatLink('javascript:alert(1)', '/home/u/repo'), isNull);
+    expect(resolveChatLink('dir/', '/home/u/repo'), isNull);
+  });
+
+  testWidgets('markdownImagesAndFileLinksOpenInPageSheet', (t) async {
+    final images = <String>[];
+    final files = <(String, int?)>[];
+    final msg = _item('text', 'm1', text: '![River render](docs/river.png)\n\nSee [main.dart](src/main.dart#L12) and [sheet](out/sheet.jpg).');
+    await t.pumpWidget(MaterialApp(
+      theme: buildTheme(),
+      home: Scaffold(
+        body: Builder(
+          builder: (c) => chatRowWidget(
+            c,
+            chatRows([msg]).first,
+            fresh: false,
+            cwd: '/home/u/repo',
+            openImage: (p) async {
+              images.add(p);
+              return null;
+            },
+            openFile: (p, {int? line}) async {
+              files.add((p, line));
+              return null;
+            },
+          ),
+        ),
+      ),
+    ));
+    await t.tap(find.text('River render'));
+    await t.pumpAndSettle();
+    expect(images, ['/home/u/repo/docs/river.png']);
+
+    // Tap the markdown links via onTapLink
+    final body = t.widget<MarkdownBody>(find.byType(MarkdownBody));
+    body.onTapLink?.call('main.dart', 'src/main.dart#L12', '');
+    body.onTapLink?.call('sheet', 'out/sheet.jpg', '');
+    await t.pumpAndSettle();
+    expect(files, [('/home/u/repo/src/main.dart', 12), ('/home/u/repo/out/sheet.jpg', null)]);
+  });
+
+  testWidgets('imagePlaceholderWithFileOpensOnTap', (t) async {
+    final opened = <String>[];
+    final img = ChatItem.fromJson({'kind': 'image', 'uuid': 'i1', 'mediaType': 'image/jpeg', 'bytes': 512000, 'file': '/repo/big.jpg'});
+    await t.pumpWidget(MaterialApp(
+      theme: buildTheme(),
+      home: Scaffold(
+        body: Builder(
+          builder: (c) => chatRowWidget(
+            c,
+            chatRows([img]).first,
+            fresh: false,
+            openImage: (p) async {
+              opened.add(p);
+              return null;
+            },
+          ),
+        ),
+      ),
+    ));
+    expect(find.text('big.jpg · 500 KB'), findsOneWidget);
+    await t.tap(find.text('big.jpg · 500 KB'));
+    await t.pumpAndSettle();
+    expect(opened, ['/repo/big.jpg']);
+  });
 }

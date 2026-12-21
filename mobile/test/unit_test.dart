@@ -18,7 +18,9 @@ void main() {
       expect(chatAvailable(s({'agent': 'claude', 'agentSessionId': 'a1', 'agentPane': 'right'}), 'left'), isFalse);
       expect(chatAvailable(s({'agent': 'antigravity', 'agentSessionId': 'a1'}), 'left'), isTrue);
       expect(chatAvailable(s({'agent': 'antigravity'}), 'left'), isTrue);
-      expect(chatAvailable(s({'agent': 'codex', 'agentSessionId': 'a1'}), 'left'), isFalse);
+      expect(chatAvailable(s({'agent': 'codex', 'agentSessionId': 'a1'}), 'left'), isTrue);
+      expect(chatAvailable(s({'agent': 'codex'}), 'left'), isTrue);
+      expect(chatAvailable(s({'agent': 'opencode', 'agentSessionId': 'a1'}), 'left'), isFalse);
     });
 
     test('autoPicksChatAndAManualPickSticks', () {

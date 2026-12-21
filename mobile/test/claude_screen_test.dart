@@ -308,4 +308,128 @@ void main() {
     expect(agents.workflows, isEmpty);
     expect(agents.waiting, isNull);
   });
+
+  test('codexPlaceholderIsNoDraft', () {
+    final s = _s('codex-idle-70');
+    expect((s.codex, s.name, s.bottomStack, s.idle, s.draft, s.mode), (true, 'Codex', true, true, '', null));
+    expect(s.input, 'Ask Codex to do anything');
+    expect(s.statusRows.length, 2);
+  });
+
+  test('codexDraftAndMultilineAndPastePlaceholder', () {
+    expect(_s('codex-draft-70').draft, 'hello there');
+    final multi = Grid.text([
+      '› line one',
+      '  line two',
+      '',
+      '  GPT-6.3-Astra low · ~/project',
+      '  tab to queue message',
+    ].join('\n'));
+    final ms = ClaudeScreen.read(multi);
+    expect((ms.codex, ms.bottomStack, ms.draft), (true, true, 'line one\nline two'));
+
+    final pasted = Grid.text([
+      '› [Pasted Content 1440 chars] [Image #1]',
+      '',
+      '  GPT-6.3-Astra low · ~/project',
+    ].join('\n'));
+    final ps = ClaudeScreen.read(pasted);
+    expect((ps.codex, ps.pastePlaceholder), (true, true));
+  });
+
+  test('codexCommandCenterSplitReadsRightPaneAndStatus', () {
+    final screen = Grid.text([
+      '  ~/Dev/hp-fishing  1               │ • Working on scene',
+      '  › ● HP Fishing Spike              │     ▸ 8 tool calls',
+      '      Working                       │ • Refining water mesh (4h 37m • esc to interrupt) · 2 background terminals',
+      '  /workspace  1                     │',
+      '    ○ ☁ task title …               │ • Queued follow-up inputs',
+      '      Ready                         │   ? 1 question',
+      '                                    │     shift+← to answer',
+      '                                    │',
+      '      Show more                     │',
+      '                                    │ › Ask Codex to do anything',
+      '                                    │',
+      '                                    │   GPT-6.3-Astra persistent · ~/Dev/hp-fishing · Main [default]',
+      '  ^x a focus Command Center         │   ← for agents · ? for shortcuts                     f2 to view',
+    ].join('\n'));
+    final s = ClaudeScreen.read(screen);
+    expect((s.codex, s.bottomStack, s.dialog, s.busy), (true, true, false, true));
+    expect(s.working, 'Refining water mesh (4h 37m • esc to interrupt)');
+    expect((s.codexQuestion, s.codexQuestionAction), ('1 question', 'Answer'));
+    expect(s.statusRows.length, 2);
+    expect(s.rowOf(screen, s.statusRows.last).text.trim(), startsWith('← for agents'));
+
+    final coloured = gridFromAnsi([
+      '  ~/Dev/hp-fishing  1               │ • Ready',
+      '  › ● HP Fishing Spike              │',
+      '      Working                       │ \x1b[48;2;57;57;71m                                        \x1b[0m',
+      '                                    │ \x1b[48;2;57;57;71m\x1b[1m›\x1b[22m \x1b[2mAsk Codex to do anything\x1b[22m              \x1b[0m',
+      '                                    │ \x1b[48;2;57;57;71m                                        \x1b[0m',
+      '                                    │   GPT-6.3-Astra persistent · ~/Dev/hp-fishing',
+      '  ^x a focus Command Center         │   ← for agents · ? for shortcuts',
+    ].join('\n'));
+    final cs = ClaudeScreen.read(coloured);
+    expect((cs.codex, cs.bottomStack, cs.dialog, cs.idle, cs.draft), (true, true, false, true, ''));
+
+    // Dialog on the right pane of a Command Center split stays a dialog.
+    final splitDialog = Grid.text([
+      '  ~/Dev/hp-fishing  1               │ › run rm',
+      '  › ● HP Fishing Spike              │',
+      '      Working                       │ Allow command?',
+      '                                    │ › 1. Yes, proceed (y)',
+      '                                    │   2. No (esc)',
+      '  ^x a focus Command Center         │   Press enter to confirm or esc to cancel',
+    ].join('\n'));
+    expect(ClaudeScreen.read(splitDialog).dialog, isTrue);
+
+    // Focused Command Center sidebar (navigating threads) reads as a dialog, not idle chat input.
+    final sidebarFocused = Grid.text([
+      '  ~/Dev/hp-fishing  1               │',
+      '  › ● HP Fishing Spike              │',
+      '      Working                       │ › Ask Codex to do anything',
+      '                                    │',
+      '                                    │   GPT-6.3-Astra persistent · ~/Dev/hp-fishing',
+      '  ↑/↓ move · enter open · esc close │   ← for agents · ? for shortcuts',
+    ].join('\n'));
+    expect(ClaudeScreen.read(sidebarFocused).dialog, isTrue);
+  });
+
+  test('codexUnshadedRulesSkipClosingRuleFromStatusRows', () {
+    final screen = Grid.text([
+      '──────────────────────────────────────────────────',
+      '› Ask Codex to do anything',
+      '──────────────────────────────────────────────────',
+      '  GPT-6.3-Astra low · /tmp/work',
+      '  ← for agents · ? for shortcuts',
+    ].join('\n'));
+    final s = ClaudeScreen.read(screen);
+    expect((s.codex, s.bottomStack, s.dialog, s.statusRows.length), (true, true, false, 2));
+    expect(s.rowOf(screen, s.statusRows.first).text.trim(), startsWith('GPT-6.3-Astra'));
+  });
+
+  test('codexBusyReadsItsWorkingLine', () {
+    final s = _s('codex-busy-70');
+    expect((s.codex, s.busy, s.dialog, s.draft, s.working), (true, true, false, '', 'Working (48s • esc to interrupt)'));
+    final plain = [for (final r in _g('codex-busy-70').rows) r.text].join('\n');
+    final ps = ClaudeScreen.read(Grid.text(plain));
+    expect((ps.codex, ps.busy, ps.dialog, ps.working), (true, true, false, 'Working (48s • esc to interrupt)'));
+  });
+
+  test('codexDialogsReadAsDialog', () {
+    final s = _s('codex-dialog-70');
+    expect((s.dialog, s.bottomStack, s.idle), (true, false, false));
+    final plain = [for (final r in _g('codex-dialog-70').rows) r.text].join('\n');
+    expect(ClaudeScreen.read(Grid.text(plain)).dialog, isTrue);
+
+    final approval = Grid.text([
+      '› run rm',
+      '',
+      'Allow command?',
+      '› 1. Yes, proceed (y)',
+      '  2. No (esc)',
+      '  Press enter to confirm or esc to cancel',
+    ].join('\n'));
+    expect(ClaudeScreen.read(approval).dialog, isTrue);
+  });
 }

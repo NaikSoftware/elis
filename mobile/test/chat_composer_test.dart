@@ -935,6 +935,34 @@ void main() {
       expect((c.writer.writes.length, _enter(c.writer.writes.last)), (2, true));
     });
 
+    testWidgets('codexSplitsEachImageIntoItsOwnPaste', (t) async {
+      final idle = _g('codex-idle-70');
+      final c = _C(t, idle)..picks = const [_a, PickedFile(name: 'c.jpg', path: '/tmp/c.jpg', size: 12), _b];
+      var images = 0;
+      var body = '';
+      c.script((w) {
+        if (_enter(w)) return idle;
+        if (w is PasteWrite && w.text.startsWith("'/h/u/S/")) {
+          images++;
+        } else if (w is PasteWrite) {
+          body = w.text;
+        }
+        final badges = [for (var i = 1; i <= images; i++) '[Image #$i]'].join(' ');
+        return _withInput(idle, [body, badges].where((s) => s.isNotEmpty).join(' '), prompt: '›');
+      });
+      await c.pump();
+      await c.attach();
+      await c.type('fix this');
+      await c.send();
+      // text + non-picture file, space, first image paste, second image paste, enter
+      expect(c.writer.writes.length, 5);
+      expect((c.writer.writes[0] as PasteWrite).text, "fix this Attached: '/h/u/S/b.txt'");
+      expect((c.writer.writes[1] as TextWrite).text, ' ');
+      expect((c.writer.writes[2] as PasteWrite).text, "'/h/u/S/a.png'");
+      expect((c.writer.writes[3] as PasteWrite).text, "'/h/u/S/c.jpg'");
+      expect(_enter(c.writer.writes[4]), isTrue);
+    });
+
     testWidgets('typedImagePasteIsBracketed', (t) async {
       final colour = _g('idle-placeholder-45');
       final screen = [for (var r = 0; r < colour.rows.length; r++) colour.text(r)].join('\n');

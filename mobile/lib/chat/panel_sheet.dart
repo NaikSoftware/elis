@@ -12,6 +12,7 @@ import '../terminal/term_keyboard.dart';
 import '../terminal/terminal_view.dart';
 import '../terminal/vt.dart';
 import '../theme.dart';
+import 'claude_screen.dart';
 import 'grid.dart';
 
 /// Claude's live rows with the key bar and the answer bar, for a screen Chat does not draw; its keys bypass the gate.
@@ -84,9 +85,11 @@ class _PanelSheetState extends State<PanelSheet> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final g = widget.grid;
-    final text = g == null ? '' : [for (var r = 0; r < g.rows.length; r++) g.text(r)].join('\n');
+    final viewGrid = g == null ? null : ClaudeScreen.codexRightPane(g) ?? g;
+    final text = viewGrid == null ? '' : [for (var r = 0; r < viewGrid.rows.length; r++) viewGrid.text(r)].join('\n');
     final options = promptOptions(text);
-    final snapshot = g?.snapshot;
+    final sliceCol = g == null ? null : ClaudeScreen.codexRightPaneStart(g);
+    final snapshot = g?.snapshot == null ? null : (sliceCol != null ? g!.snapshot!.sliceLeft(sliceCol) : g!.snapshot);
     return Offstage(
       offstage: widget.hidden,
       child: ExcludeFocus(

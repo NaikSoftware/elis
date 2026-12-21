@@ -10,7 +10,7 @@ extern "C" {
 // pane asked for (absent: the agent's pane), or the Mac's refusal.
 char *elis_transcript_arguments(const char *argsJSON);
 // One session.transcript page as the Mac's whole reply. Blocks on file reads, and traps on the process main thread.
-// agent is "claude" or "antigravity"; dir and sessionID are that agent's directory and conversation.
+// agent is "claude", "antigravity", or "codex"; dir and sessionID are that agent's directory and conversation.
 char *elis_transcript_read(const char *argsJSON, const char *agent, const char *dir, const char *sessionID, const char *pane);
 // session.upload for a local row: {"ok":true,"result":{"upload":{"path":…}}} with a reserved file under
 // <stateDir>/uploads/<sessionID>/, or the Mac's refusal. argsJSON is the request's args ({"name","size"}).

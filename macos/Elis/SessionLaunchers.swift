@@ -132,6 +132,13 @@ final class SessionAgentMonitor {
         let conversation = agent == .antigravity
             ? pids.lazy.compactMap { AntigravityHome.conversationID(pid: $0, directory: antigravity) }.first
             : nil
-        return AgentPaneSample(pane: pane, agent: agent, claudeSessionJSON: json, antigravityConversation: conversation)
+        let codex = CodexHome.directory()
+        let codexSession = agent == .codex
+            ? pids.lazy.compactMap { pid in
+                CodexHome.sessionID(pid: pid, argv: ForegroundProcess.procArgs(pid: pid) ?? [], directory: codex)
+            }.first
+            : nil
+        return AgentPaneSample(pane: pane, agent: agent, claudeSessionJSON: json,
+                               antigravityConversation: conversation, codexSessionID: codexSession)
     }
 }
