@@ -315,6 +315,27 @@ void main() {
     });
   }
 
+  testWidgets('chatLinkLeadsBeforeItOpensThePage', (t) async {
+    final h = Harness(t, treeOf(session: _claude));
+    await h.start();
+    await h.opened();
+    expect(_claims(h), isEmpty);
+    unawaited(_view(t).openImage!('/w/a.png'));
+    await t.pump();
+    await t.pump();
+    expect(_claims(h), hasLength(1));
+    expect(h.r.calls, isNot(contains('session.overlay.open')));
+    final claim = h.r.lastChannel;
+    h.r.send([
+      ...json(LinkKind.opened, claim, {'cols': 80, 'rows': 24}),
+      ...json(LinkKind.lead, claim, {'role': 'leader'}),
+    ]);
+    await t.pump();
+    await t.pump();
+    expect(h.r.calls, contains('session.overlay.open'));
+    await h.stop();
+  });
+
   testWidgets('chipsPickedWhileTheLinkIsDownUploadAfterTheReconnect', (t) async {
     final dir = Directory.systemTemp.createTempSync('attach');
     addTearDown(() => dir.deleteSync(recursive: true));

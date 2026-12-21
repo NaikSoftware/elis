@@ -974,7 +974,7 @@ class _SessionScreenState extends State<SessionScreen> {
             prompts: _prompts,
             onKey: _press,
             onAnswer: type,
-            openImage: (path) => m.act('session.overlay.open', target: widget.sessionId, args: {'image': path}),
+            openImage: (path) => _openPage({'image': path}),
             openFile: _openChatFile,
             pick: widget.pick,
             upload: mux == null ? null : (f) => mux.upload(widget.sessionId, name: f.name, size: f.size),
@@ -996,6 +996,13 @@ class _SessionScreenState extends State<SessionScreen> {
     } else {
       args = {'textFile': path, if (line != null && line > 0) 'line': line};
     }
+    return _openPage(args);
+  }
+
+  // a page shows where its pane is led, and Chat leads only from its first input: a tap here leads first, or the page
+  // opens on the computer; a pane that cannot be led opens it there as before
+  Future<String?> _openPage(Map<String, dynamic> args) async {
+    await _gateClaim();
     return m.act('session.overlay.open', target: widget.sessionId, args: args);
   }
 
