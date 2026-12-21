@@ -318,9 +318,9 @@ void recordBuild(const QString &stateDir)
         s_buildCutoff = r.value("cutoff").toDouble();
 }
 
-QJsonObject phoneAttach(const QString &stateDir, const QString &paneId, bool claim)
+QJsonObject phoneAttach(const QString &stateDir, const QString &session, const QString &paneId, bool claim)
 {
-    QJsonObject args{{"zmx", executable()}, {"stateDir", stateDir}, {"runtimeDir", qEnvironmentVariable("XDG_RUNTIME_DIR")}, {"pane", paneId}, {"claim", claim}};
+    QJsonObject args{{"session", session}, {"zmx", executable()}, {"stateDir", stateDir}, {"runtimeDir", qEnvironmentVariable("XDG_RUNTIME_DIR")}, {"pane", paneId}, {"claim", claim}};
     if (s_buildCutoff) {
         args.insert("cutoff", *s_buildCutoff);
         if (const std::optional<QByteArray> out = run(stateDir, {QStringLiteral("list")}))

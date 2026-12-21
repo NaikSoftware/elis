@@ -249,7 +249,7 @@ It prints the QR code and the link; Ctrl+C stops it. Nothing listens unless one 
 - A pane running Claude Code or agy opens in Chat, read from its transcript (`session transcript`).
   Files attached in Chat (up to 10, 20 MiB each) land in `<state dir>/uploads/<session id>/` (`session upload`);
   old uploads are swept at launch (retention: `site/docs.html`).
-  A page a Linux session opens shows in the app only, never on the phone.
+- With Qt WebEngine, supported overlay pages follow the pane’s lead between the desktop and the phone. Log and diff pages and markdown with `--navigation` stay on the desktop.
 
 ## Credits and license
 

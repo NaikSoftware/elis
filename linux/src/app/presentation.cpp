@@ -1,6 +1,7 @@
 #include "presentation.h"
 
 #include "library.h"
+#include "mainwindow.h"
 #include "store.h"
 
 #include <elis_bridge.h>
@@ -52,21 +53,33 @@ void running(int streams)
         s_pump->stop();
 }
 
-// a viewer's clear follows the origin's own rules: by hand it ends any status, otherwise only an auto-reset one
 void fromViewer(const char *json)
 {
     const QJsonObject f = QJsonDocument::fromJson(QByteArray(json)).object();
     const QString id = f.value("session").toString();
     if (!s_library)
         return;
+    const QString kind = f.value("kind").toString();
+    if (kind == QLatin1String("bridge")) {
+        MainWindow::answer(qApp, s_library->dispatch(f.value("request").toObject()), [key = f.value("key")](const QJsonObject &response) {
+            call(elis_phone_page, {{"op", "answer"}, {"key", key}, {"response", response}});
+        });
+        return;
+    }
     for (const WindowLibrary::Entry &e : s_library->entries()) {
         const Session *s = e.store ? e.store->session(id) : nullptr;
         if (!s)
             continue;
-        if (f.value("kind").toString() == QLatin1String("status.seen"))
+        if (kind == QLatin1String("status.seen"))
             e.store->setUnseen(id, 0);
-        else if (f.value("reason").toString() == QLatin1String("manual") || (s->autoReset && s->status == QLatin1String("completed")))
-            e.store->setStatus(id, QStringLiteral("idle"));
+        else if (kind == QLatin1String("status.clear")) {
+            if (f.value("reason").toString() == QLatin1String("manual") || (s->autoReset && s->status == QLatin1String("completed")))
+                e.store->setStatus(id, QStringLiteral("idle"));
+        }
+#ifdef ELIS_HAS_WEBENGINE
+        else if (e.open && e.window)
+            e.window->phonePageEvent(f);
+#endif
         return;
     }
 }
@@ -115,8 +128,26 @@ void update()
     running(call(elis_presentation_update, {{"sessions", sessions}}).value("streams").toInt());
 }
 
-void adopt(WindowLibrary &library, QLocalSocket *socket, const QString &session)
+bool serve(WindowLibrary &library, QLocalSocket *socket, const QJsonObject &request)
 {
+    const QString cmd = request.value("cmd").toString(), token = request.value("target").toString();
+    QJsonObject response;
+    if (cmd == QLatin1String("zmx.present"))
+        response = library.dispatch(request);
+#ifdef ELIS_HAS_WEBENGINE
+    else if (cmd == QLatin1String("session.overlay.page.serve"))
+        response = call(elis_phone_page, {{"op", "claim"}, {"token", token}});
+#endif
+    else
+        return false;
+    socket->write(QJsonDocument(response).toJson(QJsonDocument::Compact) + '\n');
+    if (!response.value("ok").toBool()) {
+        socket->disconnectFromServer();
+        return true;
+    }
+    const QString id = response.value("result").toObject().value("id").toString();
+    if (socket->bytesToWrite())
+        socket->waitForBytesWritten(2000);
     if (!s_library) {
         elis_presentation_on_viewer(fromViewer);
         QObject::connect(&library, &WindowLibrary::changed, qApp, [] { s_updateDue = true; }); // a window closed
@@ -131,7 +162,11 @@ void adopt(WindowLibrary &library, QLocalSocket *socket, const QString &session)
     }
     socket->abort(); // closes Qt's descriptor only; the stream owns the duplicate
     socket->deleteLater();
-    running(call(elis_presentation_adopt, {{"fd", fd}, {"session", session}}).value("streams").toInt());
+    if (cmd == QLatin1String("zmx.present"))
+        running(call(elis_presentation_adopt, {{"fd", fd}, {"session", id}}).value("streams").toInt());
+    else
+        call(elis_phone_page, {{"op", "adopt"}, {"fd", fd}, {"id", id}, {"token", token}});
+    return true;
 }
 
 } // namespace Presentation

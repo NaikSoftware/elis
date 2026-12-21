@@ -25,8 +25,8 @@ public func elisZmxBuildCutoff(_ json: UnsafePointer<CChar>) -> UnsafeMutablePoi
     return returned(["cutoff": cutoff.timeIntervalSince1970])
 }
 
-/// A Live pane's phone attach: `{"zmx","stateDir","runtimeDir","pane","claim","list"?,"cutoff"?}` ->
-/// `{"attach": {argv, paneID, screen, remote, nonce?}}`, `{"outdated": true}` for a daemon `list` dates before `cutoff`,
+/// A Live pane's phone attach: `{"zmx","stateDir","runtimeDir","session","pane","claim","list"?,"cutoff"?}` ->
+/// `{"attach": {argv, paneID, screen, remote, origin, nonce?}}`, `{"outdated": true}` for a daemon `list` dates before `cutoff`,
 /// or `{"invalid": true}` when no attach can be built. A missing listing or created time serves the attach.
 @_cdecl("elis_session_attach")
 public func elisSessionAttach(_ json: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
@@ -44,11 +44,14 @@ public func elisSessionAttach(_ json: UnsafePointer<CChar>) -> UnsafeMutablePoin
     }
     let source = LivePaneSource.local(endpoint: ControlZmxEndpoint(executable: args["zmx"] as? String ?? "", socketDirectory: directory),
                                       daemon: daemon)
-    // the pane's token is its identity on Linux; Linux has no presentation hub, so no origin
-    guard let attach = try? (args["claim"] as? Bool == true ? ControlAttach.claimer(source, paneID: token) : ControlAttach.viewer(source, paneID: token)),
-          let data = try? JSONEncoder().encode(attach), let encoded = try? JSONSerialization.jsonObject(with: data) else {
+    guard let session = args["session"] as? String else { return returned(["invalid": true]) }
+    let origin = ControlAttachOrigin(session: session, pane: token, host: nil)
+    let build = args["claim"] as? Bool == true ? ControlAttach.claimer : ControlAttach.viewer
+    guard let attach = try? build(source, token, origin),
+          let data = try? JSONEncoder().encode(attach), var encoded = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
         return returned(["invalid": true])
     }
+    encoded["origin"] = (encoded["origin"] as? [String: Any])?.merging(["host": NSNull()]) { value, _ in value }
     return returned(["attach": encoded])
 }
 

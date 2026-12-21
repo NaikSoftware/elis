@@ -45,6 +45,9 @@
 #include <QToolButton>
 #include <QToolTip>
 #include <QSignalSpy>
+#include "presentation.h"
+#include <QLocalServer>
+#include <QLocalSocket>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QToolBar>
@@ -1330,6 +1333,157 @@ while read -r state; do printf '\033]7501;state=%s:app=codex\007' "$state"; done
     }
 
 #ifdef ELIS_HAS_WEBENGINE
+    void pagesFollowPhoneLead()
+    {
+        if (qEnvironmentVariableIsEmpty("ELIS_STATE_DIR"))
+            QSKIP("requires isolated Live state");
+        QTemporaryDir state;
+        WindowLibrary lib(state.path());
+        lib.load();
+        MainWindow *w = lib.entries().first().window;
+        Store *store = lib.entries().first().store;
+        const QString id = store->selected, pane = store->session(id)->paneId;
+        QLocalServer server;
+        QVERIFY(server.listen(state.filePath("s")));
+        connect(&server, &QLocalServer::newConnection, this, [&] {
+            auto *s = server.nextPendingConnection();
+            connect(s, &QLocalSocket::readyRead, s, [&, s] {
+                if (s->canReadLine())
+                    QVERIFY(Presentation::serve(lib, s, QJsonDocument::fromJson(s->readLine()).object()));
+            });
+        });
+        auto send = [](QLocalSocket &s, const QJsonObject &o) { s.write(QJsonDocument(o).toJson(QJsonDocument::Compact) + '\n'); };
+        auto read = [](QLocalSocket &s) {
+            if (!QTest::qWaitFor([&] { return s.canReadLine(); }, 3000))
+                return QJsonObject{};
+            return QJsonDocument::fromJson(s.readLine()).object();
+        };
+        QLocalSocket viewer;
+        viewer.connectToServer(server.fullServerName());
+        send(viewer, {{"cmd", "zmx.present"}, {"target", id}});
+        const auto ok = read(viewer);
+        QVERIFY2(ok["ok"].toBool(), qPrintable(QJsonDocument(ok).toJson()));
+        const QJsonArray kinds{"lead.report", "viewer.phone", "offer.id", "page.content", "page.forward", "page.request",
+                               "page.close", "page.closed", "page.rejected", "page.command", "page.state"};
+        send(viewer, {{"kind", "hello"}, {"gen", 0}, {"rev", 0}, {"hello", QJsonObject{{"version", 1}, {"mode", "mirror"}, {"kinds", kinds}}}});
+        const auto hello = read(viewer);
+        QVERIFY(hello["hello"]["kinds"].toArray().contains("viewer.phone"));
+        QCOMPARE(read(viewer)["kind"].toString(), "snapshot");
+        int rev = 1;
+        auto report = [&](bool lead) {
+            send(viewer, {{"gen", hello["gen"]}, {"rev", rev++}, {"kind", "lead.report"},
+                          {"lead", QJsonObject{{"leaders", lead ? QJsonArray{pane} : QJsonArray{}}}}});
+            send(viewer, {{"gen", hello["gen"]}, {"rev", rev++}, {"kind", "ping"}});
+            QCOMPARE(read(viewer)["kind"].toString(), "ack");
+        };
+        report(true);
+        const QString path = state.filePath("index.html");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("page");
+        file.close();
+        auto run = [&](const QString &cmd, const QJsonObject &args = {}) {
+            QJsonObject result;
+            QString error;
+            return w->appCommand("session.overlay." + cmd, id, args, &result, &error) ? result : QJsonObject{{"error", error}};
+        };
+        auto tree = [&] { return w->sessionExtras(id)["htmlOverlays"].toArray().first().toObject(); };
+        const QJsonObject html{{"page", QJsonObject{{"kind", "file"}, {"path", path}}}};
+        const auto opened = lib.dispatch({{"cmd", "session.overlay.open"}, {"target", id}, {"args", QJsonObject{{"html", path}}}});
+        const QString page = opened["result"]["pageID"].toString();
+        QVERIFY(!page.isEmpty());
+        QVERIFY(!w->findChild<PageOverlay *>());
+        QVERIFY(tree()["phone"].toBool());
+        const auto first = read(viewer)["page"].toObject();
+        QCOMPARE(first["page"].toString(), page);
+        auto claim = [&](QLocalSocket &s) {
+            s.connectToServer(server.fullServerName());
+            send(s, {{"cmd", "session.overlay.page.serve"}, {"target", first["token"]}});
+            return read(s);
+        };
+        const QJsonObject status{{"page", page}, {"offer", first["offer"]}, {"title", "From phone"}, {"address", path},
+                                 {"load", "loaded"}, {"canGoBack", false}, {"canGoForward", false}, {"hidden", false}, {"appliedSeq", 0}};
+        send(viewer, {{"gen", hello["gen"]}, {"rev", rev++}, {"kind", "page.state"}, {"page", status}});
+        QTRY_COMPARE(tree()["title"].toString(), "From phone");
+        QCOMPARE(tree()["page"].toString(), path);
+        QCOMPARE(tree()["state"].toString(), "loaded");
+        QLocalSocket pipe, duplicate;
+        QVERIFY(claim(pipe)["ok"].toBool());
+        QVERIFY(!claim(duplicate)["ok"].toBool(true));
+        send(pipe, {{"kind", "resource"}, {"id", 1}, {"path", path}});
+        QCOMPARE(read(pipe)["kind"].toString(), "head");
+        QCOMPARE(read(pipe)["data"].toString(), "cGFnZQ==");
+        QCOMPARE(read(pipe)["kind"].toString(), "end");
+        send(pipe, {{"kind", "resource"}, {"id", 2}, {"path", state.filePath("windows.json")}});
+        QCOMPARE(read(pipe)["kind"].toString(), "failure");
+        send(pipe, {{"kind", "bridge"}, {"id", 3}, {"request", R"({"cmd":"phone.status"})"}});
+        QCOMPARE(read(pipe)["kind"].toString(), "failure");
+        send(pipe, {{"kind", "bridge"}, {"id", 4}, {"request", R"({"cmd":"session.overlay.hide"})"}});
+        QCOMPARE(read(pipe)["kind"].toString(), "reply");
+        QCOMPARE(read(viewer)["page"].toObject()["action"].toString(), "hide");
+        run("reload", {{"current", true}});
+        QCOMPARE(read(viewer)["page"].toObject()["seq"].toInt(), 2);
+        report(false);
+        QCOMPARE(read(viewer)["kind"].toString(), "page.close");
+        QTRY_VERIFY(w->findChild<PageOverlay *>());
+        QVERIFY(tree()["hidden"].toBool());
+        QTRY_COMPARE(pipe.state(), QLocalSocket::UnconnectedState);
+        report(true);
+        const auto again = read(viewer)["page"].toObject();
+        QCOMPARE(again["page"].toString(), page);
+        QVERIFY(again["hidden"].toBool());
+        QVERIFY(again["offer"] != first["offer"] && again["token"] != first["token"]);
+        QVERIFY(!w->findChild<PageOverlay *>());
+        send(viewer, {{"gen", hello["gen"]}, {"rev", rev++}, {"kind", "page.closed"}, {"page", first}});
+        report(true);
+        QCOMPARE(pageOutcome(page)["outcome"].toString(), "pending");
+        send(viewer, {{"gen", hello["gen"]}, {"rev", rev++}, {"kind", "page.closed"}, {"page", again}});
+        QTRY_COMPARE(pageOutcome(page)["outcome"].toString(), "dismissed");
+        QCOMPARE(read(viewer)["kind"].toString(), "page.close");
+        QVERIFY(run("open", {{"page", QJsonObject{{"kind", "text"}, {"path", path}}}, {"pageLog", QJsonObject{{"tail", 2}, {"follow", true}}}}).contains("pageID"));
+        QVERIFY(w->findChild<PageOverlay *>());
+        run("close");
+        QVERIFY(run("open", {{"page", QJsonObject{{"kind", "markdown"}, {"path", path}}}, {"navigation", true}}).contains("pageID"));
+        QVERIFY(w->findChild<PageOverlay *>());
+        run("close");
+        QVERIFY(run("open", html).contains("pageID"));
+        QCOMPARE(read(viewer)["kind"].toString(), "page.request");
+        run("resize", {{"sizePercent", 80}});
+        QCOMPARE(read(viewer)["page"].toObject()["action"].toString(), "resize");
+        run("navigate", {{"to", "back"}});
+        QCOMPARE(read(viewer)["page"].toObject()["action"].toString(), "back");
+        run("close");
+        QCOMPARE(read(viewer)["kind"].toString(), "page.close");
+        const QString parked = run("open", html)["pageID"].toString();
+        QCOMPARE(read(viewer)["kind"].toString(), "page.request");
+        QVERIFY(store->softClose({id}));
+        QCOMPARE(read(viewer)["kind"].toString(), "page.close");
+        QVERIFY(w->findChild<PageOverlay *>());
+        QVERIFY(store->undoClose());
+        QCOMPARE(pageOutcome(parked)["outcome"].toString(), "pending");
+        report(true);
+        QCOMPARE(read(viewer)["page"].toObject()["page"].toString(), parked);
+        QTRY_VERIFY(!w->findChild<PageOverlay *>());
+        run("close");
+        QCOMPARE(read(viewer)["kind"].toString(), "page.close");
+        QCOMPARE(pageOutcome(parked)["outcome"].toString(), "dismissed");
+        for (const QString &kind : QStringList{"page.rejected", "page.closed"}) {
+            const QString opened = run("open", html)["pageID"].toString();
+            auto change = read(viewer)["page"].toObject();
+            change.insert("reason", "channel-lost");
+            send(viewer, {{"gen", hello["gen"]}, {"rev", rev++}, {"kind", kind}, {"page", change}});
+            QTRY_VERIFY(w->findChild<PageOverlay *>());
+            QCOMPARE(read(viewer)["kind"].toString(), "page.close");
+            QCOMPARE(pageOutcome(opened)["outcome"].toString(), "pending");
+            run("close");
+        }
+        QVERIFY(run("open", html).contains("pageID"));
+        QCOMPARE(read(viewer)["kind"].toString(), "page.request");
+        viewer.abort();
+        QTRY_VERIFY(w->findChild<PageOverlay *>());
+        run("close");
+    }
+
     void aFilePageLoadsReadsBackHidesAndAnswers()
     {
         Store store;

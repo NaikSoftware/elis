@@ -46,6 +46,7 @@ QString unsupportedReason(const QString &cmd)
 #ifdef ELIS_HAS_WEBENGINE
         {"session.companion.page.attach", "attaching remote pages is not supported yet"},
 #else
+        {"session.overlay.page.serve", "page overlays need Qt WebEngine, which Elis does not have"},
         {"session.page", "page sessions need Qt WebEngine, which Elis does not have"},
         {"session.companion.page", "page companions need Qt WebEngine, which Elis does not have"},
         {"session.overlay.reload", "page overlays need Qt WebEngine, which Elis does not have"},
@@ -58,7 +59,6 @@ QString unsupportedReason(const QString &cmd)
         {"session.overlay.wrap", "it acts on a text page, a page overlay, which needs Qt WebEngine"},
 #endif
         {"session.overlay.job.run", "remote overlay jobs are not supported yet"},
-        {"session.overlay.page.serve", "page overlays need Qt WebEngine, which Elis does not have"},
         {"quick", "Elis has no quick terminal"},
         {"session.scratch", "Elis has no scratch terminal"},
         {"session.background", "Konsole takes a pane's background from its profile, not per session"},
@@ -282,7 +282,7 @@ static QJsonObject sessionAttach(Store &store, Terminals &terminals, const QStri
     const QString refusal = QStringLiteral("%1 is not a Live session").arg(target.isEmpty() ? QStringLiteral("active") : target);
     if (backing != Terminals::Backing::Live)
         return fail(refusal);
-    const QJsonObject r = Zmx::phoneAttach(stateDir(), paneId, args.value("claim").toBool());
+    const QJsonObject r = Zmx::phoneAttach(stateDir(), id, paneId, args.value("claim").toBool());
     if (r.value("outdated").toBool()) // its own zmx would ignore the viewer's skip-scrollback flag and overflow the relay
         return fail(QStringLiteral("session predates this version; restart it to watch it on the phone"));
     return r.contains("attach") ? ok({{"attach", r.value("attach")}}) : fail(refusal);

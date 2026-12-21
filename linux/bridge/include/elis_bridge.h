@@ -53,9 +53,10 @@ char *elis_zmx_tree(const char *json);        // bare zmx.tree: the attachable s
 int elis_main_pump(void);                        // runs Swift's main queue while a stream is open -> streams still open
 char *elis_presentation_update(const char *json); // every session's mirrored state; publishes what changed
 char *elis_presentation_adopt(const char *json);  // a zmx.present connection becomes that session's stream
+char *elis_phone_page(const char *json); // place, command, close, claim, adopt or answer a page bridge request
 void elis_presentation_notify(const char *json);  // a control notification, to the session's viewers
 char *elis_remote_present_command(const char *json); // {host, session} -> the ssh argv of zmx present
-void elis_presentation_on_viewer(void (*sink)(const char *json)); // a viewer's status clear or seen, on the GUI thread
+void elis_presentation_on_viewer(void (*sink)(const char *json)); // viewer events and page bridge requests on the GUI thread
 char *elis_remote_command(const char *json);  // host, probe?, target? -> argv or error
 char *elis_remote_decode(const char *json);   // host, status, stdout, stderr, target? -> reply or attach binding
 char *elis_remote_attach(const char *json);   // host, endpoint, daemon, role, name, pane, claim -> command

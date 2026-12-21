@@ -37,7 +37,7 @@ private struct Mirror: Equatable {
 nonisolated(unsafe) private var viewerSink: (@convention(c) (UnsafePointer<CChar>) -> Void)?
 
 @MainActor
-private final class QtPresentationHost: PresentationStreamHost {
+final class QtPresentationHost: PresentationStreamHost, PageServeHost {
     static let shared = QtPresentationHost()
 
     let presentationHub = PresentationHub(staleTimeout: 30)
@@ -47,17 +47,41 @@ private final class QtPresentationHost: PresentationStreamHost {
     /// The Qt app's 12-hex session ids under the UUIDs the hub keys sessions by, for this run.
     private var standIns: [String: UUID] = [:]
 
+    var pages: [UUID: PhoneOffer] = [:]
+    var pageServeStreams: [UUID: PageServeStream] = [:]
+    var pendingPageClaims: [String: PendingPageClaim] = [:]
+    var answers: [String: CheckedContinuation<ControlResponse?, Never>] = [:]
+
+    func emit(_ frame: [String: Any]) {
+        guard let sink = viewerSink, let data = try? JSONSerialization.data(withJSONObject: frame) else { return }
+        String(decoding: data, as: UTF8.self).withCString { sink($0) }
+    }
+
+    func name(_ session: UUID) -> String? { standIns.first(where: { $0.value == session })?.key }
+
+    // The last unsubscribe stops the Qt pump before a deferred onOpenWork task can run.
+    private var placements: Set<UUID> = []
+
+    func placePages() {
+        let due = placements
+        placements.removeAll()
+        for session in due {
+            if let id = name(session) { emit(["session": id, "kind": "place"]) }
+        }
+    }
+
     init() {
-        presentationHub.onPresenterFrame = { [unowned self] session, _, body in
-            guard let id = standIns.first(where: { $0.value == session })?.key, let sink = viewerSink else { return }
+        presentationHub.onLeadReport = { [unowned self] session in placements.insert(session) }
+        presentationHub.onOwnerLost = { [unowned self] session, _ in placements.insert(session) }
+        presentationHub.onPresenterFrame = { [unowned self] session, owner, body in
+            guard let id = name(session) else { return }
             var frame: [String: Any] = ["session": id]
             switch body {
             case .statusClear(let clear): frame["kind"] = "status.clear"; frame["reason"] = clear.reason?.rawValue ?? ""
             case .statusSeen: frame["kind"] = "status.seen"
-            default: return
+            default: return receivePage(body, owner: owner, session: id)
             }
-            guard let data = try? JSONSerialization.data(withJSONObject: frame) else { return }
-            String(decoding: data, as: UTF8.self).withCString { sink($0) }
+            emit(frame)
         }
     }
     private var mirrors: [UUID: Mirror] = [:]
@@ -86,6 +110,7 @@ private final class QtPresentationHost: PresentationStreamHost {
             seen.insert(session)
             let next = Mirror(row)
             let previous = mirrors.updateValue(next, forKey: session)
+            if previous?.layout != next.layout { placements.insert(session) }
             guard let previous, presentationHub.subscriberCount(session: session) > 0 else { continue }
             presentationHub.batch(session: session) {
                 if previous.status != next.status { presentationHub.publish(.status(next.status), session: session) }
@@ -94,6 +119,7 @@ private final class QtPresentationHost: PresentationStreamHost {
             }
         }
         mirrors = mirrors.filter { seen.contains($0.key) }
+        for (page, offer) in pages where !seen.contains(standIn(offer.session)) { withdraw(page) }
         dropOrphanedPresentationStreams()
     }
 
@@ -108,7 +134,11 @@ private final class QtPresentationHost: PresentationStreamHost {
 @_cdecl("elis_main_pump")
 public func elisMainPump() -> Int32 {
     _ = RunLoop.main.run(mode: .default, before: Date())
-    return Int32(MainActor.assumeIsolated { QtPresentationHost.shared.presentationStreams.count })
+    return MainActor.assumeIsolated {
+        let host = QtPresentationHost.shared
+        host.placePages()
+        return Int32(host.presentationStreams.count)
+    }
 }
 
 /// What a viewer reports about the session it shows: `{"session", "kind": "status.clear", "reason"}` or

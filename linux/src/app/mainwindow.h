@@ -75,6 +75,7 @@ public:
     // overlay.cpp: a program in a temporary terminal over the session (pane "") or one pane, and the HUD
     bool openOverlay(const QString &id, const QString &pane, const QString &command, const QString &cwd, int sizePercent, double width,
                      double height, const QString &color, bool wait, std::function<void()> onClose, QString *error);
+    void phonePageEvent(const QJsonObject &event);
     bool openHud(const QString &id, const QJsonObject &spec, QString *error);
     bool panePlan(const QString &sessionId, const QString &pane, PanePlan *out, QString *error) override;
     bool font(const QString &sessionId, const QString &pane, const QString &op, QString *error) override;
@@ -138,6 +139,9 @@ private:
         KParts::ReadOnlyPart *part = nullptr;
         QPointer<QWidget> page; // a PageOverlay in place of the part (pageoverlay.h)
         QString pageID;
+        QJsonObject source, flags, pixels, phoneState;
+        QString color;
+        bool phone = false, localOnly = false;
         bool chromeless = false;
         bool themedFrame = false; // a page's frame paints the terminal background behind it
         QString command, codeFile;
@@ -163,6 +167,8 @@ private:
     // session.page / session.companion.page next to anchorId, checked as {page, flags, color}; the row is a Session::page
     bool addPageRow(bool companion, const QString &anchorId, const QJsonObject &checked, QJsonObject *result, QString *error);
     void showPageRow(const QString &id); // a page row's view: its page full size in the session slot, never a shell
+    void buildLocalPage(const QString &key, Overlay &ov);
+    bool phonePage(const QString &key, const Overlay &ov, const QString &action);
     void refreshPageThemes(); // every open page and its frame take the current terminal theme
     // a file page's bridge message, run from the slot the page holds now; reply gets its result or error once
     void pageRequest(QWidget *page, const QJsonObject &body, const std::function<void(const QJsonValue &, const QString &)> &reply);

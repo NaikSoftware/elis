@@ -501,6 +501,10 @@ MainWindow::MainWindow(Store &store, const QString &statePath)
     });
 
     connect(&m_store, &Store::changed, this, [this] {
+        // a soft-closed session's phone page parks here with it, as a local page does, so undo brings it back
+        for (const QString &key : m_overlays.keys())
+            if (m_overlays.value(key).phone && !m_store.session(key.section('|', 0, 0)))
+                phonePageEvent({{"session", key.section('|', 0, 0)}, {"kind", "local"}, {"id", m_overlays.value(key).pageID}});
         syncChrome();
         m_tree->rebuild();
         showSelected();
@@ -2335,6 +2339,9 @@ void MainWindow::closeEvent(QCloseEvent *event)
     }
     m_saveTimer.stop();
     m_store.finalizePending(); // a close still inside its grace is final at quit
+    for (const QString &key : m_overlays.keys())
+        if (m_overlays.value(key).phone)
+            closeOverlay(key);
     if (m_store.settings.restoreMode != QLatin1String("none")) {
         captureForeground(m_store, *this); // a quit or close captures; a crash or SIGKILL cannot
     } else {

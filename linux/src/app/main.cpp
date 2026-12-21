@@ -108,14 +108,8 @@ static void serve(QLocalServer &server, WindowLibrary &library)
                         if (to)
                             send(to, r);
                     });
-                if (doc.object().value("cmd").toString() == QLatin1String("zmx.present")) {
-                    const QJsonObject r = library.dispatch(doc.object());
-                    if (!r.value("ok").toBool())
-                        return send(socket, r);
-                    socket->write(QJsonDocument(r).toJson(QJsonDocument::Compact) + '\n');
-                    socket->waitForBytesWritten(2000);
-                    return Presentation::adopt(library, socket, r.value("result").toObject().value("id").toString());
-                }
+                if (Presentation::serve(library, socket, doc.object()))
+                    return;
                 const QJsonObject response = doc.isObject() ? library.dispatch(doc.object())
                                                             : QJsonObject{{"ok", false}, {"error", QStringLiteral("bad request: %1").arg(err.errorString())}};
                 MainWindow::answer(socket, response, [send, socket](const QJsonObject &r) { send(socket, r); });

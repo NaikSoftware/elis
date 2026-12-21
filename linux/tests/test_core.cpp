@@ -1625,7 +1625,10 @@ private Q_SLOTS:
         const QString daemon = Zmx::daemonName(ns.state.path(), pane);
         QCOMPARE(viewer.value("paneID").toString(), pane);
         QCOMPARE(viewer.value("remote").toBool(true), false);
-        QVERIFY(!viewer.contains("nonce") && !viewer.contains("origin"));
+        QVERIFY(!viewer.contains("nonce"));
+        QCOMPARE(viewer["origin"].toObject()["session"].toString(), id);
+        QCOMPARE(viewer["origin"].toObject()["pane"], viewer["paneID"]);
+        QVERIFY(viewer["origin"].toObject()["host"].isNull());
         const QStringList argv = viewer.value("argv").toVariant().toStringList(), screen = viewer.value("screen").toVariant().toStringList();
         QVERIFY2(argv.contains(Zmx::executable()) && argv.contains(daemon) && argv.contains("ZMX_MANAGED_FOLLOW=1"), qPrintable(argv.join(' ')));
         QCOMPARE(screen.mid(screen.size() - 3), (QStringList{Zmx::executable(), "screen", daemon}));

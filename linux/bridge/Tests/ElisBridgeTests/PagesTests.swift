@@ -138,3 +138,52 @@ private func json(_ value: [String: Any]) -> String {
         #expect((bridged(["cmd": "no.such"])["error"] as? String)?.hasPrefix("invalid request: ") == true)
     }
 }
+
+@MainActor
+@Suite struct PhonePagesTests {
+    final class Viewer: PresentationSink {
+        var frames: [PresentationFrame] = []
+        func offer(_ frame: PresentationFrame) -> Bool { frames.append(frame); return true }
+        func close(_ reason: PresentationHub.CloseReason) {}
+    }
+
+    @Test func attachNamesLocalOrigin() throws {
+        let token = UUID().uuidString
+        for claim in [true, false] {
+            let answer = call(elisSessionAttach(json(["pane": token, "session": "aabbccddeeff", "zmx": "/bin/zmx", "claim": claim])))
+            let attach = try #require(answer["attach"] as? [String: Any])
+            let origin = try #require(attach["origin"] as? [String: Any])
+            #expect(origin["session"] as? String == "aabbccddeeff")
+            #expect(origin["pane"] as? String == token)
+            #expect(origin["host"] is NSNull)
+        }
+    }
+
+    @Test func loopbackRequiresForwardAndLead() throws {
+        let host = QtPresentationHost.shared
+        let session = "ab123456cdef", pane = UUID(), page = UUID()
+        let hub = host.presentationHub
+        let url = "http://localhost:8080"
+        let placement = json(["op": "place", "id": page.uuidString, "session": session, "window": "abcdef",
+                              "pane": "session", "identity": pane.uuidString, "hidden": false, "width": 410, "height": 0,
+                              "sizePercent": 75, "source": ["kind": "url", "url": url], "flags": ["javascript": true]])
+        for forward in [false, true] {
+            let viewer = Viewer()
+            let kinds = PresentationHub.pageKinds + ["viewer.phone", "lead.report", "offer.id"] + (forward ? ["page.forward"] : [])
+            let sub = try hub.subscribe(session: host.standIn(session), hello: .init(version: 1, kinds: kinds, mode: .mirror), sink: viewer) {
+                PresentationSnapshot(status: nil, hud: nil)
+            }
+            defer { hub.unsubscribe(sub) }
+            #expect(call(elisPhonePage(placement))["phone"] as? Bool == false)
+            hub.receive(.init(gen: viewer.frames[0].gen, rev: 1, body: .leadReport(.init(leaders: [pane]))), from: sub)
+            #expect(call(elisPhonePage(placement))["phone"] as? Bool == forward)
+            if forward {
+                guard case .pageRequest(let request) = viewer.frames.last?.body else { Issue.record("no request"); return }
+                #expect(request.source == .forwarded(url))
+                #expect(request.javascript && request.width == 410 && request.sizePercent == 75)
+                #expect(call(elisPhonePage(json(["op": "claim", "token": request.token])))["ok"] as? Bool == false)
+                free(elisPhonePage(json(["op": "close", "id": page.uuidString])))
+            }
+        }
+    }
+}
