@@ -50,6 +50,7 @@ class Session {
         active = m['active'] == true,
         blink = (m['blink'] ?? m['statusBlink']) == true,
         hasSplit = m['hasSplit'] == true,
+        pageOpen = (m['htmlOverlays'] as List? ?? const []).any((o) => o is Map && o['pane'] == null),
         livePanes = {
           for (final f in (m['surfaces'] as List? ?? const []))
             // a remote terminal row runs on its origin's zmx, which the Mac's own backedByZmx never reports
@@ -69,6 +70,7 @@ class Session {
   final String id, name, status, agent, cwd, parent, context, tint, workspaceId, workspaceName;
   final int unseen;
   final bool flagged, active, blink, hasSplit, split, collapsed;
+  final bool pageOpen; // the session-wide overlay slot holds a page, not a program
   final Set<String> livePanes; // the panes (`left`, `right`) a zmx daemon backs: the phone can watch them as a terminal
   final double? progress; // the tree's `progress.fraction`; null when none or indeterminate
   final bool indeterminate;
