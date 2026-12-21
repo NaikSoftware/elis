@@ -336,6 +336,33 @@ void main() {
     await h.stop();
   });
 
+  for (final page in [true, false]) {
+    testWidgets('chatLink${page ? 'ReplacesTheOpenPage' : 'NeverClosesAProgram'}', (t) async {
+      final h = Harness(t, treeOf(session: {
+        ..._claude,
+        'overlay': true,
+        if (page) 'htmlOverlays': [{'id': 'p1', 'file': '/w/old.mp4'}],
+      }));
+      await h.start();
+      await h.opened();
+      h.r.errors['session.overlay.open'] = 'session.overlay.open: overlay already open';
+      unawaited(_view(t).openImage!('/w/a.png'));
+      await t.pump();
+      await t.pump();
+      final claim = h.r.lastChannel;
+      h.r.send([
+        ...json(LinkKind.opened, claim, {'cols': 80, 'rows': 24}),
+        ...json(LinkKind.lead, claim, {'role': 'leader'}),
+      ]);
+      for (var i = 0; i < 10; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      final calls = [for (final c in h.r.calls) if (c.startsWith('session.overlay')) c];
+      expect(calls, page ? ['session.overlay.open', 'session.overlay.close', 'session.overlay.open'] : ['session.overlay.open']);
+      await h.stop();
+    });
+  }
+
   testWidgets('chipsPickedWhileTheLinkIsDownUploadAfterTheReconnect', (t) async {
     final dir = Directory.systemTemp.createTempSync('attach');
     addTearDown(() => dir.deleteSync(recursive: true));
