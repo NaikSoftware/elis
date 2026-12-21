@@ -185,7 +185,7 @@ install(DIRECTORY ${ELIS_MARKDOWN} DESTINATION ${CMAKE_INSTALL_DATADIR}/elis)
 target_compile_definitions(elis-ui PRIVATE ELIS_SOURCE_AGENT_STATUS="${ELIS_AGENT_STATUS}" ELIS_SOURCE_SKILL="${ELIS_SKILL}"
   ELIS_SOURCE_MARKDOWN="${ELIS_MARKDOWN}")
 
-# `cpack -G DEB -D CPACK_PACKAGE_VERSION=X.Y.Z` from a build configured with -DCMAKE_INSTALL_PREFIX=/usr.
+# `cpack -G DEB -D CPACK_PACKAGE_VERSION=X.Y.Z` (or `-G RPM`) from a build configured with -DCMAKE_INSTALL_PREFIX=/usr.
 # Depends comes from dpkg-shlibdeps, so the package installs only beside the Qt/KF6 it was built against.
 set(CPACK_PACKAGE_NAME elis)
 set(CPACK_PACKAGE_CONTACT "NaikSoftware <https://github.com/NaikSoftware/elis/issues>")
@@ -197,4 +197,15 @@ set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 # loaded as a plugin or run as a command, so dpkg-shlibdeps cannot see them
 set(CPACK_DEBIAN_PACKAGE_DEPENDS "konsole-kpart, openssl")
 set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "wl-clipboard | xclip, bluez")
+# `-G RPM` likewise: rpmbuild's automatic requirements pin the Qt/KF6 libraries it was built against
+set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
+set(CPACK_RPM_PACKAGE_LICENSE MIT)
+set(CPACK_RPM_PACKAGE_URL "https://naiksoftware.github.io/elis/")
+set(CPACK_RPM_PACKAGE_REQUIRES "konsole-part, openssl")
+set(CPACK_RPM_PACKAGE_SUGGESTS "wl-clipboard, bluez")
+# the filesystem and hicolor packages own these
+set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION /usr/libexec /usr/share/applications /usr/share/icons /usr/share/icons/hicolor)
+foreach(size 16 22 24 32 48 64 128 256 512)
+  list(APPEND CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION /usr/share/icons/hicolor/${size}x${size} /usr/share/icons/hicolor/${size}x${size}/apps)
+endforeach()
 include(CPack)

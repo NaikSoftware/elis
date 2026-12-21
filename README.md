@@ -66,7 +66,8 @@ The build is not notarized; the cask clears its quarantine flag. Or install the 
    ```
 3. Start the app. It installs `elisctl`, the agent status hooks and the agent skill on first launch and after each update.
 
-**Linux** (Qt6/KDE): on KDE neon, install the `.deb` from the [latest release](https://github.com/NaikSoftware/elis/releases/latest)
+**Linux** (Qt6/KDE): on openSUSE Tumbleweed, install the `.rpm` from the [latest release](https://github.com/NaikSoftware/elis/releases/latest)
+with `sudo zypper install ./elis-*.x86_64.rpm`; on KDE neon, the `.deb` from [v1.1.0](https://github.com/NaikSoftware/elis/releases/tag/v1.1.0)
 with `sudo apt install ./elis_*_amd64.deb`; elsewhere, build it from source with the steps in [`linux/`](linux/).
 
 **Android:** install Elis Mobile from [Google Play](https://play.google.com/store/apps/details?id=ua.naiksoftware.elis).

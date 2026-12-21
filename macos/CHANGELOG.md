@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.1.1 - 2026-12-21
+
+### New Features
+
+- **Codex in the phone's Chat.** A pane running Codex opens as a chat on the phone, as Claude Code and Antigravity do: prompts, replies, tool runs with their output or diff, and Codex's own dialogs answered from the phone
+- **Pages on the phone from Linux.** A page a session opens on the Linux app shows on the phone while the phone leads its pane, as on the Mac. A picture, video or file tapped in the phone's Chat opens on the phone and replaces the page the session already shows
+- **Remote sessions on Linux.** File ▸ Attach Remote… attaches a session from another machine over ssh, and a Mac or another Linux can attach the Linux app's sessions
+- **Image previews on Linux.** Hovering an image path in an agent's terminal shows the picture; Open hands it to the desktop viewer
+- **Elis for openSUSE Tumbleweed.** The Linux app ships as an `.rpm`: `sudo zypper install ./elis-1.1.1-1.x86_64.rpm`. This release has no `.deb`; on KDE neon keep v1.1.0's
+- The phone's key row gains ⇧←
+
+### Bug Fixes
+
+- Codex reports its status in each pane, including when one background daemon serves several sessions, and a turn in progress is restored after a Live relaunch
+
 ## v1.1.0 - 2026-12-07
 
 ### New Features

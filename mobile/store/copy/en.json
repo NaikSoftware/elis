@@ -48,5 +48,5 @@
   },
   "featureAlt": "A laptop running Elis and a phone running Elis Mobile showing the same agent sessions, linked by an encrypted connection",
   "featureTagline": "Control center for your AI agents",
-  "releaseNotes": "Closing a session from the phone no longer shows a \"no session\" notice, and a session closed on the computer while open on the phone now leaves quietly."
+  "releaseNotes": "Codex conversations open in Chat. A picture, video or file you tap in Chat opens on the phone, replacing a page already shown. Pages a Linux computer opens show on the phone. A new ⇧← key."
 }
