@@ -87,6 +87,9 @@ jobs:
           ELIS_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           ELIS_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: |
+          # release lint runs out of the 1.5 GB the project gives a low-RAM laptop and stalls in GC until the job timeout
+          mkdir -p ~/.gradle
+          echo 'org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -XX:ReservedCodeCacheSize=256m' >~/.gradle/gradle.properties
           export ELIS_UPLOAD_KEYSTORE="$RUNNER_TEMP/upload.jks"
           base64 -d <<<"$UPLOAD_KEYSTORE_BASE64" >"$ELIS_UPLOAD_KEYSTORE"
           ./tool/build-vtshim.sh
