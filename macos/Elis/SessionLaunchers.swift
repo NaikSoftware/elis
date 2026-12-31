@@ -104,25 +104,56 @@ final class SessionAgentMonitor {
         }
     }
 
+    private struct SampledSession {
+        let store: AppStore
+        let session: Session
+        var samples: [AgentPaneSample]
+        let codexPIDs: [StatusPane: [Int32]]
+    }
+
     private func sample() {
         zmxResolver?.refreshIfNeeded()
+        var sampled: [SampledSession] = []
+        var codexProcesses: [CodexHome.Process] = []
         for window in library.windows {
             guard let store = library.store(for: window.id) else { continue }
             for session in store.workspaces.flatMap(\.sessions) where session.remoteHost == nil {
                 let panes: [(StatusPane, (any TerminalSurface)?)] = [(.left, session.surface), (.right, session.splitSurface)]
-                let samples = panes.compactMap { pane, surface in (surface as? GhosttySurfaceView).map { sample(pane, $0) } }
-                store.applyAgentSamples(samples, focused: session.focusedPane == .right ? .right : .left, forSession: session.id) { pane in
-                    guard let view = (pane == .left ? session.surface : session.splitSurface) as? GhosttySurfaceView,
-                          view.backedByZmx else { return nil }
-                    return view.readScreenText(all: false, lines: nil)
+                var samples: [AgentPaneSample] = []
+                var codexPIDs: [StatusPane: [Int32]] = [:]
+                for (pane, surface) in panes {
+                    guard let view = surface as? GhosttySurfaceView else { continue }
+                    let result = sample(pane, view)
+                    samples.append(result.sample)
+                    if !result.codexProcesses.isEmpty {
+                        codexPIDs[pane] = result.codexProcesses.map(\.pid)
+                        codexProcesses.append(contentsOf: result.codexProcesses)
+                    }
                 }
+                sampled.append(SampledSession(store: store, session: session, samples: samples, codexPIDs: codexPIDs))
+            }
+        }
+        let codexIDs = codexProcesses.isEmpty ? [:] : CodexHome.sessionIDs(for: codexProcesses, directory: CodexHome.directory())
+        for var entry in sampled {
+            for index in entry.samples.indices {
+                if let pids = entry.codexPIDs[entry.samples[index].pane] {
+                    entry.samples[index].codexSessionID = pids.lazy.compactMap { codexIDs[$0] }.first
+                }
+            }
+            let session = entry.session
+            entry.store.applyAgentSamples(entry.samples, focused: session.focusedPane == .right ? .right : .left,
+                                          forSession: session.id) { pane in
+                guard let view = (pane == .left ? session.surface : session.splitSurface) as? GhosttySurfaceView,
+                      view.backedByZmx else { return nil }
+                return view.readScreenText(all: false, lines: nil)
             }
         }
     }
 
-    private func sample(_ pane: StatusPane, _ view: GhosttySurfaceView) -> AgentPaneSample {
+    private func sample(_ pane: StatusPane, _ view: GhosttySurfaceView) -> (sample: AgentPaneSample, codexProcesses: [CodexHome.Process]) {
         let pids = ForegroundProcess.groupPIDs(for: view, zmxResolver: zmxResolver)
-        let agent = SessionLauncher.agent(group: pids.compactMap(ForegroundProcess.procArgs(pid:)))
+        let pidArgs = pids.map { (pid: $0, args: ForegroundProcess.procArgs(pid: $0) ?? []) }
+        let agent = SessionLauncher.agent(group: pidArgs.map(\.args).filter { !$0.isEmpty })
         let directory = ClaudeHome.directory()
         let json = agent == .claude
             ? pids.lazy.compactMap { ClaudeHome.sessionJSON(pid: $0, directory: directory) }
@@ -132,13 +163,12 @@ final class SessionAgentMonitor {
         let conversation = agent == .antigravity
             ? pids.lazy.compactMap { AntigravityHome.conversationID(pid: $0, directory: antigravity) }.first
             : nil
-        let codex = CodexHome.directory()
-        let codexSession = agent == .codex
-            ? pids.lazy.compactMap { pid in
-                CodexHome.sessionID(pid: pid, argv: ForegroundProcess.procArgs(pid: pid) ?? [], directory: codex)
-            }.first
-            : nil
-        return AgentPaneSample(pane: pane, agent: agent, claudeSessionJSON: json,
-                               antigravityConversation: conversation, codexSessionID: codexSession)
+        let codexProcesses = agent == .codex
+            ? pidArgs.filter { SessionLauncher.agent(argv: $0.args) == .codex }
+                .map { CodexHome.Process(pid: $0.pid, argv: $0.args) }
+            : []
+        let sample = AgentPaneSample(pane: pane, agent: agent, claudeSessionJSON: json,
+                                     antigravityConversation: conversation)
+        return (sample, codexProcesses)
     }
 }

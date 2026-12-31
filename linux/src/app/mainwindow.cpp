@@ -1933,6 +1933,8 @@ void MainWindow::sampleAgents()
         const int pgid = fields[2].toInt();
         pid == pgid ? groups[pgid].prepend(pid) : groups[pgid].append(pid);
     }
+    QList<CodexProcess> codexProcs;
+    QHash<QString, QList<int>> codexSessionPids;
     for (auto *s : m_store.allSessions()) {
         KParts::ReadOnlyPart *part = m_panes.value(s->id).main;
         // Konsole reports -1 when the terminal process is itself the foreground command.
@@ -2006,23 +2008,28 @@ void MainWindow::sampleAgents()
                 }
         } else if (pick) { // another agent: its own id (agy/codex conversation, for Chat) or none, as Claude's no longer applies
             QString conversation;
-            if (pick->agent == QLatin1String("antigravity")) {
-                for (int pid : pick->group)
-                    if (!(conversation = antigravityConversation(QStringLiteral("/proc/%1/fd").arg(pid), antigravityHome(QDir::homePath()))).isEmpty())
-                        break;
-            } else if (pick->agent == QLatin1String("codex")) {
-                const QString codexDir = codexHome(qEnvironmentVariable("CODEX_HOME"), QDir::homePath());
+            if (pick->agent == QLatin1String("codex")) {
+                QList<int> pids;
                 for (int pid : pick->group) {
                     QFile f(QStringLiteral("/proc/%1/cmdline").arg(pid));
                     const QStringList argv = f.open(QIODevice::ReadOnly)
                         ? QString::fromUtf8(f.readAll()).split(QChar(0), Qt::SkipEmptyParts)
                         : QStringList{};
+                    if (agentForArgv(argv) != QLatin1String("codex"))
+                        continue;
                     const QString cwd = QFile::symLinkTarget(QStringLiteral("/proc/%1/cwd").arg(pid));
-                    if (!(conversation = codexConversation(QStringLiteral("/proc/%1/fd").arg(pid), argv, cwd, codexDir)).isEmpty())
-                        break;
+                    codexProcs.append(CodexProcess{pid, QStringLiteral("/proc/%1/fd").arg(pid), argv, cwd, -1});
+                    pids.append(pid);
                 }
+                codexSessionPids.insert(s->id, pids);
+            } else {
+                if (pick->agent == QLatin1String("antigravity")) {
+                    for (int pid : pick->group)
+                        if (!(conversation = antigravityConversation(QStringLiteral("/proc/%1/fd").arg(pid), antigravityHome(QDir::homePath()))).isEmpty())
+                            break;
+                }
+                m_store.setAgentSessionId(s->id, conversation);
             }
-            m_store.setAgentSessionId(s->id, conversation);
         }
         const bool commandPane = isCommandPane(s, shell);
         const bool busy = fg > 0 && (fg != shell || commandPane);
@@ -2055,6 +2062,20 @@ void MainWindow::sampleAgents()
                     m_titlePid.insert(s->id, fg);
                     break;
                 }
+        }
+    }
+    if (!codexSessionPids.isEmpty()) {
+        const QString codexDir = codexHome(qEnvironmentVariable("CODEX_HOME"), QDir::homePath());
+        const QHash<int, QString> resolved = codexProcs.isEmpty() ? QHash<int, QString>{} : codexConversations(codexProcs, codexDir);
+        for (auto it = codexSessionPids.cbegin(); it != codexSessionPids.cend(); ++it) {
+            QString conversation;
+            for (int pid : it.value()) {
+                if (const QString id = resolved.value(pid); !id.isEmpty()) {
+                    conversation = id;
+                    break;
+                }
+            }
+            m_store.setAgentSessionId(it.key(), conversation);
         }
     }
     if (!m_filePanel->isHidden()) // a cd in the active session moves the file panel with it

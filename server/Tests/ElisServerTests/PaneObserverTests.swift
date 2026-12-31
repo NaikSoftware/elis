@@ -66,6 +66,31 @@ struct PaneObserverTests {
         #expect(session.agentSessionID == "s1")
     }
 
+    @Test func observerBatchesCodexSessionsIndependently() throws {
+        let first = try session()
+        let second = try session()
+        let third = try session()
+        let id1 = "01a2c99e-a44b-7c22-8170-ac632bb994ff"
+        let id2 = "01a2c9a1-ca67-7843-b761-965d055a64fe"
+        observer.codexDirectory = (harness.scratch.root as NSString).appendingPathComponent("codex-empty")
+        probes.value[101] = AgentPaneProbe(pid: 999901, argv: ["codex", "resume", id1])
+        probes.value[102] = AgentPaneProbe(pid: 999902, argv: ["codex", "resume", id2])
+        probes.value[103] = AgentPaneProbe(pid: 999903, argv: ["codex"])
+
+        observer.apply([
+            record(first.paneIdentity, pid: 101),
+            record(second.paneIdentity, pid: 102),
+            record(third.paneIdentity, pid: 103),
+        ], listedAt: later)
+
+        #expect(first.runningAgent == .codex)
+        #expect(first.agentSessionID == id1)
+        #expect(second.runningAgent == .codex)
+        #expect(second.agentSessionID == id2)
+        #expect(third.runningAgent == .codex)
+        #expect(third.agentSessionID == nil)
+    }
+
     @Test func observerClearsAgentWhenProbeShowsAShell() throws {
         let session = try session()
         try runClaude(in: session)

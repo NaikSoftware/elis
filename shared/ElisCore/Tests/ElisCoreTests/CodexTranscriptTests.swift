@@ -361,4 +361,93 @@ struct CodexTranscriptTests {
 
         #expect(CodexHome.sessionID(pid: getpid(), directory: root) == "01a280ee-94ea-7322-bf69-845425c9a810")
     }
+
+    @Test func codexHomeDisambiguatesSiblingDaemonSessionsAndPreventsHijack() throws {
+        let base = Date(timeIntervalSince1970: 1_798_678_946)
+        let r1 = CodexHome.DaemonRollout(
+            id: "01a2c99e-a44b-7c22-8170-ac632bb994ff",
+            path: "/codex/sessions/2026/12/31/r1.jsonl",
+            cwd: "/repo/app",
+            createdAt: base,
+            modifiedAt: base.addingTimeInterval(300)
+        )
+        let r2 = CodexHome.DaemonRollout(
+            id: "01a2c9a1-ca67-7843-b761-965d055a64fe",
+            path: "/codex/sessions/2026/12/31/r2.jsonl",
+            cwd: "/repo/app",
+            createdAt: base.addingTimeInterval(200),
+            modifiedAt: base.addingTimeInterval(900)
+        )
+        let rollouts = [r1, r2]
+
+        // Session 1 matches r1 by startup time even though r2 has a newer mtime.
+        let anchor1 = CodexHome.ProcessAnchor(startedAt: base.addingTimeInterval(-0.03), fromTuiLog: true, lastOutputAt: nil, isResume: false)
+        let anchor2 = CodexHome.ProcessAnchor(startedAt: base.addingTimeInterval(199.98), fromTuiLog: true, lastOutputAt: nil, isResume: false)
+        #expect(CodexHome.daemonSessionID(rollouts: rollouts, cwd: "/repo/app", anchor: anchor1, claimed: [], allowFallback: false) == r1.id)
+        #expect(CodexHome.daemonSessionID(rollouts: rollouts, cwd: "/repo/app", anchor: anchor2, claimed: [], allowFallback: false) == r2.id)
+
+        // Brand-new session before its first prompt has no matching rollout and must not hijack r1 or r2.
+        let freshAnchor = CodexHome.ProcessAnchor(startedAt: base.addingTimeInterval(1200), fromTuiLog: true, lastOutputAt: nil, isResume: false)
+        #expect(CodexHome.daemonSessionID(rollouts: rollouts, cwd: "/repo/app", anchor: freshAnchor, claimed: [], allowFallback: false) == nil)
+        #expect(CodexHome.daemonSessionID(rollouts: rollouts, cwd: "/repo/app", anchor: freshAnchor, claimed: [], allowFallback: true) == nil)
+
+        // Process start-time fallback (without TUI log) still matches within the wider 30s window.
+        let procAnchor1 = CodexHome.ProcessAnchor(startedAt: base.addingTimeInterval(-1.2), fromTuiLog: false, lastOutputAt: nil, isResume: false)
+        #expect(CodexHome.daemonSessionID(rollouts: rollouts, cwd: "/repo/app", anchor: procAnchor1, claimed: [], allowFallback: false) == r1.id)
+
+        // `codex resume --last` skips pass 1 and claims the unclaimed rollout in pass 2.
+        let resumeAnchor = CodexHome.ProcessAnchor(startedAt: base.addingTimeInterval(1200), fromTuiLog: true, lastOutputAt: nil, isResume: true)
+        #expect(CodexHome.daemonSessionID(rollouts: rollouts, cwd: "/repo/app", anchor: resumeAnchor, claimed: [r2.id], allowFallback: false) == nil)
+        #expect(CodexHome.daemonSessionID(rollouts: rollouts, cwd: "/repo/app", anchor: resumeAnchor, claimed: [r2.id], allowFallback: true) == r1.id)
+
+        // Switch-away (`/new` or `/resume`): output timestamp past startup rollout's mtime switches to the active rollout.
+        let switchedAnchor = CodexHome.ProcessAnchor(
+            startedAt: base.addingTimeInterval(-0.03),
+            fromTuiLog: true,
+            lastOutputAt: base.addingTimeInterval(899.98),
+            isResume: false
+        )
+        #expect(CodexHome.daemonSessionID(rollouts: rollouts, cwd: "/repo/app", anchor: switchedAnchor, claimed: [], allowFallback: false) == r2.id)
+
+        // Mid-tool-call (rollout mtime newer than last TUI delta) stays on the startup rollout.
+        let toolCallAnchor = CodexHome.ProcessAnchor(
+            startedAt: base.addingTimeInterval(-0.03),
+            fromTuiLog: true,
+            lastOutputAt: base.addingTimeInterval(250),
+            isResume: false
+        )
+        #expect(CodexHome.daemonSessionID(rollouts: rollouts, cwd: "/repo/app", anchor: toolCallAnchor, claimed: [], allowFallback: false) == r1.id)
+    }
+
+    @Test func codexHomeParsesTuiLogTimestampsAndIsoAndUuidV7() throws {
+        let root = try Self.makeTempDir()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let tuiDir = (root as NSString).appendingPathComponent("log/tui")
+        try FileManager.default.createDirectory(atPath: tuiDir, withIntermediateDirectories: true)
+        let logPath = (tuiDir as NSString).appendingPathComponent("550653b9-78d5-433a-97e9-048fb6d7edb1.1.log")
+        let logText = [
+            "2026-12-31T01:02:26.862860Z DEBUG connected app-server platform",
+            "2026-12-31T01:04:35.909275Z TRACE push_delta: \"hi\"",
+            "2026-12-31T01:09:37.351129Z DEBUG ConsolidateAgentMessage: replacing cells [54..63]",
+            "2026-12-31T01:10:00.000000Z INFO unrelated line",
+        ].joined(separator: "\n") + "\n"
+        try Data(logText.utf8).write(to: URL(fileURLWithPath: logPath))
+
+        let info = CodexHome.tuiLogInfo(openPaths: [logPath], directory: root)
+        #expect(info.startedAt == CodexHome.parseISO8601("2026-12-31T01:02:26.862860Z"))
+        #expect(info.lastOutputAt == CodexHome.parseISO8601("2026-12-31T01:09:37.351129Z"))
+
+        #expect(CodexHome.parseISO8601("2026-12-31T01:02:26Z") == Date(timeIntervalSince1970: 1_798_678_946))
+        #expect(CodexHome.parseISO8601("2026-12-31T03:02:26.500+02:00") == Date(timeIntervalSince1970: 1_798_678_946.5))
+        #expect(CodexHome.parseISO8601("2026-12-30T20:02:26-0500") == Date(timeIntervalSince1970: 1_798_678_946))
+        #expect(CodexHome.parseISO8601("not-a-timestamp") == nil)
+
+        #expect(CodexHome.uuidV7Date("01a2c99e-a44b-7c22-8170-ac632bb994ff") == Date(timeIntervalSince1970: 1_798_678_946.891))
+        #expect(CodexHome.uuidV7Date("550653b9-78d5-433a-97e9-048fb6d7edb1") == nil)
+
+        #expect(CodexHome.isResumeArgv(["codex", "resume"]))
+        #expect(CodexHome.isResumeArgv(["codex", "-m", "o3", "resume", "--last"]))
+        #expect(!CodexHome.isResumeArgv(["codex"]))
+        #expect(!CodexHome.isResumeArgv(["codex", "--", "resume"]))
+    }
 }

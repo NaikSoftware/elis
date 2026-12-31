@@ -65,24 +65,42 @@ final class PaneObserver {
         let listed = Dictionary(records.map { ($0.name, $0) }) { first, _ in first }
         var missing: [(session: Session, identities: [UUID])] = []
         var leaders: [UUID: Int32] = [:]
+        var pendingSamples: [(session: Session, samples: [AgentPaneSample], codexPIDs: [StatusPane: Int32])] = []
+        var codexProcesses: [CodexHome.Process] = []
         // a page row has no daemon, so its absence from a listing never ends it
         for session in store.workspaces.flatMap(\.sessions) where !session.ended && session.content == .terminal {
             var gone: [UUID] = []
             var samples: [AgentPaneSample] = []
+            var codexPIDs: [StatusPane: Int32] = [:]
             for (identity, role) in panesOf(session) {
                 if let record = listed[ZmxSupport.daemonName(for: identity)] {
                     session.daemonBackedPanes.insert(identity)
                     leaders[identity] = record.leaderPID
                     updateCwd(of: session, role: role, leader: record.leaderPID)
-                    samples.append(agentSample(role, leader: record.leaderPID))
+                    let result = agentSample(role, leader: record.leaderPID)
+                    samples.append(result.sample)
+                    if let codex = result.codexProcess {
+                        codexPIDs[role] = codex.pid
+                        codexProcesses.append(codex)
+                    }
                 } else if !panes.started(identity, since: listedAt), !panes.restarting.contains(identity) {
                     gone.append(identity)
                 }
             }
             if !samples.isEmpty {
-                store.applyAgentSamples(samples, focused: session.focusedPane == .right ? .right : .left, forSession: session.id)
+                pendingSamples.append((session, samples, codexPIDs))
             }
             if !gone.isEmpty { missing.append((session, gone)) }
+        }
+        let codexIDs = codexProcesses.isEmpty ? [:] : CodexHome.sessionIDs(for: codexProcesses, directory: codexDirectory)
+        for var entry in pendingSamples {
+            for index in entry.samples.indices {
+                if let pid = entry.codexPIDs[entry.samples[index].pane] {
+                    entry.samples[index].codexSessionID = codexIDs[pid]
+                }
+            }
+            store.applyAgentSamples(entry.samples, focused: entry.session.focusedPane == .right ? .right : .left,
+                                    forSession: entry.session.id)
         }
         panes.leaders = leaders
         for (session, gone) in missing { gone.forEach { session.daemonBackedPanes.remove($0) } }
@@ -159,16 +177,19 @@ final class PaneObserver {
         return true
     }
 
-    private func agentSample(_ pane: StatusPane, leader: Int32?) -> AgentPaneSample {
-        guard let leader, let probe = agentProbe(leader) else { return AgentPaneSample(pane: pane, agent: nil, claudeSessionJSON: nil) }
+    private func agentSample(_ pane: StatusPane, leader: Int32?) -> (sample: AgentPaneSample, codexProcess: CodexHome.Process?) {
+        guard let leader, let probe = agentProbe(leader) else {
+            return (AgentPaneSample(pane: pane, agent: nil, claudeSessionJSON: nil), nil)
+        }
         let agent = SessionLauncher.agent(argv: probe.argv)
         let json = agent == .claude ? ClaudeHome.sessionJSON(pid: probe.pid, directory: claudeDirectory) : nil
         let conversation = agent == .antigravity ? AntigravityHome.conversationID(pid: probe.pid, directory: antigravityDirectory) : nil
-        let codex = agent == .codex
-            ? CodexHome.sessionID(pid: probe.pid, argv: probe.argv, cwd: cwd(leader), directory: codexDirectory)
+        let codexProcess = agent == .codex
+            ? CodexHome.Process(pid: probe.pid, argv: probe.argv, cwd: cwd(leader))
             : nil
-        return AgentPaneSample(pane: pane, agent: agent, claudeSessionJSON: json,
-                               antigravityConversation: conversation, codexSessionID: codex)
+        let sample = AgentPaneSample(pane: pane, agent: agent, claudeSessionJSON: json,
+                                     antigravityConversation: conversation)
+        return (sample, codexProcess)
     }
 
     private func updateCwd(of session: Session, role: StatusPane, leader: Int32?) {

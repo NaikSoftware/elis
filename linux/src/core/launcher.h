@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -32,10 +33,23 @@ bool isInteractiveShell(QStringList argv);
 QString antigravityTitle(const QString &fdDir, const QString &dataDir);
 // The id of that conversation (the lock's name), "" before agy's first prompt or for another process.
 QString antigravityConversation(const QString &fdDir, const QString &dataDir);
+// A running `codex` process sampled during one monitor tick.
+struct CodexProcess {
+    int pid = 0;
+    QString fdDir;
+    QStringList argv;
+    QString cwd;
+    qint64 startedAtMs = -1; // < 0 reads /proc/<pid>/stat when fdDir is /proc/<pid>/fd
+};
+
 // The conversation id a codex process holds: first its open rollout/lock under `fdDir`, else `codex resume <id>`,
-// else the managed daemon's open rollout matching `cwd`. "" before the first prompt or for another process.
+// else the managed daemon's open rollout matched to the process. "" before the first prompt or for another process.
 QString codexConversation(const QString &fdDir, const QStringList &argv, const QString &cwd, const QString &dataDir,
-                          const QString &daemonFdDir = {});
+                          const QString &daemonFdDir = {}, qint64 startedAtMs = -1);
+// Resolves conversation ids for all sampled `codex` processes together so sibling sessions sharing a cwd
+// and managed daemon each keep their own rollout.
+QHash<int, QString> codexConversations(const QList<CodexProcess> &processes, const QString &dataDir,
+                                       const QString &daemonFdDir = {});
 // The line that resumes the conversation a claude process runs, from the folder it began in: Claude Code keeps
 // <sessionsDir>/<pid>.json with its sessionId (it changes on /clear and /resume) and cwd. "" when there is no such file or id.
 QString claudeResumeLine(const QString &sessionsDir, int pid);
