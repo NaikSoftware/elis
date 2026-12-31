@@ -1961,6 +1961,79 @@ private Q_SLOTS:
         QCOMPARE(codexConversation(fds, {"codex"}, "/repo", data, daemonFds), lockId);
     }
 
+    void codexMultiSessionDiscovery()
+    {
+        QTemporaryDir root;
+        const QString data = root.filePath("codex");
+        const QString daemonFds = root.filePath("daemon-fds");
+        const QString fds1 = root.filePath("fds1"), fds2 = root.filePath("fds2"), fds3 = root.filePath("fds3");
+        const QString tuiDir = data + QStringLiteral("/log/tui");
+        QVERIFY(QDir().mkpath(daemonFds));
+        QVERIFY(QDir().mkpath(fds1));
+        QVERIFY(QDir().mkpath(fds2));
+        QVERIFY(QDir().mkpath(fds3));
+        QVERIFY(QDir().mkpath(tuiDir));
+
+        const QString id1 = QStringLiteral("01a2c99e-a44b-7c22-8170-ac632bb994ff");
+        const QString id2 = QStringLiteral("01a2c9a1-ca67-7843-b761-965d055a64fe");
+        const QString r1 = data + QStringLiteral("/sessions/2026/12/31/rollout-2026-12-31T03-02-26-") + id1 + QStringLiteral(".jsonl");
+        const QString r2 = data + QStringLiteral("/sessions/2026/12/31/rollout-2026-12-31T03-05-53-") + id2 + QStringLiteral(".jsonl");
+        QVERIFY(QDir().mkpath(QFileInfo(r1).path()));
+        auto writeFile = [](const QString &path, const QByteArray &bytes) {
+            QFile f(path);
+            if (!f.open(QIODevice::WriteOnly))
+                return false;
+            return f.write(bytes) == bytes.size();
+        };
+        QVERIFY(writeFile(r1, QStringLiteral(R"({"timestamp":"2026-12-31T01:02:26.896Z","type":"session_meta","payload":{"id":"%1","timestamp":"2026-12-31T01:02:26.896Z","cwd":"/repo","source":"vscode"}})" "\n").arg(id1).toUtf8()));
+        QVERIFY(writeFile(r2, QStringLiteral(R"({"timestamp":"2026-12-31T01:05:53.258Z","type":"session_meta","payload":{"id":"%1","timestamp":"2026-12-31T01:05:53.258Z","cwd":"/repo","source":"vscode"}})" "\n").arg(id2).toUtf8()));
+        QVERIFY(QFile::link(r1, daemonFds + "/10"));
+        QVERIFY(QFile::link(r2, daemonFds + "/11"));
+        // Make r2 strictly newer than r1 on disk
+        {
+            QFile f1(r1);
+            QVERIFY(f1.open(QIODevice::ReadWrite));
+            QVERIFY(f1.setFileTime(QDateTime::fromString(QStringLiteral("2026-12-31T01:09:37.000Z"), Qt::ISODateWithMs), QFileDevice::FileModificationTime));
+            QFile f2(r2);
+            QVERIFY(f2.open(QIODevice::ReadWrite));
+            QVERIFY(f2.setFileTime(QDateTime::fromString(QStringLiteral("2026-12-31T01:18:14.000Z"), Qt::ISODateWithMs), QFileDevice::FileModificationTime));
+        }
+
+        const QString tui1 = tuiDir + QStringLiteral("/550653b9-78d5-433a-97e9-048fb6d7edb1.1.log");
+        const QString tui2 = tuiDir + QStringLiteral("/971ba31b-e315-48e6-9d88-602cddc64f3a.1.log");
+        const QString tui3 = tuiDir + QStringLiteral("/978aa65e-530c-4b6e-baf0-274828b41887.1.log");
+        QVERIFY(writeFile(tui1, "2026-12-31T01:02:26.862860Z DEBUG connected app-server\n"));
+        QVERIFY(writeFile(tui2, "2026-12-31T01:05:53.240830Z DEBUG connected app-server\n"));
+        QVERIFY(writeFile(tui3, "2026-12-31T01:22:02.254338Z DEBUG connected app-server\n"));
+        QVERIFY(QFile::link(tui1, fds1 + "/23"));
+        QVERIFY(QFile::link(tui2, fds2 + "/22"));
+        QVERIFY(QFile::link(tui3, fds3 + "/22"));
+
+        // Sibling sessions keep their own rollout; new session before its first prompt does not hijack either
+        const auto resolved = codexConversations({
+            CodexProcess{10, fds1, {"codex"}, "/repo", -1},
+            CodexProcess{20, fds2, {"codex"}, "/repo", -1},
+            CodexProcess{30, fds3, {"codex"}, "/repo", -1},
+        }, data, daemonFds);
+        QCOMPARE(resolved.value(10), id1);
+        QCOMPARE(resolved.value(20), id2);
+        QCOMPARE(resolved.value(30), QString());
+
+        // Two-pass batch: fresh session claims r2 in pass 1, `codex resume --last` claims older r1 in pass 2
+        const auto resumedBatch = codexConversations({
+            CodexProcess{40, fds3, {"codex", "resume", "--last"}, "/repo", -1},
+            CodexProcess{20, fds2, {"codex"}, "/repo", -1},
+        }, data, daemonFds);
+        QCOMPARE(resumedBatch.value(20), id2);
+        QCOMPARE(resumedBatch.value(40), id1);
+
+        // Switch-away via TUI output timestamp matching r2's mtime
+        QVERIFY(writeFile(tui1,
+            "2026-12-31T01:02:26.862860Z DEBUG connected app-server\n"
+            "2026-12-31T01:18:14.010000Z DEBUG ConsolidateAgentMessage: replacing cells\n"));
+        QCOMPARE(codexConversation(fds1, {"codex"}, "/repo", data, daemonFds), id2);
+    }
+
     void readerRunsOffTheMainThread()
     {
         TranscriptFixture f;
